@@ -1,0 +1,21 @@
+# Datos y licencias de terceros
+
+Los archivos de `datos/` son versiones procesadas (recortadas, combinadas y simplificadas) de estas fuentes.
+
+| Contenido | Fuente | Licencia |
+|---|---|---|
+| Edificios, vías, lugares y etiquetas de daño | © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| Evaluación de daños | [Copernicus EMS, EMSR916](https://mapping.emergency.copernicus.eu/activations/EMSR916/), © 2026 European Union | Condiciones de Copernicus EMS |
+| Color del suelo | Contains modified Copernicus Sentinel data [2018-2026] | [Aviso legal de Sentinel](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice) |
+| Contornos adicionales | [Google Open Buildings v3](https://sites.research.google/gr/open-buildings/), modificado | CC BY 4.0 |
+| Alturas | Google Open Buildings 2.5D Temporal Dataset (2023), modificado. [Sirko et al. 2023](https://arxiv.org/abs/2310.11622). Contiene datos Copernicus Sentinel (2016-2023) procesados por la ESA | CC BY 4.0 |
+| Relieve | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), AWS Open Data. SRTM y GMTED2010, cortesía del USGS | Atribución |
+| Registro de damnificados | [Datos del Terremoto](https://datosdelterremoto.org/municipio/pereira/) | CC BY 4.0 |
+
+La base de datos geográfica derivada de OpenStreetMap se ofrece bajo la **ODbL 1.0**. Quien la reutilice debe conservar la atribución y compartir los cambios con la misma licencia.
+
+Las cifras citadas pertenecen a los medios y entidades que se nombran junto a cada una.
+
+## Biblioteca
+
+`lib/three.min.js`: [three.js](https://threejs.org) r150, MIT, con una modificación menor señalada al inicio del archivo. El texto está en `lib/LICENSE-three.txt`.

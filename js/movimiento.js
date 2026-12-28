@@ -1,0 +1,1192 @@
+// Vehículos, peatones y cabinas del Megacable. Todo el movimiento es simulado: no representa aforos reales.
+'use strict';
+
+// ---- constructor de piezas: triángulos con color y material por vértice
+// Material (cuarto componente): 0 pintura, 1 vidrio, 2 mate, 3 metal, 4 farola, 5 luz trasera, 6 aviso luminoso, 7 ropa, 8 piel
+class Pieza {
+  constructor() { this.P = []; this.C = []; this.E = []; this.extra = [0, 0, 0, 0]; }
+  tri(a, b, c, col) {
+    for (const p of [a, b, c]) {
+      this.P.push(p[0], p[1], p[2]);
+      this.C.push(col[0], col[1], col[2], col[3] ?? 2);
+      this.E.push(...this.extra);
+    }
+  }
+  cuad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
+  caja(x, y, z, w, h, l, col, adelgaza = 1) {
+    const X = w / 2, Y = h / 2, Z = l / 2, v = (i, j, k) => [x + i * X * (j > 0 ? adelgaza : 1), y + j * Y, z + k * Z * (j > 0 ? adelgaza : 1)];
+    const q = (a, b, c, d) => this.cuad(v(...a), v(...b), v(...c), v(...d), col);
+    q([-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]);
+    q([1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]);
+    q([1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]);
+    q([-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]);
+    q([-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]);
+    q([-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]);
+  }
+  // tubo por varios puntos [x,y,z,rx,rz?]; tapas en los extremos
+  tubo(pts, lados, col) {
+    const A = new THREE.Vector3(), B1 = new THREE.Vector3(), eje = new THREE.Vector3(), an = [];
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      eje.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+      A.set(Math.abs(eje.x) > .9 ? 0 : 1, Math.abs(eje.x) > .9 ? 1 : 0, 0);
+      A.addScaledVector(eje, -A.dot(eje)).normalize();
+      B1.crossVectors(eje, A);
+      const l = [];
+      for (let k = 0; k < lados; k++) {
+        const g = (k + .5) / lados * 6.28319, c = Math.cos(g) * p[3], s = Math.sin(g) * (p[4] ?? p[3]);
+        l.push([p[0] + A.x * c + B1.x * s, p[1] + A.y * c + B1.y * s, p[2] + A.z * c + B1.z * s]);
+      }
+      an.push(l);
+      if (i) for (let k = 0; k < lados; k++) {
+        const m = (k + 1) % lados;
+        this.cuad(an[i - 1][k], an[i - 1][m], l[m], l[k], col);
+      }
+    });
+    const f = an[an.length - 1];
+    for (let k = 1; k < lados - 1; k++) {
+      this.tri(an[0][0], an[0][k + 1], an[0][k], col);
+      this.tri(f[0], f[k], f[k + 1], col);
+    }
+  }
+  esfera(x, y, z, rx, ry, rz, gajos, anillos, col, desde = 0, hasta = 1) {
+    const p = (i, j) => {
+      const t = (desde + (hasta - desde) * i / anillos) * Math.PI, g = j / gajos * 6.28319;
+      return [x + rx * Math.sin(t) * Math.sin(g), y + ry * Math.cos(t), z + rz * Math.sin(t) * Math.cos(g)];
+    };
+    for (let i = 0; i < anillos; i++) for (let j = 0; j < gajos; j++) this.cuad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), col);
+  }
+  // rueda con eje en x: llanta, costado y rin
+  rueda(x, y, z, r, ancho, lados, rin) {
+    const s = Math.sign(x) || 1, negro = [.018, .018, .02, 2], costado = [.03, .03, .032, 2];
+    const p = (rr, xx, k) => [xx, y + rr * Math.cos(k / lados * 6.28319), z + rr * Math.sin(k / lados * 6.28319)], xe = x + s * ancho / 2, xi = x - s * ancho / 2;
+    for (let k = 0; k < lados; k++) {
+      const k2 = k + 1, g = (a, b, c, d, col) => s > 0 ? this.cuad(a, b, c, d, col) : this.cuad(d, c, b, a, col);
+      g(p(r, xi, k), p(r, xi, k2), p(r, xe, k2), p(r, xe, k), negro);
+      if (rin) g(p(r, xi, k2), p(r, xi, k), p(0, xi, k), p(0, xi, k2), negro); // cara interior
+      g(p(r, xe, k), p(r, xe, k2), p(r * .66, xe, k2), p(r * .66, xe, k), costado);
+      g(p(r * .66, xe, k), p(r * .66, xe, k2), p(r * .1, xe - s * .02, k2), p(r * .1, xe - s * .02, k), !rin ? [.075, .075, .08, 3] : k % 2 ? [.05, .05, .055, 2] : [.42, .43, .45, 3]);
+    }
+  }
+  // carrocería por estaciones [z, ancho/2, bajo, cintura, techo, techo/2, lateral, techo, luces]
+  // lateral: 0 lata, 1 vidrio, 2 negro. techo: 0 lata, 1 vidrio, 2 negro. luces: 1 farola, 2 trasera
+  carroceria(est, fino, faja) {
+    const anillo = ([z, w, yb, ys, yr, wr]) => {
+      const t = Math.max(ys, yr), a = ys - yb;
+      return fino
+        ? [[0, yb, z], [w * .88, yb, z], [w * .975, yb + a * .13, z], [w, yb + a * .34, z], [w * 1.004, yb + a * .62, z], [w * .985, yb + a * .87, z], [w * .93, ys, z], [wr, Math.max(ys, yr - .07), z], [wr * .93, Math.max(ys, yr - .015), z], [wr * .6, t + .015, z], [0, t + .028, z]]
+        : [[w * .97, yb, z], [w, ys - .02, z], [wr, t, z], [0, t + .03, z]];
+    };
+    const neg = [.022, .022, .024, 2], pin = [1, 1, 1, 0], vid = [.012, .016, .02, 1], far = [.62, .65, .68, 4], col = [.30, .010, .010, 5], n = fino ? 10 : 3, cristal = fino ? 6 : 1;
+    const elige = m => m === 2 ? neg : m ? vid : pin;
+    const mat = (k, lat, tec, luz) => {
+      if (fino && k < 2) return neg;
+      if (k < cristal) {
+        if (fino && luz && k >= 4) return luz > 1 ? col : k === 5 ? far : pin;
+        return faja && k < (fino ? 4 : 1) ? faja : pin;
+      }
+      return k === cristal ? elige(lat) : elige(tec);
+    };
+    const R = est.map(anillo), esp = p => [-p[0], p[1], p[2]];
+    for (let i = 1; i < est.length; i++) for (let k = 0; k < n; k++) {
+      const a = R[i - 1][k], b = R[i][k], c = R[i][k + 1], d = R[i - 1][k + 1], q = est[i - 1], m = mat(k, q[6], q[7], q[8]);
+      this.cuad(b, a, d, c, m);
+      this.cuad(esp(a), esp(b), esp(c), esp(d), m);
+    }
+    for (const [r, s] of [[R[0], -1], [R[R.length - 1], 1]]) for (let k = 0; k < n; k++) {
+      const a = r[k], b = r[k + 1], c = esp(b), d = esp(a), m = k < 2 && fino ? neg : faja && k < 4 && fino ? faja : pin;
+      if (s > 0) this.cuad(d, a, b, c, m); else this.cuad(a, d, c, b, m);
+    }
+  }
+  geometria(arista = 38) {
+    const n = this.P.length / 3, P = this.P, F = new Float32Array(n), N = new Float32Array(n * 3), mapa = new Map(), corte = Math.cos(arista * Math.PI / 180);
+    for (let i = 0; i < n; i += 3) {
+      const a = i * 3, ux = P[a + 3] - P[a], uy = P[a + 4] - P[a + 1], uz = P[a + 5] - P[a + 2], vx = P[a + 6] - P[a], vy = P[a + 7] - P[a + 1], vz = P[a + 8] - P[a + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+      for (let k = 0; k < 3; k++) {
+        N.set([x / l, y / l, z / l], (i + k) * 3);
+        F[i + k] = l;
+        const c = P[a + k * 3].toFixed(3) + ',' + P[a + k * 3 + 1].toFixed(3) + ',' + P[a + k * 3 + 2].toFixed(3);
+        let q = mapa.get(c);
+        if (!q) mapa.set(c, q = []);
+        q.push(i + k);
+      }
+    }
+    const S = new Float32Array(n * 3);
+    for (const q of mapa.values()) for (const i of q) {
+      let x = 0, y = 0, z = 0;
+      for (const j of q) if (N[i * 3] * N[j * 3] + N[i * 3 + 1] * N[j * 3 + 1] + N[i * 3 + 2] * N[j * 3 + 2] > corte) {
+        x += N[j * 3] * F[j];
+        y += N[j * 3 + 1] * F[j];
+        z += N[j * 3 + 2] * F[j];
+      }
+      const l = Math.hypot(x, y, z) || 1;
+      S.set([x / l, y / l, z / l], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(S, 3));
+    g.setAttribute('aC', new THREE.Float32BufferAttribute(this.C, 4));
+    if (this.E.some(v => v)) g.setAttribute('aE', new THREE.Float32BufferAttribute(this.E, 4));
+    return g;
+  }
+}
+
+{
+  // Tipos de vehículo
+  const COMPACTO = 0, SEDAN = 1, CAMIONETA = 2, PLATON = 3, FURGON = 4, BUS = 5, ARTICULADO = 6, MOTO = 7, TAXI = 8, REMOLQUE = 9;
+  const LARGO = [3.6, 4.4, 4.4, 5.1, 4.7, 9.4, 17.6, 2, 3.6, 7.4], ANCHO = [1.6, 1.72, 1.84, 1.84, 1.8, 2.44, 2.54, .7, 1.6, 2.54], ALTO = [1.5, 1.46, 1.7, 1.78, 1.95, 3, 3.2, 1.6, 1.5, 3.2];
+  const NIVEL = 3; // metros de diferencia de altura desde los que se está en otra vía: encima o debajo de un puente
+  const NEGRO = [.022, .022, .024, 2], FARO = [.75, .78, .8, 4], COLA = [.34, .012, .012, 5], METAL = [.5, .51, .53, 3], VIDRIO = [.012, .016, .02, 1];
+
+  function ruedas(p, zs, r, w, fino, ancho = .2) {
+    if (!fino) {
+      for (const z of zs) p.caja(0, r, z, w * 2 + .01, r * 1.9, r * 1.8, NEGRO);
+      return;
+    }
+    for (const z of zs) for (const s of [-1, 1]) {
+      // guardafango: disco oscuro apenas por fuera de la lata
+      const R = r * 1.15, X = s * (w + .004), n = 10;
+      for (let k = 0; k < n; k++) {
+        const a = k / n * 3.14159, b = (k + 1) / n * 3.14159, q = [X, r + Math.sin(a) * R, z + Math.cos(a) * R], t = [X, r + Math.sin(b) * R, z + Math.cos(b) * R];
+        if (s > 0) p.tri([X, r, z], t, q, NEGRO); else p.tri([X, r, z], q, t, NEGRO);
+      }
+      if (!Pieza.sinRuedas) p.rueda(s * (w - ancho / 2 + .012), r, z, r, ancho, 16, true);
+    }
+  }
+  // junta de puertas, manijas, espejos, parrilla y placas
+  function detalles(p, w, y, zEsp, zf, zr, puertas, yb = .34) {
+    for (const s of [-1, 1]) {
+      p.tubo([[s * (w - .06), y + .03, zEsp + .02, .02], [s * (w + .07), y + .06, zEsp, .022]], 4, NEGRO);
+      if (Pieza.sinRuedas) { // espejo con vidrio, para verlo de cerca
+        p.tubo([[s * (w + .02), y + .105, zEsp + .045, .040, .022], [s * (w + .06), y + .11, zEsp + .035, .068, .040], [s * (w + .15), y + .11, zEsp + .01, .066, .040], [s * (w + .20), y + .10, zEsp - .01, .040, .026]], 14, [1, 1, 1, 0]);
+        p.caja(s * (w + .115), y + .11, zEsp - .031, .125, .068, .008, [.11, .13, .15, 3]);
+      } else p.esfera(s * (w + .10), y + .10, zEsp, .085, .065, .05, 7, 4, [1, 1, 1, 0]);
+      for (const z of puertas) p.caja(s * (w + .001), (y + yb) / 2 + .02, z, .008, y - yb - .22, .014, NEGRO);
+      for (const z of puertas.slice(0, -1)) p.caja(s * (w + .006), y - .13, z + .14, .022, .026, .13, [1, 1, 1, 0]);
+    }
+    p.caja(0, yb + .26, zf - .012, w * .92, .09, .035, NEGRO);
+    p.caja(0, yb + .07, zf - .02, w * 1.15, .12, .05, NEGRO);
+    p.caja(0, yb + .15, zf + .006, .33, .11, .02, [.55, .43, .04, 2]);
+    p.caja(0, yb + .36, zr + .004, .33, .11, .02, [.55, .43, .04, 2]);
+    p.caja(0, yb + .04, zr + .02, w * 1.3, .1, .06, NEGRO);
+  }
+  const luzLejana = (p, w, y, zf, zr) => {
+    for (const s of [-1, 1]) {
+      p.caja(s * w, y, zf, .3, .14, .08, FARO);
+      p.caja(s * w, y + .12, zr, .24, .16, .08, COLA);
+    }
+  };
+  // Estaciones intermedias con curva suave (Hermite monótona) para ver la carrocería de cerca
+  const curvas = est => {
+    const sale = [], pend = (i, k) => {
+      if (!i || i === est.length - 1) return 0;
+      const a = (est[i][k] - est[i - 1][k]) / (est[i][0] - est[i - 1][0]), b = (est[i + 1][k] - est[i][k]) / (est[i + 1][0] - est[i][0]);
+      return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+    };
+    est.forEach((e, i) => {
+      const luz = e[8] === 1 && e[0] < 1.9 ? 0 : e[8]; // farolas cortas, solo en la trompa
+      sale.push([...e.slice(0, 8), luz]);
+      const s = est[i + 1];
+      if (!s) return;
+      const L = s[0] - e[0], n = Math.min(6, Math.ceil(L / .09));
+      for (let j = 1; j < n; j++) {
+        const t = j / n, q = [e[0] + L * t];
+        for (let k = 1; k < 6; k++) q.push((1 + 2 * t) * (1 - t) ** 2 * e[k] + t * (1 - t) ** 2 * L * pend(i, k) + t * t * (3 - 2 * t) * s[k] + t * t * (t - 1) * L * pend(i + 1, k));
+        sale.push([...q, e[6], e[7], luz]);
+      }
+    });
+    return sale;
+  };
+  const armaAuto = (est, f, ejes, r, det, luz) => {
+    const p = new Pieza(), w = Math.max(...est.map(e => e[1]));
+    p.carroceria(Pieza.sinRuedas ? curvas(est) : f ? est : est.filter(e => !e[9]), f);
+    ruedas(p, ejes, r, w - .012, f, r > .34 ? .24 : .2);
+    if (f) detalles(p, ...det); else luzLejana(p, ...luz);
+    return p;
+  };
+  // la última columna marca estaciones que solo usa el modelo cercano
+  const COMPACTA = [[-1.80, .50, .36, .70, .72, .44, 0, 0, 0], [-1.775, .66, .31, .80, .83, .56, 0, 0, 2, 1], [-1.70, .755, .27, .92, .99, .62, 0, 1, 2], [-1.36, .795, .24, .965, 1.43, .60, 0, 0, 0], [-1.12, .80, .22, .965, 1.485, .60, 1, 0, 0], [-.30, .80, .22, .955, 1.51, .605, 2, 0, 0], [-.22, .80, .22, .955, 1.51, .605, 1, 0, 0], [.10, .80, .22, .95, 1.495, .60, 1, 0, 0, 1], [.38, .80, .22, .945, 1.44, .59, 1, 1, 0], [1.0, .79, .23, .925, .965, .68, 0, 0, 0], [1.35, .775, .24, .87, .905, .64, 0, 0, 1], [1.62, .73, .27, .79, .815, .58, 0, 0, 1, 1], [1.76, .62, .30, .70, .715, .49, 0, 0, 0, 1], [1.82, .48, .35, .60, .61, .40, 0, 0, 0]];
+  const FORMAS = {
+    [COMPACTO]: f => armaAuto(COMPACTA, f, [-1.14, 1.16], .29, [.80, .955, .60, 1.82, -1.80, [-1.05, -.26, .68]], [.58, .70, 1.72, -1.76]),
+    [TAXI](f) {
+      const p = FORMAS[COMPACTO](f);
+      p.caja(0, 1.585, -.1, .52, .13, .17, [.9, .82, .55, 6], .86);
+      if (f) for (const s of [-1, 1]) p.caja(s * .806, .62, .2, .008, .12, .34, NEGRO);
+      return p;
+    },
+    [SEDAN]: f => armaAuto([[-2.20, .50, .36, .74, .76, .44, 0, 0, 0], [-2.17, .70, .31, .86, .88, .60, 0, 0, 2, 1], [-2.06, .80, .27, .95, .98, .66, 0, 0, 2], [-1.80, .835, .25, .965, 1.0, .68, 0, 0, 0, 1], [-1.50, .85, .23, .97, 1.01, .68, 0, 1, 0], [-1.0, .855, .21, .96, 1.36, .60, 1, 0, 0], [-.70, .86, .21, .955, 1.42, .605, 1, 0, 0, 1], [-.40, .86, .21, .95, 1.445, .605, 2, 0, 0], [-.32, .86, .21, .95, 1.445, .605, 1, 0, 0], [.02, .86, .21, .945, 1.43, .60, 1, 0, 0, 1], [.30, .86, .21, .94, 1.385, .59, 1, 1, 0], [1.02, .85, .22, .915, .95, .72, 0, 0, 0], [1.55, .835, .24, .86, .89, .68, 0, 0, 1], [1.95, .78, .27, .78, .80, .60, 0, 0, 1, 1], [2.12, .66, .30, .69, .70, .50, 0, 0, 0, 1], [2.21, .48, .35, .58, .59, .40, 0, 0, 0]], f, [-1.34, 1.36], .31, [.86, .95, .55, 2.21, -2.20, [-1.14, -.36, .62]], [.62, .70, 2.08, -2.14]),
+    [CAMIONETA]: f => armaAuto([[-2.18, .58, .46, .84, .87, .5, 0, 0, 0], [-2.14, .78, .41, .96, 1.0, .66, 0, 0, 2, 1], [-2.05, .875, .36, 1.05, 1.14, .73, 0, 1, 2], [-1.80, .90, .33, 1.085, 1.60, .69, 0, 0, 0], [-1.60, .91, .32, 1.09, 1.67, .69, 1, 0, 0], [-1.0, .915, .31, 1.085, 1.70, .70, 1, 0, 0, 1], [-.52, .92, .31, 1.08, 1.70, .70, 2, 0, 0], [-.42, .92, .31, 1.08, 1.70, .70, 1, 0, 0], [.0, .92, .31, 1.075, 1.68, .695, 1, 0, 0, 1], [.28, .92, .31, 1.07, 1.63, .68, 1, 1, 0], [.90, .91, .32, 1.06, 1.10, .80, 0, 0, 0], [1.50, .90, .34, 1.02, 1.055, .77, 0, 0, 1], [1.93, .85, .37, .96, .985, .70, 0, 0, 1, 1], [2.10, .74, .40, .86, .87, .60, 0, 0, 0, 1], [2.19, .58, .45, .72, .73, .48, 0, 0, 0]], f, [-1.32, 1.36], .36, [.92, 1.08, .52, 2.19, -2.18, [-1.24, -.47, .58], .42], [.68, .86, 2.06, -2.12]),
+    [PLATON]: f => armaAuto([[-2.55, .80, .50, 1.02, 1.03, .78, 0, 2, 2], [-2.44, .885, .43, 1.06, 1.065, .85, 0, 2, 2], [-2.2, .895, .40, 1.065, 1.07, .86, 0, 2, 0, 1], [-.86, .90, .38, 1.075, 1.08, .86, 0, 2, 0], [-.80, .90, .38, 1.08, 1.62, .70, 0, 0, 0], [-.70, .90, .38, 1.08, 1.72, .70, 1, 0, 0], [.02, .90, .38, 1.07, 1.765, .70, 2, 0, 0], [.10, .90, .38, 1.07, 1.765, .70, 1, 0, 0], [.40, .90, .38, 1.07, 1.745, .69, 1, 0, 0, 1], [.66, .90, .38, 1.07, 1.70, .68, 1, 1, 0], [1.24, .90, .38, 1.06, 1.10, .80, 0, 0, 0], [1.85, .89, .40, 1.03, 1.06, .78, 0, 0, 1], [2.30, .84, .43, .97, .99, .70, 0, 0, 1, 1], [2.48, .74, .46, .87, .88, .60, 0, 0, 0, 1], [2.57, .58, .50, .73, .74, .48, 0, 0, 0]], f, [-1.5, 1.62], .38, [.9, 1.075, .88, 2.57, -2.55, [-.76, .06, .94], .46], [.70, .88, 2.42, -2.52]),
+    [FURGON]: f => armaAuto([[-2.34, .74, .46, 1.0, 1.04, .66, 0, 0, 2], [-2.27, .87, .36, 1.07, 1.55, .72, 0, 1, 2], [-2.16, .885, .34, 1.08, 1.84, .755, 0, 0, 0], [-1.98, .89, .32, 1.08, 1.90, .76, 1, 0, 0], [-1.2, .90, .30, 1.08, 1.925, .77, 2, 0, 0], [-1.12, .90, .30, 1.08, 1.93, .77, 1, 0, 0], [-.42, .90, .30, 1.08, 1.93, .77, 2, 0, 0], [-.34, .90, .30, 1.08, 1.93, .77, 1, 0, 0], [.62, .90, .30, 1.07, 1.92, .76, 2, 0, 0], [.72, .90, .30, 1.07, 1.90, .76, 1, 0, 0], [1.24, .90, .30, 1.06, 1.77, .72, 1, 1, 0], [1.92, .87, .33, 1.02, 1.05, .76, 0, 0, 1], [2.16, .81, .36, .93, .95, .68, 0, 0, 1, 1], [2.28, .70, .40, .82, .83, .58, 0, 0, 0, 1], [2.35, .54, .44, .70, .71, .46, 0, 0, 0]], f, [-1.5, 1.45], .33, [.9, 1.07, 1.12, 2.35, -2.34, [-.38, .67, 1.36], .40], [.68, .82, 2.22, -2.30]),
+    [BUS](f) { return caroBus(4.7, f, 1, 1, 3, [.60, .60, .58, 0]); },
+    [ARTICULADO](f) { return caroBus(4.9, f, 1, 0, 3.2); },
+    [REMOLQUE](f) { return caroBus(3.7, f, 0, 1, 3.2); },
+    [MOTO](f) {
+      const p = new Pieza(), ropa = [1, 1, 1, 7], jean = [.045, .06, .11, 2], piel = [.36, .20, .12, 2], pint = [1, 1, 1, 0], n = 6;
+      if (!f) { // silueta mínima para distancia
+        for (const z of [-.62, .66]) p.caja(0, .3, z, .1, .56, .56, NEGRO);
+        p.caja(0, .62, .0, .24, .36, 1.2, pint);
+        p.caja(0, .72, -.84, .14, .09, .08, COLA);
+        p.caja(0, .89, .58, .16, .16, .08, FARO);
+        p.caja(0, .66, .06, .46, .34, .3, jean);
+        p.caja(0, 1.14, -.14, .44, .62, .26, ropa, .85);
+        p.esfera(0, 1.62, .03, .135, .15, .16, 5, 3, [.05, .05, .055, 0]);
+        return p;
+      }
+      if (f) for (const z of [-.62, .66]) {
+        p.rueda(.0, .3, z, .3, .1, 16, false);
+        p.rueda(-.001, .3, z, .3, .1, 16, false);
+      } else for (const z of [-.62, .66]) p.caja(0, .3, z, .1, .56, .56, NEGRO);
+      p.tubo([[0, .52, -.18, .13, .16], [0, .44, .2, .15, .17]], n, [.09, .09, .095, 3]);
+      p.tubo([[0, .74, -.72, .05, .04], [0, .76, -.35, .13, .06], [0, .74, .05, .10, .07]], n, NEGRO);
+      p.tubo([[0, .78, .0, .08, .08], [0, .86, .2, .15, .12], [0, .82, .42, .09, .10]], n, pint);
+      p.tubo([[0, .66, -.86, .05, .03], [0, .62, -.4, .11, .08]], n, pint);
+      p.caja(0, .72, -.86, .14, .07, .06, COLA);
+      p.esfera(0, .89, .55, .072, .076, .06, 8, 5, FARO);
+      if (f) {
+        for (const s of [-1, 1]) {
+          p.tubo([[s * .07, .3, .66, .025], [s * .06, .92, .44, .025]], 5, METAL);
+          p.tubo([[s * .08, .98, .40, .018], [s * .36, 1.02, .30, .018]], 5, NEGRO);
+          p.tubo([[s * .30, 1.03, .32, .01], [s * .33, 1.2, .34, .01]], 3, NEGRO);
+          p.caja(s * .34, 1.24, .34, .1, .06, .02, NEGRO);
+          p.tubo([[s * .08, .3, -.62, .02], [s * .06, .5, -.2, .03]], 4, NEGRO);
+        }
+        p.tubo([[.13, .32, -.05, .035], [.15, .36, -.75, .045]], 6, METAL);
+        p.tubo([[0, .56, .92, .055, .012], [0, .645, .74, .06, .014], [0, .645, .58, .055, .014], [0, .56, .42, .045, .01]], 6, pint);
+      }
+      // motociclista
+      p.tubo([[0, .84, -.24, .16, .13], [0, 1.08, -.18, .15, .12], [0, 1.34, -.06, .2, .12], [0, 1.44, -.02, .09, .08]], f ? 8 : 5, ropa);
+      for (const s of [-1, 1]) {
+        p.tubo([[s * .1, .84, -.2, .085], [s * .2, .80, .2, .07], [s * .17, .42, .08, .05]], n, jean);
+        p.caja(s * .17, .36, .13, .09, .08, .24, NEGRO);
+        p.tubo([[s * .2, 1.36, -.05, .06], [s * .3, 1.12, .08, .05], [s * .32, 1.03, .27, .04]], n, ropa);
+      }
+      p.tubo([[0, 1.44, -.02, .055], [0, 1.54, .02, .05]], n, piel);
+      p.esfera(0, 1.62, .03, .135, .15, .16, f ? 10 : 6, f ? 6 : 4, [.05, .05, .055, 0]);
+      if (f) p.esfera(0, 1.62, .05, .125, .09, .155, 10, 4, VIDRIO);
+      return p;
+    },
+  };
+  function caroBus(medio, f, frente, cola, h = 3, faja) {
+    const p = new Pieza(), w = h > 3.1 ? 1.27 : 1.22, est = [], L = medio * 2;
+    if (cola) est.push([-medio, w - .22, .46, 1.32, h - .30, w - .34, 0, 0, 0], [-medio + .06, w - .08, .42, 1.33, h - .14, w - .2, 0, 0, 0]);
+    est.push([-medio + .2, w, .36, 1.34, h - .05, w - .1, 0, 0, 0]);
+    const n = Math.round((L - 1.2) / 1.45), paso = (L - 1.2) / n;
+    for (let i = 0; i < n; i++) {
+      const z = -medio + .42 + i * paso;
+      est.push([z, w, .32, 1.34, h - .04, w - .09, 1, 0], [z + paso - .1, w, .32, 1.34, h - .04, w - .09, 2, 0]);
+    }
+    if (frente) est.push([medio - .5, w, .32, 1.30, h - .05, w - .1, 1, 0], [medio - .16, w - .03, .34, 1.24, h - .10, w - .13, 2, 0], [medio - .05, w - .12, .37, 1.18, h - .18, w - .22, 2, 0], [medio, w - .24, .42, 1.12, h - .30, w - .34, 0, 0]);
+    else est.push([medio, w, .34, 1.34, h - .04, w - .09, 0, 0]);
+    p.carroceria(est, f, faja);
+    ruedas(p, frente ? [-medio + 2.1, medio - 2.2] : [-medio + 2.0], .48, w, f, .28);
+    if (frente) {
+      // panorámico y ruta
+      p.caja(0, 1.86, medio - .005, w * 1.62, 1.3, .05, VIDRIO);
+      p.caja(0, h - .47, medio + .022, w * 1.05, .2, .02, [.8, .46, .10, 6]);
+      for (const s of [-1, 1]) {
+        p.caja(s * (w - .40), .78, medio - .005, .30, .15, .05, FARO);
+        if (f) p.caja(s * (w + .14), 2.2, medio - .1, .14, .38, .1, NEGRO);
+      }
+      p.caja(0, .55, medio + .01, w * 1.55, .16, .06, NEGRO);
+      p.caja(0, .62, medio + .045, .34, .11, .02, [.55, .43, .04, 2]);
+    }
+    if (cola) {
+      p.caja(0, 2.05, -medio + .0, w * 1.45, .8, .05, VIDRIO);
+      for (const s of [-1, 1]) p.caja(s * (w - .36), .95, -medio, .18, .34, .06, COLA);
+    }
+    if (h > 3.1 && !frente) p.caja(0, 1.72, medio + .45, w * 1.8, h - .75, 1.0, [.03, .03, .032, 2]);
+    if (f) {
+      p.caja(0, h + .1, -medio * .35, w * 1.2, .22, 2.1, [.62, .62, .6, 2], .92);
+      // puertas: a la derecha en el bus urbano (x negativo es la derecha del sentido de marcha)
+      for (const z of [medio - 1.05, -medio * .15]) p.caja(-(w - .002), 1.38, z, .03, 1.95, .95, VIDRIO);
+    }
+    return p;
+  }
+
+  // ---- persona de pie: extra = [parte, pivote, signo, 0]. 1 muslo, 2 pierna, 3 brazo, 4 antebrazo, 5 pelo largo, 6 morral
+  function persona(f) {
+    const p = new Pieza(), n = f ? 7 : 4, piel = [1, 1, 1, 8], ropa = [1, 1, 1, 0], pant = [1, 1, 1, 7], pelo = [.02, .014, .01, 2], zap = [.05, .045, .04, 2];
+    p.tubo([[0, .90, 0, .155, .115], [0, 1.06, 0, .135, .10], [0, 1.30, .005, .175, .115], [0, 1.43, 0, .15, .085], [0, 1.48, 0, .06, .055]], f ? 9 : 5, ropa);
+    p.tubo([[0, .84, 0, .15, .115], [0, .95, 0, .155, .118]], f ? 9 : 5, pant);
+    p.tubo([[0, 1.46, .0, .05], [0, 1.56, .01, .048]], n, piel);
+    p.esfera(0, 1.655, .015, .083, .115, .098, f ? 9 : 5, f ? 7 : 4, piel);
+    p.esfera(0, 1.668, -.008, .092, .118, .104, f ? 9 : 5, f ? 4 : 2, pelo, 0, .5);
+    p.extra = [5, 1.5, 0, 0];
+    p.tubo([[0, 1.70, -.05, .085, .05], [0, 1.5, -.075, .085, .035], [0, 1.36, -.09, .06, .02]], n, pelo);
+    p.extra = [6, 1.2, 0, 0];
+    p.caja(0, 1.22, -.17, .27, .36, .13, [.03, .035, .05, 2], .85);
+    for (const s of [-1, 1]) {
+      p.extra = [1, .90, s, 0];
+      p.tubo([[s * .085, .92, 0, .088], [s * .088, .70, .005, .075], [s * .085, .49, .01, .056]], n, pant);
+      p.extra = [2, .90, s, .49];
+      p.tubo([[s * .085, .51, .01, .055], [s * .085, .34, -.01, .052], [s * .083, .09, -.015, .04]], n, pant);
+      p.caja(s * .087, .045, .04, .085, .085, .25, zap, .8);
+      p.extra = [3, 1.41, -s, 0];
+      p.tubo([[s * .165, 1.415, 0, .044], [s * .205, 1.36, 0, .050], [s * .222, 1.26, -.005, .045], [s * .232, 1.13, -.01, .039]], n, ropa);
+      p.extra = [4, 1.41, -s, 1.14];
+      p.tubo([[s * .235, 1.15, -.01, .036], [s * .24, .93, .02, .028], [s * .235, .84, .04, .03]], n, piel);
+    }
+    return p;
+  }
+
+  const GLSL_MATERIAL = `
+    float cod=vC.a; vec3 emi=vec3(0.); float rug=.8, met=0.;
+    if(cod<.5){ diffuseColor.rgb=vC.rgb*vTi; rug=uPin; }
+    else if(cod<1.5){ diffuseColor.rgb=vC.rgb; rug=.07; }
+    else if(cod<2.5){ diffuseColor.rgb=vC.rgb; }
+    else if(cod<3.5){ diffuseColor.rgb=vC.rgb; rug=.32; met=.75; }
+    else if(cod<4.5){ diffuseColor.rgb=vC.rgb; rug=.12; emi=vec3(1.,.86,.62)*uNoche*7.*vLe; }
+    else if(cod<5.5){ diffuseColor.rgb=vC.rgb; rug=.2; emi=vec3(1.,.035,.02)*(uNoche*1.5*vLe+vEs.x*(1.2+1.8*uNoche)); }
+    else if(cod<6.5){ diffuseColor.rgb=vC.rgb; emi=vC.rgb*uNoche*2.2; }
+    else if(cod<7.5) diffuseColor.rgb=vPa;
+    else { diffuseColor.rgb=vPi; rug=.6; }`;
+
+  // Material común. inst: con color por instancia. gente: anima extremidades.
+  const materialPiezas = (U, inst, gente, pintura = .3) => {
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
+    m.userData.freno = { value: 0 }; // luz de freno de los materiales sin instancias
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, { uNoche: U.uNoche, uT: U.uT, uPin: { value: pintura }, uMapa: U.uMapa || { value: null }, uCaja: U.uCaja || { value: new THREE.Vector2(1, 1) }, uTinta: { value: new THREE.Color(1, 1, 1) }, uFreno: m.userData.freno });
+      m.userData.s = s;
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+        attribute vec4 aC; ${inst ? 'attribute vec3 iTi; attribute vec4 iEs;' : 'uniform vec3 uTinta; uniform float uFreno;'} ${gente ? 'attribute vec4 aE;' : ''}
+        varying vec4 vC, vEs; varying vec3 vTi, vPa, vPi, vMu, vNm; varying float vLe; uniform float uT;
+        vec3 paleta(float k){ k=fract(k)*8.; return k<2.?vec3(.028,.04,.085):k<3.?vec3(.05,.075,.13):k<4.?vec3(.02,.02,.024):k<5.?vec3(.16,.12,.08):k<6.?vec3(.09,.095,.1):k<7.?vec3(.045,.05,.035):vec3(.32,.30,.27); }
+        vec3 tez(float k){ k=fract(k)*6.; return k<1.?vec3(.52,.32,.21):k<3.?vec3(.40,.225,.135):k<4.?vec3(.29,.15,.085):k<5.?vec3(.17,.082,.046):vec3(.085,.042,.026); }
+        vec3 gira(vec3 p,float y,float a){ float c=cos(a), n=sin(a); p.y-=y; p=vec3(p.x,p.y*c-p.z*n,p.y*n+p.z*c); p.y+=y; return p; }`)
+        .replace('#include <beginnormal_vertex>', `vec3 objectNormal=normal; vC=aC; ${inst ? 'vTi=iTi; vEs=iEs;' : 'vTi=uTinta; vEs=vec4(uFreno,0.,0.,0.);'} vPa=paleta(vEs.y); vPi=tez(vEs.z);
+          ${gente ? `float fz=vEs.x, a1=0., a2=0.; vec3 pq=position;
+          if(aE.x>.5&&aE.x<2.5){ a1=-sin(fz)*.46*aE.z; a2=aE.x>1.5?(.12+.62*max(0.,cos(fz)*aE.z)):0.; }
+          else if(aE.x>2.5&&aE.x<4.5){ a1=-sin(fz)*.40*aE.z; a2=aE.x>3.5?-.32:0.; }
+          if(a2!=0.){ pq=gira(pq,aE.w,a2); objectNormal=gira(objectNormal,0.,a2); }
+          if(a1!=0.){ pq=gira(pq,aE.y,a1); objectNormal=gira(objectNormal,0.,a1); }
+          if(aE.x>4.5&&aE.x<5.5&&vEs.w<.5) pq=vec3(0.,1.62,0.);
+          if(aE.x>5.5&&fract(vEs.w*7.3)<.6) pq=vec3(0.,1.2,0.);
+          pq.y+=abs(cos(fz))*.028-.012;` : ''}`)
+        .replace('#include <begin_vertex>', gente ? 'vec3 transformed=pq;' : 'vec3 transformed=position;')
+        .replace('#include <project_vertex>', `#include <project_vertex>\nvLe=clamp(length(mvPosition.xyz)/170.,1.,7.);
+          mat4 aMu=modelMatrix${inst ? '*instanceMatrix' : ''}; vMu=(aMu*vec4(transformed,1.)).xyz; vNm=mat3(aMu)*objectNormal;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vC, vEs; varying vec3 vTi, vPa, vPi, vMu, vNm; varying float vLe; uniform float uNoche, uPin; uniform sampler2D uMapa; uniform vec2 uCaja;')
+        .replace('#include <map_fragment>', GLSL_MATERIAL)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rug;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
+        .replace('#include <emissivemap_fragment>', `
+          // luz del alumbrado público: el mismo mapa que ilumina la calzada, más fuerte en lo que mira hacia arriba
+          float lz=max(texture2D(uMapa,vMu.xz/uCaja*.5+.5).r,.07)*(.42+.58*normalize(vNm).y);
+          totalEmissiveRadiance+=emi+diffuseColor.rgb*vec3(1.,.80,.55)*max(lz,.02)*uNoche*2.6;`);
+    };
+    m.customProgramCacheKey = () => 'piezas' + inst + gente;
+    return m;
+  };
+
+  // malla instanciada con color (iTi) y estado (iEs) por instancia
+  class Flota {
+    constructor(geo, mat, tope) {
+      this.im = new THREE.InstancedMesh(geo, mat, tope);
+      this.ti = new THREE.InstancedBufferAttribute(new Float32Array(tope * 3), 3);
+      this.es = new THREE.InstancedBufferAttribute(new Float32Array(tope * 4), 4);
+      geo.setAttribute('iTi', this.ti);
+      geo.setAttribute('iEs', this.es);
+      for (const a of [this.im.instanceMatrix, this.ti, this.es]) a.setUsage(THREE.DynamicDrawUsage);
+      this.im.frustumCulled = false;
+      this.im.receiveShadow = true;
+      this.tope = tope;
+      this.n = 0;
+    }
+    // tx,tz: dirección horizontal unitaria; p: pendiente; esc: escalas
+    pon(x, y, z, tx, tz, p, sx, sy, sz, r, g, b, e0, e1, e2, e3) {
+      if (this.n >= this.tope) return;
+      const M = this.im.instanceMatrix.array, o = this.n * 16, l = 1 / Math.sqrt(1 + p * p), fx = tx * l, fy = p * l, fz = tz * l;
+      M[o] = tz * sx; M[o + 1] = 0; M[o + 2] = -tx * sx; M[o + 3] = 0;
+      M[o + 4] = -fy * tx * sy; M[o + 5] = l * sy; M[o + 6] = -fy * tz * sy; M[o + 7] = 0;
+      M[o + 8] = fx * sz; M[o + 9] = fy * sz; M[o + 10] = fz * sz; M[o + 11] = 0;
+      M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+      const t = this.ti.array, e = this.es.array, i = this.n * 3, j = this.n * 4;
+      t[i] = r; t[i + 1] = g; t[i + 2] = b;
+      e[j] = e0; e[j + 1] = e1; e[j + 2] = e2; e[j + 3] = e3;
+      this.n++;
+    }
+    cierra() {
+      this.im.count = this.n;
+      this.im.visible = this.n > 0;
+      if (this.n) for (const [a, k] of [[this.im.instanceMatrix, 16], [this.ti, 3], [this.es, 4]]) {
+        a.updateRange.count = this.n * k;
+        a.needsUpdate = true;
+      }
+      this.n = 0;
+    }
+  }
+
+  // Pintura realista para Colombia: predominan blanco, grises y negro
+  const PINTURAS = [[.70, .70, .68], [.70, .70, .68], [.70, .70, .68], [.34, .35, .36], [.34, .35, .36], [.13, .135, .14], [.13, .135, .14], [.022, .022, .024], [.022, .022, .024], [.33, .02, .022], [.33, .02, .022], [.03, .07, .19], [.05, .10, .16], [.16, .13, .09], [.06, .09, .06]];
+  const CAMISAS = [[.62, .61, .58], [.62, .61, .58], [.05, .055, .06], [.05, .055, .06], [.10, .17, .30], [.03, .05, .11], [.36, .05, .045], [.42, .34, .20], [.10, .20, .13], [.45, .22, .20], [.22, .22, .23], [.40, .31, .12], [.17, .10, .20], [.30, .33, .36], [.62, .61, .58]];
+
+  mezcla(class {
+    // ---- red vial: tramos entre cruces, en arreglos planos
+    redVial() {
+      const V = this.V, usa = r => (r.cl < 3 || this.m.names[r.nm] === 'Megabus') && r.q && r.q.length > 1, clave = (x, z) => Math.round(x * 5) + '_' + Math.round(z * 5), cuenta = new Map();
+      for (const r of V) if (usa(r)) for (const p of r.p || [r.q[0], r.q[r.q.length - 1]]) {
+        const k = clave(p[0], p[p.length - 1]);
+        cuenta.set(k, (cuenta.get(k) || 0) + 1);
+      }
+      const G = this.red = { ini: [], n: [], L: [], w: [], cl: [], uni: [], mega: [], br: [], a: [], b: [], nm: [], x: [], y: [], z: [], s: [], tx: [], tz: [], p: [], sal: [], carr: [] }, nodos = new Map();
+      const nodo = (x, z) => {
+        const k = clave(x, z);
+        let i = nodos.get(k);
+        if (i === undefined) { nodos.set(k, i = G.sal.length); G.sal.push([]); }
+        return i;
+      };
+      const agrega = (r, q) => {
+        const e = G.ini.length, o = G.x.length, n = q.length;
+        let s = 0;
+        for (let i = 0; i < n; i++) {
+          if (i) s += Math.hypot(q[i][0] - q[i - 1][0], q[i][2] - q[i - 1][2]);
+          // tangente promediada en cada vértice: las curvas quedan suaves
+          let tx = 0, tz = 0, h = 0, w = 0;
+          for (const [a, b] of [[i - 1, i], [i, i + 1]]) if (a >= 0 && b < n) {
+            const l = Math.hypot(q[b][0] - q[a][0], q[b][2] - q[a][2]) || 1;
+            tx += (q[b][0] - q[a][0]) / l;
+            tz += (q[b][2] - q[a][2]) / l;
+            h += (q[b][1] - q[a][1]) / l;
+            w++;
+          }
+          const l = Math.hypot(tx, tz) || 1;
+          G.x.push(q[i][0]); G.y.push(q[i][1]); G.z.push(q[i][2]); G.s.push(s); G.tx.push(tx / l); G.tz.push(tz / l); G.p.push(clamp(h / w, -.4, .4));
+        }
+        if (s < 1) { for (const k of ['x', 'y', 'z', 's', 'tx', 'tz', 'p']) G[k].length = o; return; }
+        const a = nodo(q[0][0], q[0][2]), b = nodo(q[n - 1][0], q[n - 1][2]);
+        G.ini.push(o); G.n.push(n); G.L.push(s); G.w.push(r.w); G.cl.push(r.cl); G.uni.push(r.uni ? 1 : 0); G.mega.push(r.cl > 2 ? 1 : 0); G.br.push(r.br ? 1 : 0); G.nm.push(r.nm); G.a.push(a); G.b.push(b);
+        G.carr.push(Math.max(1, Math.floor((r.uni ? r.w : r.w / 2) / 3.2)));
+        G.sal[a].push([e, 1]);
+        if (!r.uni) G.sal[b].push([e, -1]);
+      };
+      for (const r of V) if (usa(r)) {
+        let j = 0;
+        for (let i = 1; i < r.q.length; i++) if (i === r.q.length - 1 || cuenta.get(clave(r.q[i][0], r.q[i][2])) > 1) {
+          agrega(r, r.q.slice(j, i + 1));
+          j = i;
+        }
+      }
+      for (const k of ['ini', 'n', 'a', 'b', 'nm']) G[k] = Int32Array.from(G[k]);
+      for (const k of ['L', 'w', 'x', 'y', 'z', 's', 'tx', 'tz', 'p']) G[k] = Float32Array.from(G[k]);
+      G.libre = new Uint8Array(G.ini.length); // 0 sin revisar, 1 libre, 2 cruza un edificio
+      G.anden = new Uint8Array(G.ini.length * 2);
+      G.grado = G.sal.map(() => 0);
+      for (let e = 0; e < G.ini.length; e++) { G.grado[G.a[e]]++; G.grado[G.b[e]]++; }
+      // línea de pare: donde dos calles llegan en ángulo cerrado se espera más atrás, antes de que se junten
+      G.pare = new Float32Array(G.ini.length * 2).fill(4.5);
+      const llegan = G.sal.map(() => []);
+      for (let e = 0; e < G.ini.length; e++) {
+        const k = G.ini[e], q = k + G.n[e] - 1;
+        llegan[G.b[e]].push([e, 1, G.tx[q], G.tz[q]]);
+        if (!G.uni[e]) llegan[G.a[e]].push([e, 0, -G.tx[k], -G.tz[k]]);
+      }
+      for (const l of llegan) for (const [e, d, tx, tz] of l) for (const [f, , ux, uz] of l) {
+        const cos = tx * ux + tz * uz;
+        if (f === e || cos < .5) continue;
+        const i = e * 2 + d, D = (G.w[e] + G.w[f]) * .42 / Math.max(.2, Math.sqrt(2 - 2 * cos));
+        G.pare[i] = Math.max(G.pare[i], Math.min(D, 15, G.L[e] * .4));
+      }
+      // rejilla para buscar la vía más cercana
+      G.rej = new Map();
+      for (let e = 0; e < G.ini.length; e++) for (let k = G.ini[e] + 1; k < G.ini[e] + G.n[e]; k++) {
+        const c = Math.floor((G.x[k] + G.x[k - 1]) / 2 / 40) * 1000 + Math.floor((G.z[k] + G.z[k - 1]) / 2 / 40);
+        let l = G.rej.get(c);
+        if (!l) G.rej.set(c, l = []);
+        l.push(e, k);
+      }
+    }
+    // Punto de la red más cercano a (x,z): {d, e, x, y, z, tx, tz, w, uni, br, lado}
+    viaMasCercana(x, z, alcance = 1, conMega = false, menos = -1) {
+      const G = this.red, i0 = Math.floor(x / 40), j0 = Math.floor(z / 40);
+      let mejor = null, m = 1e9;
+      for (let i = i0 - alcance; i <= i0 + alcance; i++) for (let j = j0 - alcance; j <= j0 + alcance; j++) {
+        const l = G.rej.get(i * 1000 + j);
+        if (l) for (let q = 0; q < l.length; q += 2) {
+          const e = l[q];
+          if (e === menos || G.mega[e] && !conMega) continue;
+          const k = l[q + 1], ax = G.x[k - 1], az = G.z[k - 1], dx = G.x[k] - ax, dz = G.z[k] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+          if (d < m) {
+            m = d;
+            const L = Math.hypot(dx, dz) || 1;
+            mejor = { d, e, x: ax + dx * t, y: G.y[k - 1] + (G.y[k] - G.y[k - 1]) * t, z: az + dz * t, tx: dx / L, tz: dz / L, w: G.w[e], uni: G.uni[e], br: G.br[e], lado: (x - ax) * -dz / L + (z - az) * dx / L };
+          }
+        }
+      }
+      return mejor;
+    }
+    // Altura de la superficie sobre el valor guardado en la red (depende de vias.js)
+    alzaCalzada() { return this.altoCalzada ?? (this.tableroEn ? .26 : .28); }
+    alzaAnden() { return this.altoAnden ?? (this.tableroEn ? .40 : .16); }
+    tramoLibre(e) {
+      const G = this.red;
+      if (!G.libre[e]) {
+        G.libre[e] = 1;
+        if (!G.br[e]) for (let q = 0; q <= G.L[e] && G.libre[e] === 1; q += 3) {
+          this.punto(e, 1, q, 0, PA);
+          if (this.edificioEn(PA.x, PA.z) >= 0) G.libre[e] = 2;
+        }
+      }
+      return G.libre[e] === 1;
+    }
+    andenLibre(e, lado) {
+      const G = this.red, i = e * 2 + (lado > 0 ? 1 : 0);
+      if (!G.anden[i]) {
+        G.anden[i] = 1;
+        if (G.cl[e] === 2 && !this.tramoLibre(e)) G.anden[i] = 2;
+        for (let s = 1; s < G.L[e] && G.anden[i] === 1; s += 3) {
+          this.punto(e, 1, s, lado * (G.w[e] / 2 + .95), PO);
+          if (this.edificioEn(PO.x, PO.z) >= 0) G.anden[i] = 2;
+          if (s > 8 && s < G.L[e] - 8) { // el andén no puede caer sobre otra calzada
+            const v = this.viaMasCercana(PO.x, PO.z, 1, true, e);
+            if (v && v.d < v.w / 2 + .3) G.anden[i] = 2;
+          }
+        }
+      }
+      return G.anden[i] === 1;
+    }
+    // Pose en el tramo e, sentido d, a s metros de recorrido y corrida lat metros a la derecha
+    punto(e, d, s, lat, r) {
+      const G = this.red, L = G.L[e], g = d > 0 ? s : L - s, o = G.ini[e], S = G.s;
+      let a = o, b = o + G.n[e] - 1;
+      while (b - a > 1) { const m = a + b >> 1; if (S[m] <= g) a = m; else b = m; }
+      const t = clamp((g - S[a]) / (S[b] - S[a] || 1), 0, 1);
+      let tx = G.tx[a] + (G.tx[b] - G.tx[a]) * t, tz = G.tz[a] + (G.tz[b] - G.tz[a]) * t;
+      const l = d / (Math.hypot(tx, tz) || 1);
+      tx *= l;
+      tz *= l;
+      r.tx = tx;
+      r.tz = tz;
+      r.x = G.x[a] + (G.x[b] - G.x[a]) * t - tz * lat;
+      r.z = G.z[a] + (G.z[b] - G.z[a]) * t + tx * lat;
+      const y = G.y[a] + (G.y[b] - G.y[a]) * t;
+      r.y = G.br[e] ? y : Math.max(this.suelo(r.x, r.z), y - .5);
+      r.p = (G.p[a] + (G.p[b] - G.p[a]) * t) * d;
+      return r;
+    }
+    lateral(e, c, tiembla) {
+      const G = this.red, n = G.carr[e], w = G.w[e], k = Math.min(c, n - 1);
+      return (G.uni[e] ? (k + .5) / n * w - w / 2 : (k + .5) / n * w / 2) + tiembla;
+    }
+    // Curva suave al pasar de un tramo a otro
+    empalme(e, d, la, e2, d2, lb, s, r) {
+      const G = this.red, a = Math.min(G.L[e] * .4, 2.5 + Math.max(G.w[e], G.w[e2]) * .6), b = Math.min(G.L[e2] * .4, 2.5 + Math.max(G.w[e], G.w[e2]) * .6), u = s < 0 ? .5 * (s + a) / a : .5 + .5 * s / b;
+      if (u <= 0 || u >= 1) return false;
+      this.punto(e, d, G.L[e] - a, la, PA);
+      this.punto(e2, d2, b, lb, PB);
+      // punto de control: cruce de las dos tangentes, o el medio si van casi derecho
+      const det = PA.tx * PB.tz - PA.tz * PB.tx, dx = PB.x - PA.x, dz = PB.z - PA.z;
+      let cx = (PA.x + PB.x) / 2, cz = (PA.z + PB.z) / 2;
+      if (Math.abs(det) > .12) {
+        const k = (dx * PB.tz - dz * PB.tx) / det;
+        if (k > 0 && k < (a + b) * 1.6) { cx = PA.x + PA.tx * k; cz = PA.z + PA.tz * k; }
+      }
+      const v = 1 - u, tx = v * (cx - PA.x) + u * (PB.x - cx), tz = v * (cz - PA.z) + u * (PB.z - cz), l = Math.hypot(tx, tz) || 1;
+      r.x = v * v * PA.x + 2 * u * v * cx + u * u * PB.x;
+      r.z = v * v * PA.z + 2 * u * v * cz + u * u * PB.z;
+      r.y = PA.y * v + PB.y * u;
+      if (!G.br[e] && !G.br[e2]) r.y = Math.max(this.suelo(r.x, r.z), r.y - .5);
+      r.tx = tx / l;
+      r.tz = tz / l;
+      r.p = PA.p * v + PB.p * u;
+      return true;
+    }
+
+    trafico() {
+      this.redVial();
+      const baja = est.cal === 'baja', U = this.U;
+      const mat = materialPiezas(U, true, false), matG = materialPiezas(U, true, true, .85);
+      const gV = this.capa('trafico', new THREE.Group()), gP = this.capa('peatones', new THREE.Group());
+      this.flota = [];
+      const crea = (tipo, fino, tope) => {
+        const f = new Flota(FORMAS[tipo](fino).geometria(), mat, tope);
+        gV.add(f.im);
+        return f;
+      };
+      const topes = [140, 90, 90, 50, 40, 30, 12, 240, 120, 12];
+      this.flotaCerca = topes.map((t, k) => crea(k, true, t));
+      const lej = { [COMPACTO]: 700, [FURGON]: 200, [BUS]: 80, [ARTICULADO]: 40, [REMOLQUE]: 40, [MOTO]: 600 }, comp = {};
+      for (const k in lej) comp[k] = crea(+k, false, lej[k]);
+      this.flotaLejos = topes.map((_, k) => comp[k] || (k === PLATON || k === CAMIONETA ? comp[FURGON] : comp[COMPACTO]));
+      this.flotas = [...this.flotaCerca, ...Object.values(comp)];
+      this.genteCerca = new Flota(persona(true).geometria(50), matG, 420);
+      this.genteLejos = new Flota(persona(false).geometria(60), matG, 900);
+      gP.add(this.genteCerca.im, this.genteLejos.im);
+      const N = this.nCarro = baja ? 320 : 1000, M = this.nGente = baja ? 220 : 850;
+      const F = n => new Float32Array(n), I = n => new Int32Array(n).fill(-1);
+      this.car = { t: new Uint8Array(N), e: I(N), d: new Int8Array(N), s: F(N), c: new Uint8Array(N), v: F(N), vm: F(N), j: F(N), j0: F(N), cede: F(N), pe: I(N), pd: new Int8Array(N), pc: new Uint8Array(N), ne: I(N), nd: new Int8Array(N), nc: new Uint8Array(N), nodo: I(N), esp: F(N), quieto: F(N), ve: new Uint8Array(N), fr: F(N), col: F(N * 3), sem: F(N), px: F(N), py: F(N), pz: F(N), h: F(N).fill(99) };
+      this.gen = { e: I(M), d: new Int8Array(M), s: F(M), l: new Int8Array(M), v: F(M), j: F(M), f: F(M), pe: I(M), pd: new Int8Array(M), ne: I(M), nd: new Int8Array(M), col: F(M * 3), a: F(M), b: F(M), c: F(M), al: F(M), x: F(M), y: F(M), z: F(M), ox: F(M), oz: F(M), hx: F(M), hz: F(M), esp: F(M) };
+      this.sitioG = new Map();
+      this.orden = new Float64Array(N);
+      this.ocupa = new Float32Array(this.red.ini.length * 2); // metros de vehículo por tramo y sentido
+      this.primero = new Map();
+      this.cruce = { n: new Int16Array(this.red.sal.length), eje: new Float64Array(this.red.sal.length), pide: new Float32Array(this.red.sal.length), de: new Int32Array(this.red.sal.length) };
+      this.zonaV = { x: 1e9, z: 0, r: 0 };
+      this.zonaP = { x: 1e9, z: 0, r: 0 };
+      this.manchas = this.creaManchas(gV);
+      this.haces = this.creaHaces(gV);
+      // app.js apaga los peatones desde lejos a través de mov[2].im
+      this.mov = [{ im: gV }, { im: gV }, { im: gP }];
+    }
+
+    // Sombra de contacto y sombra proyectada de cada vehículo y persona (los mapas de sombra no se redibujan cada cuadro)
+    creaManchas(padre) {
+      const g = new THREE.PlaneGeometry(2, 2);
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
+        uniforms: { uSol: this.U.uSol, uNoche: this.U.uNoche },
+        vertexShader: `attribute vec4 iEs; attribute vec3 iTi; varying vec2 vP, vS; varying vec3 vM; uniform vec3 uSol;
+          void main(){ vM=iTi; vec3 lx=instanceMatrix[0].xyz, lz=instanceMatrix[2].xyz, ly=instanceMatrix[1].xyz;
+            float ys=max(dot(uSol,ly),.16); vS=-vec2(dot(uSol,lx),dot(uSol,lz))/ys*iTi.z*.8;
+            vec2 q=position.xz*(iTi.xy+.45)+vS*.5+position.xz*abs(vS)*.5; vP=q;
+            gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(q.x,0.,q.y,1.); }`,
+        fragmentShader: `varying vec2 vP, vS; varying vec3 vM; uniform float uNoche;
+          float caja(vec2 p,vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
+          void main(){ float a=.72*(1.-smoothstep(-.22,.34,caja(vP,vM.xy-.05))), k=0.;
+            for(int i=0;i<4;i++){ float f=float(i)/3.; k=max(k,1.-smoothstep(-.08,.10+.1*f,caja(vP-vS*f,vM.xy*(1.-.16*f)))); }
+            a=1.-(1.-a)*(1.-k*.45*(1.-uNoche)); if(a<.01) discard; gl_FragColor=vec4(0.,0.,0.,a); }`,
+      });
+      const f = new Flota(g, m, 2300);
+      f.im.renderOrder = 2;
+      f.im.receiveShadow = false;
+      this.raiz.add(f.im);
+      return f;
+    }
+    // Luz de las farolas sobre la calzada
+    creaHaces(padre) {
+      const g = new THREE.PlaneGeometry(1, 1);
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14, uniforms: { uNoche: this.U.uNoche },
+        vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }',
+        fragmentShader: 'varying vec2 u; uniform float uNoche; void main(){ float y=1.-u.y, x=(u.x-.5)*2.; float an=mix(.32,1.,y); float a=exp(-x*x/(an*an)*3.2)*pow(max(1.-x*x,0.),2.)*smoothstep(0.,.1,y)*pow(max(1.-y,0.),1.5); gl_FragColor=vec4(vec3(1.,.82,.56)*a*.17*uNoche,1.); }',
+      });
+      const f = new Flota(g, m, 420);
+      f.im.renderOrder = 3;
+      padre.add(f.im);
+      return f;
+    }
+
+    // Tramos candidatos dentro de la zona visible, con probabilidad según su jerarquía
+    candidatos(zona, gente) {
+      const G = this.red, E = [], W = [], D = [];
+      let suma = 0;
+      for (let e = 0; e < G.ini.length; e++) {
+        const k = G.ini[e] + (G.n[e] >> 1);
+        if (Math.hypot(G.x[k] - zona.x, G.z[k] - zona.z) > zona.r + G.L[e] * .4) continue;
+        let w;
+        if (gente) {
+          if (G.mega[e] || G.br[e] && G.cl[e] < 1) continue;
+          const c = Math.hypot(G.x[k] - 1800, G.z[k] - 120), cen = Math.exp(-c * c / 640000);
+          w = G.L[e] / 1000 * (cen * 190 * (G.cl[e] < 2 ? 1.5 : 1) + 14);
+        } else {
+          if (!G.mega[e] && G.L[e] < 12) continue;
+          w = G.L[e] / 1000 * (G.mega[e] ? 2.2 : G.carr[e] * (G.uni[e] ? 1 : 2) * [18, 14, 5.5][G.cl[e]]);
+        }
+        E.push(e);
+        W.push(suma += w);
+        D.push(w);
+      }
+      return { E, W, suma };
+    }
+    sortea(c) {
+      const x = Math.random() * c.suma;
+      let a = 0, b = c.W.length - 1;
+      while (a < b) { const m = a + b >> 1; if (c.W[m] < x) a = m + 1; else b = m; }
+      return c.E[a];
+    }
+    eligeSalida(nodo, e, d, tipo) {
+      const G = this.red, k = G.ini[e] + (d > 0 ? G.n[e] - 1 : 0), tx = G.tx[k] * d, tz = G.tz[k] * d, bus = tipo === ARTICULADO;
+      let suma = 0, ele = null;
+      for (const s of G.sal[nodo]) {
+        const [q, dq] = s;
+        if (q === e || G.mega[q] && !bus || bus && !G.mega[q] && G.mega[e] && G.cl[q] > 1 || !this.tramoLibre(q)) continue;
+        const o = G.ini[q] + (dq > 0 ? 0 : G.n[q] - 1), cos = (G.tx[o] * tx + G.tz[o] * tz) * dq;
+        if (cos < -.75) continue;
+        let w = Math.pow(1.05 + cos, 2) * [3, 3, 1, 1][G.cl[q]] * (G.nm[q] === G.nm[e] && G.nm[e] ? 3 : 1);
+        if (bus && G.mega[q]) w *= 200;
+        if (tipo === BUS && G.cl[q] > 1) w *= .05;
+        w *= Math.max(.02, 1 - 1.5 * this.ocupa[q * 2 + (dq > 0 ? 1 : 0)] / ((G.L[q] + 15) * G.carr[q])) ** 2; // evita las calles llenas
+        suma += w;
+        if (Math.random() * suma < w) ele = s;
+      }
+      return ele;
+    }
+
+    // Coloca el vehículo i en un sitio libre de la zona
+    siembraCarro(i, cand, inicial) {
+      const C = this.car, G = this.red, Z = this.zonaV;
+      this.sueltaCruce(i);
+      C.e[i] = -1;
+      if (!cand.E.length) return;
+      for (let k = 0; k < 9; k++) {
+        const e = this.sortea(cand);
+        if (!this.tramoLibre(e)) continue;
+        const d = G.uni[e] || Math.random() < .5 ? 1 : -1, s = Math.random() * G.L[e], c = Math.random() * G.carr[e] | 0, r = Math.random();
+        let t = r < .37 ? MOTO : r < .51 ? TAXI : r < .69 ? COMPACTO : r < .80 ? SEDAN : r < .91 ? CAMIONETA : r < .95 ? PLATON : r < .98 ? FURGON : BUS;
+        if (G.mega[e]) t = ARTICULADO;
+        if (t === BUS && G.cl[e] > 1) t = COMPACTO;
+        this.punto(e, d, s, 0, PO);
+        if (!inicial && Math.hypot(PO.x - Z.x, PO.z - Z.z) < Z.r * .6) continue;
+        if (est.bici && Math.hypot(PO.x - B.x, PO.z - B.z) < 16) continue;
+        let choca = false, lleno = LARGO[t] + 6;
+        for (let j = 0; j < this.nCarro && !choca; j++) if (j !== i && C.e[j] >= 0) {
+          const m = (LARGO[C.t[j]] + LARGO[t]) / 2 + 2.5;
+          if (C.e[j] === e && C.d[j] === d && C.c[j] === c) lleno += LARGO[C.t[j]] + 6;
+          if (C.e[j] === e ? C.d[j] === d && C.c[j] === c && Math.abs(C.s[j] - s) < m : Math.abs(C.px[j] - PO.x) < m && Math.abs(C.pz[j] - PO.z) < m && (s < m || s > G.L[e] - m)) choca = true;
+        }
+        if (choca || !inicial && lleno > LARGO[t] + 6 && lleno > G.L[e] * .5) continue; // el carril ya va lleno
+        C.t[i] = t; C.e[i] = e; C.d[i] = d; C.s[i] = s; C.c[i] = c; C.pe[i] = -1; C.nodo[i] = -1; C.esp[i] = C.quieto[i] = 0; C.fr[i] = 0; C.h[i] = 99; C.px[i] = PO.x; C.py[i] = PO.y; C.pz[i] = PO.z;
+        C.vm[i] = [15, 11.5, 8, 10][G.cl[e]] * (.82 + Math.random() * .34);
+        C.v[i] = C.vm[i] * .7;
+        C.j[i] = t === MOTO ? (Math.random() - .5) * 1.5 : (Math.random() - .5) * .3;
+        C.j0[i] = C.j[i];
+        C.cede[i] = 0;
+        C.sem[i] = Math.random();
+        const p = t === TAXI ? [.72, .44, .012] : t === ARTICULADO ? [.055, .30, .075] : t === BUS ? [[.62, .62, .6], [.08, .22, .40], [.42, .045, .04], [.10, .30, .16]][Math.random() * 4 | 0] : PINTURAS[Math.random() * PINTURAS.length | 0], v = .92 + Math.random() * .16;
+        C.col[i * 3] = p[0] * v; C.col[i * 3 + 1] = p[1] * v; C.col[i * 3 + 2] = p[2] * v;
+        this.pideSalida(i);
+        return;
+      }
+    }
+    pideSalida(i) {
+      const C = this.car, G = this.red, e = C.e[i], d = C.d[i], s = this.eligeSalida(d > 0 ? G.b[e] : G.a[e], e, d, C.t[i]);
+      if (!s) { C.ne[i] = -1; return; }
+      C.ne[i] = s[0];
+      C.nd[i] = s[1];
+      C.nc[i] = Math.min(C.c[i], G.carr[s[0]] - 1);
+    }
+    sueltaCruce(i) {
+      const n = this.car.nodo[i];
+      if (n >= 0) { this.cruce.n[n] = Math.max(0, this.cruce.n[n] - 1); this.car.nodo[i] = -1; }
+    }
+
+    // ¿Viene el vehículo de quien juega detrás de este, en la misma calle?
+    vaDetras(j, i) {
+      const C = this.car, hx = Math.sin(C.h[i]), hz = Math.cos(C.h[i]), dx = j.x - C.px[i], dz = j.z - C.pz[i], ad = dx * hx + dz * hz;
+      return ad < 0 && ad > -45 && Math.abs(dx * hz - dz * hx) < 7 && hx * j.s + hz * j.c > .5 && Math.abs(j.y - C.py[i]) < NIVEL;
+    }
+    // Espacio libre a la entrada del carril por el que va a salir del cruce
+    cabeAlSalir(i) {
+      const C = this.car, j = this.primero.get((C.ne[i] * 2 + (C.nd[i] > 0 ? 1 : 0)) * 4 + C.nc[i]);
+      return C.ne[i] < 0 || j === undefined || j === i || C.v[j] > 2 || C.s[j] - LARGO[C.t[j]] / 2 > LARGO[C.t[i]] + 4;
+    }
+
+    mueveCarros(dt, cam) {
+      const C = this.car, G = this.red, Z = this.zonaV, N = this.nCarro, K = this.cruce;
+      if (this.renovar || !this.candV) {
+        this.candV = this.candidatos(Z, false);
+        this.meta = Math.min(N, Math.round(this.candV.suma));
+      }
+      const meta = this.meta;
+      let nuevos = this.renovar === 2 ? N : 14;
+      for (let i = 0; i < N; i++) {
+        const fuera = C.e[i] < 0 || Math.hypot(C.px[i] - Z.x, C.pz[i] - Z.z) > Z.r * 1.18;
+        if (i >= meta) { if (fuera && C.e[i] >= 0) { this.sueltaCruce(i); C.e[i] = -1; } continue; }
+        const varado = C.quieto[i] > 13 && !C.ve[i]; // lleva mucho detenido y nadie lo mira: se retira y sale en otra parte
+        if ((fuera || varado) && nuevos > 0) { nuevos--; this.siembraCarro(i, this.candV, this.renovar === 2); }
+      }
+      // orden por carril: cada vehículo conoce al que lleva adelante
+      const O = this.orden, P = this.primero;
+      let n = 0;
+      this.ocupa.fill(0);
+      for (let i = 0; i < N; i++) if (C.e[i] >= 0) this.ocupa[C.e[i] * 2 + (C.d[i] > 0 ? 1 : 0)] += LARGO[C.t[i]] + 2;
+      for (let i = 0; i < N; i++) if (C.e[i] >= 0) O[n++] = (((C.e[i] * 2 + (C.d[i] > 0 ? 1 : 0)) * 4 + C.c[i]) * 32768 + Math.min(32767, C.s[i] * 8 | 0)) * 1024 + i;
+      const o = O.subarray(0, n).sort();
+      P.clear();
+      for (let k = n - 1; k >= 0; k--) P.set(Math.floor(o[k] / 33554432), o[k] % 1024);
+      const jug = this.jugador();
+      for (let q = 0; q < K.pide.length; q++) if (K.pide[q] > 0) K.pide[q] -= dt;
+      for (let k = n - 1; k >= 0; k--) {
+        const i = o[k] % 1024, carril = Math.floor(o[k] / 33554432), e = C.e[i], L = G.L[e], t = C.t[i], v = C.v[i], resta = L - C.s[i], ne = C.ne[i];
+        let hueco = 1e3, vl = 99, v0 = Math.min(C.vm[i], [17, 13, 9, 11][G.cl[e]]);
+        if (k < n - 1 && Math.floor(o[k + 1] / 33554432) === carril) {
+          const j = o[k + 1] % 1024;
+          hueco = C.s[j] - C.s[i] - (LARGO[t] + LARGO[C.t[j]]) / 2;
+          vl = C.v[j];
+        } else if (ne >= 0 && resta < 45) {
+          const j = P.get((ne * 2 + (C.nd[i] > 0 ? 1 : 0)) * 4 + C.nc[i]);
+          if (j !== undefined && j !== i) {
+            hueco = resta + C.s[j] - (LARGO[t] + LARGO[C.t[j]]) / 2;
+            vl = C.v[j];
+          }
+        }
+        // cruce: baja la velocidad y pide paso
+        const nodo = C.d[i] > 0 ? G.b[e] : G.a[e];
+        if (resta < 40 && G.grado[nodo] > 2) {
+          let giro = 0;
+          if (ne >= 0) {
+            const a = G.ini[e] + (C.d[i] > 0 ? G.n[e] - 1 : 0), b = G.ini[ne] + (C.nd[i] > 0 ? 0 : G.n[ne] - 1);
+            giro = 1 - (G.tx[a] * G.tx[b] + G.tz[a] * G.tz[b]) * C.d[i] * C.nd[i];
+          }
+          const vg = giro > .25 ? 3.6 : G.cl[e] > 1 ? 5.5 : 9.5;
+          v0 = Math.min(v0, Math.sqrt(vg * vg + 2 * 1.6 * Math.max(0, resta - 4)));
+          if (C.nodo[i] < 0 && resta < G.pare[e * 2 + (C.d[i] > 0 ? 1 : 0)] + 1.5 + LARGO[t] / 2 + v * v / 5) {
+            const eje = Math.min(e, ne) * 65536 + Math.max(e, ne);
+            // la fila en la que va quien juega avanza primero
+            const sigue = jug && est.andar !== 'pie' && this.vaDetras(jug, i);
+            // pasan seguidos los de una misma calle o un mismo eje, hasta que alguien lleve rato esperando; a los 9 s entra de a uno
+            const de = e * 2 + (C.d[i] > 0 ? 1 : 0), turno = !K.n[nodo] || (K.de[nodo] === de || K.eje[nodo] === eje && giro < .25) && (K.pide[nodo] <= 0 || C.esp[i] > 5 || sigue) || C.esp[i] > 9 && K.n[nodo] < 2;
+            if (turno && this.cabeAlSalir(i)) {
+              K.de[nodo] = K.n[nodo] && K.de[nodo] !== de ? -1 : de; // -1: vienen de varias calles
+              K.eje[nodo] = K.n[nodo] && K.eje[nodo] !== eje ? -1 : eje;
+              K.n[nodo]++;
+              C.nodo[i] = nodo;
+              C.esp[i] = 0;
+            } else {
+              const h = resta - G.pare[de] - LARGO[t] / 2;
+              if (h < hueco) { hueco = h; vl = 0; }
+              if (v < .5 || sigue) C.esp[i] += sigue ? dt * 4 : dt;
+              if (C.esp[i] > 5 && !(k < n - 1 && Math.floor(o[k + 1] / 33554432) === carril)) {
+                if (this.cabeAlSalir(i)) K.pide[nodo] = .5;
+                else if (C.esp[i] > 7) { // la salida sigue llena: prueba otra
+                  C.esp[i] = 4;
+                  this.pideSalida(i);
+                }
+              }
+            }
+          }
+        }
+        let porJug = false, tapado = 0; // lado hacia el que puede abrirse si quien recorre le cierra el paso
+        if (jug) { // frena detrás de quien recorre la calle, vaya a pie o en vehículo
+          const dx = jug.x - C.px[i], dz = jug.z - C.pz[i];
+          if (dx * dx + dz * dz < 1600 && Math.abs(jug.y - C.py[i]) < NIVEL) {
+            const hx = Math.sin(C.h[i]), hz = Math.cos(C.h[i]), ad = dx * hx + dz * hz, la = Math.abs(dx * hz - dz * hx);
+            const cos = hx * jug.s + hz * jug.c, sen = Math.abs(hx * jug.c - hz * jug.s), largo = jug.l * Math.abs(cos) + jug.a * sen, ancho = jug.l * sen + jug.a * Math.abs(cos);
+            const h = ad - (t === ARTICULADO ? 8.7 : LARGO[t] / 2) - largo - 1.1;
+            if (ad > 0 && h > -LARGO[t] && la < ANCHO[t] / 2 + ancho + .3 && h < hueco) {
+              hueco = h;
+              porJug = true;
+              vl = Math.max(0, jug.v * cos);
+              if (h < 6) tapado = dx * hz - dz * hx > 0 ? 1 : -1;
+            }
+          }
+        }
+        // si lleva un rato detenido frente a alguien, se abre despacio y sigue: así nadie queda encerrado
+        if (tapado && v < .4) C.cede[i] += dt; else if (!tapado) C.cede[i] = Math.max(0, C.cede[i] - dt * .5);
+        if (tapado && C.cede[i] > 2.5 && t !== ARTICULADO && t !== BUS) C.j[i] = clamp(C.j[i] + tapado * dt * .8, C.j0[i] - 2.8, C.j0[i] + 2.8);
+        else if (!tapado && C.cede[i] <= 0) C.j[i] += clamp(C.j0[i] - C.j[i], -dt * .6, dt * .6);
+        // modelo de seguimiento (IDM simplificado)
+        const ac = 1.7, z = 2 + v * 1.15 + Math.max(0, v * (v - vl) / 4.4), a = clamp(ac * (1 - Math.pow(v / v0, 4)) - (hueco < 999 ? ac * Math.pow(z / Math.max(.3, hueco), 2) : 0), -7, ac);
+        C.v[i] = hueco < .4 ? 0 : clamp(v + a * dt, 0, 22);
+        C.quieto[i] = Math.max(0, C.quieto[i] + (C.v[i] < .5 && !porJug ? dt : -dt * .7)); // demora acumulada en la fila
+        C.fr[i] += ((a < -.9 || C.v[i] < .25 ? 1 : 0) - C.fr[i]) * Math.min(1, dt * 9);
+        C.s[i] += C.v[i] * dt;
+        if (C.nodo[i] >= 0 && C.pe[i] >= 0 && C.s[i] > 2 + LARGO[t] / 2 && C.nodo[i] === (C.d[i] > 0 ? G.a[e] : G.b[e])) this.sueltaCruce(i);
+        if (C.s[i] >= L) {
+          // un tramo más corto que el vehículo se acaba antes de que suelte el cruce anterior
+          if (C.nodo[i] >= 0 && (ne < 0 || C.nodo[i] !== nodo)) this.sueltaCruce(i);
+          if (ne < 0) { // calle sin salida: vuelve si es de doble sentido
+            if (G.uni[e] || t === ARTICULADO || t === BUS) { this.sueltaCruce(i); C.e[i] = -1; C.px[i] = 1e9; continue; }
+            C.pe[i] = -1;
+            C.s[i] = 0;
+            C.d[i] = -C.d[i];
+          } else {
+            C.pe[i] = e; C.pd[i] = C.d[i]; C.pc[i] = C.c[i];
+            C.s[i] -= L;
+            C.e[i] = ne; C.d[i] = C.nd[i]; C.c[i] = C.nc[i];
+            C.vm[i] = [15, 11.5, 8, 10][G.cl[ne]] * (.82 + C.sem[i] * .34);
+          }
+          this.pideSalida(i);
+        }
+      }
+      this.pintaCarros(dt, cam);
+    }
+
+    poseCarro(i, r) {
+      const C = this.car, G = this.red, e = C.e[i], s = C.s[i], la = this.lateral(e, C.c[i], C.j[i]);
+      if (s > G.L[e] * .6 && C.ne[i] >= 0 && this.empalme(e, C.d[i], la, C.ne[i], C.nd[i], this.lateral(C.ne[i], C.nc[i], C.j[i]), s - G.L[e], r)) return r;
+      if (s < G.L[e] * .4 && C.pe[i] >= 0 && this.empalme(C.pe[i], C.pd[i], this.lateral(C.pe[i], C.pc[i], C.j[i]), e, C.d[i], la, s, r)) return r;
+      return this.punto(e, C.d[i], s, la, r);
+    }
+
+    pintaCarros(dt, cam) {
+      const C = this.car, c = cam.position, m = cam.matrixWorld.elements, fx = -m[8], fy = -m[9], fz = -m[10], baja = est.cal === 'baja', cerca = baja ? 45 : 120, noche = this.U.uNoche.value > .05, gira = 1 - Math.exp(-dt * 11), dy = this.alzaCalzada(), abre = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .05));
+      for (let i = 0; i < this.nCarro; i++) {
+        if (C.e[i] < 0) continue;
+        const r = this.poseCarro(i, PO), t = C.t[i];
+        C.px[i] = r.x;
+        C.py[i] = r.y;
+        C.pz[i] = r.z;
+        let h = Math.atan2(r.tx, r.tz);
+        if (C.h[i] < 90) {
+          const q = Math.atan2(Math.sin(h - C.h[i]), Math.cos(h - C.h[i]));
+          h = C.h[i] + q * gira;
+        }
+        C.h[i] = h;
+        const x = r.x - c.x, y = r.y - c.y, z = r.z - c.z, d = Math.sqrt(x * x + y * y + z * z);
+        C.ve[i] = d < (est.bici ? 170 : 600) && (d < 24 || x * fx + y * fy + z * fz >= d * abre) ? 1 : 0;
+        if (d > 24 && x * fx + y * fy + z * fz < d * abre) continue;
+        const k = C.col, j = i * 3, tx = Math.sin(h), tz = Math.cos(h), Y = r.y + dy, fino = d < cerca * (t === MOTO ? .75 : 1), f = fino ? this.flotaCerca[t] : this.flotaLejos[t];
+        const esc = fino ? 1 : t === TAXI || t === COMPACTO ? 1 : t === SEDAN ? 1.2 : t === CAMIONETA ? .95 : t === PLATON ? 1.08 : 1;
+        if (t === ARTICULADO) { this.pintaArticulado(i, f, fino, r, Y, tx, tz, d); continue; }
+        f.pon(r.x, Y, r.z, tx, tz, r.p, 1, fino ? 1 : t === CAMIONETA || t === PLATON ? .9 : 1, esc, k[j], k[j + 1], k[j + 2], C.fr[i], C.sem[i] * 7.7, C.sem[i], C.sem[i]);
+        if (t === MOTO && fino) { // chaqueta del motociclista
+          const e = f.es.array, q = (f.n - 1) * 4;
+          e[q + 1] = C.sem[i] * 13.1;
+        }
+        if (d < 520) this.manchas.pon(r.x, Y + .025, r.z, tx, tz, r.p, 1, 1, 1, ANCHO[t] / 2, LARGO[t] / 2, ALTO[t], 0, 0, 0, 0);
+        if (noche && d < 420) this.haces.pon(r.x + tx * (LARGO[t] / 2 + 6.2), Y + .09 + r.p * (LARGO[t] / 2 + 6.2), r.z + tz * (LARGO[t] / 2 + 6.2), tx, tz, r.p, t === MOTO ? 2.6 : 5, 1, 13, 1, 1, 1, 0, 0, 0, 0);
+      }
+    }
+    pintaArticulado(i, f, fino, r, Y, tx, tz, d) {
+      const C = this.car, G = this.red, k = C.col, j = i * 3, x = r.x, z = r.z, p = r.p;
+      f.pon(x + tx * 3.8, Y + p * 3.8, z + tz * 3.8, tx, tz, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, 0, 0);
+      this.manchas.pon(x + tx * 3.8, Y + p * 3.8 + .025, z + tz * 3.8, tx, tz, p, 1, 1, 1, 1.27, 4.9, 3.2, 0, 0, 0, 0);
+      // el remolque sigue la vía por detrás de la articulación
+      const jx = x - tx * 1.9, jz = z - tz * 1.9, jy = Y - p * 1.9, s = C.s[i] - 6.6;
+      if (s >= 0) this.punto(C.e[i], C.d[i], s, this.lateral(C.e[i], C.c[i], C.j[i]), PB);
+      else if (C.pe[i] >= 0) this.punto(C.pe[i], C.pd[i], Math.max(0, G.L[C.pe[i]] + s), this.lateral(C.pe[i], C.pc[i], C.j[i]), PB);
+      else { PB.x = x - tx * 6.6; PB.z = z - tz * 6.6; }
+      let ax = jx - PB.x, az = jz - PB.z;
+      const l = Math.hypot(ax, az) || 1;
+      ax /= l;
+      az /= l;
+      const cx = jx - ax * 3.9, cz = jz - az * 3.9;
+      (fino ? this.flotaCerca : this.flotaLejos)[REMOLQUE].pon(cx, jy - p * 3.9, cz, ax, az, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, 0, 0);
+      this.manchas.pon(cx, jy - p * 3.9 + .025, cz, ax, az, p, 1, 1, 1, 1.27, 3.7, 3.2, 0, 0, 0, 0);
+    }
+
+    // ---- peatones
+    siembraGente(i, cand, inicial) {
+      const Q = this.gen, G = this.red, Z = this.zonaP;
+      Q.e[i] = -1;
+      if (!cand.E.length) return;
+      for (let k = 0; k < 7; k++) {
+        const e = this.sortea(cand), l = Math.random() < .5 ? 1 : -1, s = Math.random() * G.L[e];
+        if (!this.andenLibre(e, l)) continue;
+        this.punto(e, 1, s, 0, PO);
+        if (!inicial && Math.hypot(PO.x - Z.x, PO.z - Z.z) < Z.r * .55) continue;
+        const d = Math.random() < .5 ? 1 : -1, c = CAMISAS[Math.random() * CAMISAS.length | 0];
+        Q.e[i] = e; Q.d[i] = d; Q.s[i] = d > 0 ? s : G.L[e] - s; Q.l[i] = l * d; Q.v[i] = 1 + Math.random() * .55; Q.j[i] = Q.l[i] * (.2 + Math.random() * .3); Q.f[i] = Math.random() * 6.28; Q.pe[i] = -1; Q.ox[i] = Q.oz[i] = Q.hx[i] = Q.hz[i] = Q.esp[i] = 0;
+        Q.col.set(c, i * 3);
+        Q.a[i] = Math.random(); Q.b[i] = Math.random(); Q.c[i] = Math.random(); Q.al[i] = (Q.c[i] > .5 ? .93 : 1) * (.94 + Math.random() * .12);
+        this.salidaGente(i);
+        return;
+      }
+    }
+    salidaGente(i) {
+      const Q = this.gen, G = this.red, e = Q.e[i], d = Q.d[i], nodo = d > 0 ? G.b[e] : G.a[e], ops = [];
+      Q.ne[i] = -1;
+      for (const [q] of G.sal[nodo]) if (q !== e && !G.mega[q]) ops.push([q, G.a[q] === nodo ? 1 : -1]);
+      if (!ops.length) return;
+      const [q, dq] = ops[Math.random() * ops.length | 0];
+      if (this.andenLibre(q, Q.l[i] * dq)) { Q.ne[i] = q; Q.nd[i] = dq; }
+    }
+    // ¿Va pegada a otra persona que camina delante en el mismo sentido?
+    sigueA(i) {
+      const Q = this.gen, S = this.sitioG, x = Q.x[i], z = Q.z[i], hx = Q.hx[i], hz = Q.hz[i], a = Math.floor(x), b = Math.floor(z);
+      if (!S.size) return false;
+      for (let p = a - 1; p <= a + 1; p++) for (let q = b - 1; q <= b + 1; q++) for (const j of S.get(p * 8192 + q) || []) {
+        if (j === i || Q.e[j] < 0 || Q.hx[j] * hx + Q.hz[j] * hz < .3 || Math.abs(Q.y[j] - Q.y[i]) > 2) continue;
+        const dx = Q.x[j] - x, dz = Q.z[j] - z, ad = dx * hx + dz * hz;
+        if (Math.abs(dx * hz - dz * hx) < .36 && ad < .65 && (ad > .02 || ad > -.02 && j < i)) return true;
+      }
+      return false;
+    }
+    mueveGente(dt, cam) {
+      const Q = this.gen, G = this.red, Z = this.zonaP, M = this.nGente;
+      if (this.renovarP || !this.candP) {
+        this.candP = this.candidatos(Z, true);
+        this.metaP = Math.min(M, Math.round(this.candP.suma));
+      }
+      let nuevos = this.renovarP === 2 ? M : 12;
+      const c = cam.position, m = cam.matrixWorld.elements, fx = -m[8], fy = -m[9], fz = -m[10], cerca = est.cal === 'baja' ? 25 : 55, dy = this.alzaAnden(), abre = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .05));
+      const jug = this.jugador();
+      this.genteDelante = 1e3;
+      // ante alguien quieto basta con haberse hecho a un lado para seguir; si se mueve, se le espera
+      const suelta = jug && Math.abs(jug.v) < .3 ? 0 : 1, S = this.sitioG;
+      S.clear();
+      if (jug) for (let i = 0; i < this.metaP; i++) if (Q.e[i] >= 0 && Q.hx[i] + Q.hz[i] && Math.abs(Q.x[i] - jug.x) < 40 && Math.abs(Q.z[i] - jug.z) < 40) {
+        const k = Math.floor(Q.x[i]) * 8192 + Math.floor(Q.z[i]), l = S.get(k);
+        if (l) l.push(i); else S.set(k, [i]);
+      }
+      for (let i = 0; i < M; i++) {
+        if (i >= this.metaP) { Q.e[i] = -1; continue; }
+        if (Q.e[i] < 0) { if (nuevos-- > 0) this.siembraGente(i, this.candP, this.renovarP === 2); continue; }
+        const e = Q.e[i], L = G.L[e], espera = jug && Math.abs(jug.y - Q.y[i]) < NIVEL && this.estorba(jug, Q.x[i] - Q.ox[i] * suelta, Q.z[i] - Q.oz[i] * suelta, suelta ? .4 : .2) || this.sigueA(i), paso = espera ? 0 : Q.v[i] * dt;
+        Q.s[i] += paso;
+        Q.esp[i] = espera ? Q.esp[i] + dt : 0;
+        if (espera) Q.f[i] += (Math.round(Q.f[i] / Math.PI) * Math.PI - Q.f[i]) * Math.min(1, dt * 6); // junta los pies
+        else Q.f[i] = (Q.f[i] + paso * 4.35) % 6.28319;
+        if (Q.esp[i] > 4 && Q.s[i] > 1 && Q.s[i] < L - 1) { // no hay por dónde pasar: se devuelve
+          Q.d[i] = -Q.d[i]; Q.l[i] = -Q.l[i]; Q.s[i] = L - Q.s[i]; Q.pe[i] = -1; Q.esp[i] = 0;
+          this.salidaGente(i);
+        }
+        if (Q.s[i] >= L) {
+          if (Q.ne[i] < 0) { Q.d[i] = -Q.d[i]; Q.l[i] = -Q.l[i]; Q.s[i] = 0; Q.pe[i] = -1; }
+          else { Q.pe[i] = e; Q.pd[i] = Q.d[i]; Q.s[i] -= L; Q.e[i] = Q.ne[i]; Q.d[i] = Q.nd[i]; }
+          this.salidaGente(i);
+        }
+        const E = Q.e[i], lat = q => Q.l[i] * (G.w[q] / 2 + .95 + Q.j[i] * .55), s = Q.s[i], r = PO;
+        if (!(s > G.L[E] * .6 && Q.ne[i] >= 0 && this.empalme(E, Q.d[i], lat(E), Q.ne[i], Q.nd[i], lat(Q.ne[i]), s - G.L[E], r)) && !(s < G.L[E] * .4 && Q.pe[i] >= 0 && this.empalme(Q.pe[i], Q.pd[i], lat(Q.pe[i]), E, Q.d[i], lat(E), s, r))) this.punto(E, Q.d[i], s, lat(E), r);
+        if (Math.hypot(r.x - Z.x, r.z - Z.z) > Z.r * 1.2) { Q.e[i] = -1; continue; }
+        if (jug && Math.abs(jug.y - r.y) < NIVEL) this.aparta(i, jug, r, dt);
+        r.x += Q.ox[i];
+        r.z += Q.oz[i];
+        Q.x[i] = r.x;
+        Q.y[i] = r.y;
+        Q.z[i] = r.z;
+        Q.hx[i] = r.tx;
+        Q.hz[i] = r.tz;
+        const x = r.x - c.x, y = r.y - c.y, z = r.z - c.z, d = Math.sqrt(x * x + y * y + z * z);
+        if (d > 8 && x * fx + y * fy + z * fz < d * abre) continue;
+        const k = Q.col, j = i * 3, a = Q.al[i], Y = r.y + dy;
+        (d < cerca ? this.genteCerca : this.genteLejos).pon(r.x, Y, r.z, r.tx, r.tz, 0, a, a, a, k[j], k[j + 1], k[j + 2], Q.f[i], Q.a[i], Q.b[i], Q.c[i]);
+        if (d < 260) this.manchas.pon(r.x, Y + .02, r.z, r.tx, r.tz, r.p, 1, 1, 1, .22, .16, 1.7, 0, 0, 0, 0);
+      }
+    }
+
+    // Zona alrededor de lo que se mira: 0 igual, 1 se corrió, 2 salto
+    ajustaZona(Z, x, z, r) {
+      const d = Math.hypot(x - Z.x, z - Z.z), razon = r / (Z.r || 1);
+      if (d < Z.r * .12 && razon > .8 && razon < 1.25) return 0;
+      const salto = d > Z.r * .9 || razon > 1.9 || razon < .4;
+      Z.x = x;
+      Z.z = z;
+      Z.r = r;
+      return salto ? 2 : 1;
+    }
+
+    mover(dt, T) {
+      this.U.uT.value = T;
+      cam.updateMatrixWorld();
+      if (this.actualizaArboles && est.arboles !== false) this.actualizaArboles(cam, est.cal);
+      const c = cam.position, m = cam.matrixWorld.elements, alt = Math.max(2, c.y - this.suelo(c.x, c.z));
+      // centro de interés: adelante de la cámara, sobre el terreno
+      const cae = Math.max(.12, m[9]), av = Math.min(alt / cae, 900 + alt), nz = Math.hypot(m[8], m[10]) || 1, h = av * Math.sqrt(Math.max(0, 1 - m[9] * m[9]));
+      const px = c.x - m[8] / nz * h * .8, pz = c.z - m[10] / nz * h * .8;
+      const vT = this.capas.trafico[0].visible && alt < 2600, vP = this.capas.peatones[0].visible && est.peatones !== false && alt < 500;
+      dt = Math.min(dt, .06);
+      if (vT) {
+        this.renovar = this.ajustaZona(this.zonaV, px, pz, clamp(av * 1.15 + 260, 420, 1700));
+        this.mueveCarros(dt, cam);
+      }
+      if (vP) {
+        this.renovarP = this.ajustaZona(this.zonaP, px, pz, clamp(av * .7 + 110, 170, 420));
+        this.mueveGente(dt, cam);
+      } else this.genteDelante = 1e3;
+      if (est.bici && B.o) this.pintaJugador();
+      for (const f of this.flotas) f.cierra();
+      this.genteCerca.cierra();
+      this.genteLejos.cierra();
+      this.manchas.cierra();
+      this.haces.cierra();
+      this.mueveCabinas(T);
+    }
+
+    // Pose y medidas de quien recorre la calle, o null
+    jugador() {
+      if (!est.bici) return null;
+      const g = B.g * Math.PI / 180, [a, l] = B.medio;
+      const eje = this.ejeJugador || { g: B.g }, dg = ((B.g - eje.g + 540) % 360 - 180) * Math.PI / 180, av = Math.hypot(B.x - eje.x, B.z - eje.z);
+      if (!(av < .02)) { // curvatura del recorrido reciente, para prever hacia dónde dobla
+        this.curva = av < 3 ? (this.curva || 0) * .8 + clamp(dg / av * Math.sign(B.v || 1), -.4, .4) * .2 : 0;
+        this.ejeJugador = { g: B.g, x: B.x, z: B.z };
+      }
+      return { x: B.x, y: B.y, z: B.z, v: B.v, s: Math.sin(g), c: Math.cos(g), a, l, k: this.curva || 0 };
+    }
+    // Lugar respecto al jugador: ad adelante (en el sentido en que se mueve), la a la izquierda
+    estorba(j, x, z, margen = .4) {
+      const dx = x - j.x, dz = z - j.z, s = j.v < 0 ? -1 : 1, ad = (dx * j.s + dz * j.c) * s, la = dx * j.c - dz * j.s - this.desvio(j, ad);
+      return ad > -j.l - .3 && ad < j.l + .5 + Math.abs(j.v) * 1.4 && Math.abs(la) < j.a + margen;
+    }
+    // corrimiento lateral de la trayectoria a una distancia ad
+    desvio(j, ad) { return ad > 0 ? clamp(j.k * ad * ad / 2, -ad, ad) : 0; }
+    // La persona i se hace a un lado y vuelve a su camino; anota a qué distancia queda para que el vehículo frene
+    aparta(i, j, r, dt) {
+      const Q = this.gen;
+      let mx = 0, mz = 0;
+      if (this.estorba(j, r.x, r.z)) {
+        const la = (r.x - j.x) * j.c - (r.z - j.z) * j.s, pasa = this.desvio(j, ((r.x - j.x) * j.s + (r.z - j.z) * j.c) * (j.v < 0 ? -1 : 1)), lado = la < pasa ? -1 : 1;
+        for (const s of [lado, -lado]) {
+          const q = pasa + s * (j.a + .55) - la;
+          mx = j.c * q;
+          mz = -j.s * q;
+          if (this.edificioEn(r.x + mx, r.z + mz) < 0) break;
+          mx = mz = 0;
+        }
+      }
+      const dx = mx - Q.ox[i], dz = mz - Q.oz[i], l = Math.hypot(dx, dz), k = l > 1e-4 ? Math.min(1, dt * (mx || mz ? 2.8 : 1.2) / l) : 0;
+      Q.ox[i] += dx * k;
+      Q.oz[i] += dz * k;
+      let x = r.x + Q.ox[i] - j.x, z = r.z + Q.oz[i] - j.z;
+      const f = x * j.s + z * j.c, t = x * j.c - z * j.s, pf = j.l + .28 - Math.abs(f), pt = j.a + .28 - Math.abs(t);
+      if (pf > 0 && pt > 0) { // nunca se superponen: la persona retrocede por el lado más corto
+        const af = pf < pt ? pf * (f < 0 ? -1 : 1) : 0, al = pf < pt ? 0 : pt * (t < 0 ? -1 : 1), px = j.s * af + j.c * al, pz = j.c * af - j.s * al;
+        Q.ox[i] += px;
+        Q.oz[i] += pz;
+        x += px;
+        z += pz;
+      }
+      const ad = (x * j.s + z * j.c) * (j.v < 0 ? -1 : 1);
+      // solo cuenta quien está al frente: alguien pegado al costado no detiene el vehículo
+      if (ad > j.l - .15 && Math.abs(x * j.c - z * j.s - this.desvio(j, ad)) < j.a + .4) this.genteDelante = Math.min(this.genteDelante, ad - j.l);
+    }
+    // Vehículos del tráfico a menos de R metros: fn(x, z, seno, coseno, medio largo, medio ancho, índice)
+    vehiculosCerca(x, z, R, fn) {
+      const C = this.car;
+      if (!C || !this.capas.trafico[0].visible) return;
+      for (let i = 0; i < this.nCarro; i++) {
+        if (C.e[i] < 0 || C.h[i] > 90 || Math.abs(C.py[i] - B.y) > NIVEL || Math.abs(C.px[i] - x) > R + 9 || Math.abs(C.pz[i] - z) > R + 9) continue;
+        const t = C.t[i], s = Math.sin(C.h[i]), c = Math.cos(C.h[i]);
+        if (t === ARTICULADO) {
+          fn(C.px[i] + s * 3.8, C.pz[i] + c * 3.8, s, c, 4.9, 1.27, i);
+          fn(C.px[i] - s * 5.6, C.pz[i] - c * 5.6, s, c, 3.7, 1.27, i);
+        } else fn(C.px[i], C.pz[i], s, c, LARGO[t] / 2, ANCHO[t] / 2, i);
+      }
+    }
+    // Retira los vehículos que ocupan el lugar donde alguien va a aparecer
+    despejaTrafico(x, z, r) {
+      const C = this.car;
+      for (let i = 0; i < this.nCarro; i++) if (C.e[i] >= 0 && Math.hypot(C.px[i] - x, C.pz[i] - z) < r + LARGO[C.t[i]] / 2) {
+        this.sueltaCruce(i);
+        C.e[i] = -1;
+        C.px[i] = 1e9;
+      }
+    }
+    // Sombra de contacto y luz de las farolas de quien recorre la calle
+    pintaJugador() {
+      const o = B.o.position, g = B.g * Math.PI / 180, tx = Math.sin(g), tz = Math.cos(g), p = Math.tan(B.cabeceo || 0), [a, l, alto, luz] = B.medio;
+      const pie = est.andar === 'pie';
+      this.manchas.pon(o.x, o.y + .03, o.z, tx, tz, pie ? 0 : p, 1, 1, 1, a < .5 ? .17 : a, l * (pie ? .45 : 1), alto, 0, 0, 0, 0);
+      if (luz && this.U.uNoche.value > .05) {
+        const d = l + 6.2;
+        this.haces.pon(o.x + tx * d, o.y + .1 + p * d, o.z + tz * d, tx, tz, p, a < .5 ? 2.8 : 5.4, 1, 13, 1, 1, 1, 0, 0, 0, 0);
+      }
+    }
+
+    mueveCabinas(T) {
+      const im = this.cabinas, R = this.rutaCable, A = this.acCable;
+      if (!im || !im.isInstancedMesh || !R || !A || A.length < 2 || im.parent && !im.parent.visible) return;
+      const L = A[A.length - 1], n = im.count, M = im.instanceMatrix.array, sep = this.separaCable ?? 2.6;
+      for (let i = 0; i < n; i++) {
+        let s = (T * 5 + i * 2 * L / n) % (2 * L), d = 1;
+        if (s > L) { s = 2 * L - s; d = -1; }
+        let a = 0, b = A.length - 1;
+        while (b - a > 1) { const m = a + b >> 1; if (A[m] <= s) a = m; else b = m; }
+        const p = R[a], q = R[b], l = A[b] - A[a] || 1, t = (s - A[a]) / l, dx = (q[0] - p[0]) / l * d, dz = (q[2] - p[2]) / l * d, o = i * 16;
+        // vaivén leve y cabina alineada con el cable
+        const w = Math.sin(T * .9 + i * 1.7) * .02;
+        M[o] = dz; M[o + 1] = w; M[o + 2] = -dx; M[o + 3] = 0;
+        M[o + 4] = -w * dz; M[o + 5] = 1; M[o + 6] = w * dx; M[o + 7] = 0;
+        M[o + 8] = dx; M[o + 9] = 0; M[o + 10] = dz; M[o + 11] = 0;
+        M[o + 12] = p[0] + (q[0] - p[0]) * t - dz * sep; M[o + 13] = p[1] + (q[1] - p[1]) * t; M[o + 14] = p[2] + (q[2] - p[2]) * t + dx * sep; M[o + 15] = 1;
+      }
+      im.instanceMatrix.needsUpdate = true;
+    }
+  });
+  const pose = () => ({ x: 0, y: 0, z: 0, tx: 0, tz: 1, p: 0 }), PO = pose(), PA = pose(), PB = pose();
+  Pieza.material = materialPiezas;
+  Pieza.persona = persona;
+  // carrocería de un vehículo del tráfico sin las ruedas, para armarlas aparte y que giren
+  Pieza.auto = nombre => {
+    Pieza.sinRuedas = true;
+    const p = FORMAS[{ compacto: COMPACTO, sedan: SEDAN, camioneta: CAMIONETA, platon: PLATON }[nombre]](true);
+    Pieza.sinRuedas = false;
+    return p;
+  };
+}

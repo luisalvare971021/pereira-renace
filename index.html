@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Pereira Renace</title>
+<meta name="claude:search" content="Pereira Renace: juego 3D en la Pereira real, Colombia, después del terremoto del 10 de agosto de 2026. Recorra la ciudad a pie, en moto, carro, volqueta o bicicleta, cumpla misiones y reconstruya los edificios dañados, con mapa y minimapa. Incluye comparador del antes y el después, recorrido guiado, cifras, cronología y fuentes. Gemelo digital, mapa 3D, simulador urbano, city rebuilding game, earthquake.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14232b">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-capas" viewBox="0 0 24 24"><path d="M12 3.5 3.5 8 12 12.5 20.5 8zM3.5 12 12 16.5 20.5 12M3.5 16 12 20.5 20.5 16"/></symbol>
+  <symbol id="i-ambiente" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+  <symbol id="i-ayuda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.7"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.4c-.8.4-1.2.9-1.2 1.9M12 16.7v.1"/></symbol>
+  <symbol id="i-recorrido" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.4"/><path d="M8.4 18H15a3.2 3.2 0 0 0 0-6.4H9.5a3 3 0 0 1 0-6H14"/><path d="M18 9.3c-1.7-1.7-2.7-3-2.7-4.3a2.7 2.7 0 0 1 5.4 0c0 1.3-1 2.6-2.7 4.3z"/></symbol>
+  <symbol id="i-bici" viewBox="0 0 24 24"><circle cx="5.8" cy="16" r="3.6"/><circle cx="18.2" cy="16" r="3.6"/><path d="M5.8 16 9 9.5h6.5l2.7 6.5M9 9.5l3 6.5 3.8-5.5M7.7 7.5h2.6M14.5 7h2.2"/></symbol>
+  <symbol id="i-vuelo" viewBox="0 0 24 24"><path d="M20.8 3.2 3.5 10.3l6.7 3 3.1 6.9zM10.2 13.3l4.5-4.3"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.2"/><path d="m15.2 15.2 5 5"/></symbol>
+  <symbol id="i-cuadro" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9.7h16M12 9.7V19"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-menos" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24"><path d="m4 11.5 8-7 8 7M6.3 9.8V19.5h11.4V9.8"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L18.8 12z" fill="currentColor"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3"/></symbol>
+  <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2.8 12S6 5.8 12 5.8 21.2 12 21.2 12 18 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+  <symbol id="i-oculta" viewBox="0 0 24 24"><path d="M9.8 6.1A9 9 0 0 1 12 5.8c6 0 9.2 6.2 9.2 6.2a16 16 0 0 1-2.7 3.5M6.4 7.7A15.5 15.5 0 0 0 2.8 12S6 18.2 12 18.2a9 9 0 0 0 4.3-1.1M4 4l16 16"/></symbol>
+  <symbol id="i-completa" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-previo" viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></symbol>
+  <symbol id="i-sigue" viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></symbol>
+  <symbol id="i-pie" viewBox="0 0 24 24"><circle cx="13" cy="4.6" r="1.9"/><path d="M12.6 9 10.5 14l3 2.6.7 4.4M10.5 14l-1 3.2-2.7 3.3M12.6 9l-3 1.2-1.3 3M12.6 9l2 2.7 2.9.9"/></symbol>
+  <symbol id="i-moto" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.2"/><circle cx="18.5" cy="16.5" r="3.2"/><path d="M5.5 16.5 8.5 12h5l2.5-1.5M8.7 16.5h4.3l3-6-1-3.5h-2.5M18.5 16.5 16 10.5M4.5 10.5h4.5l1.5 1.5"/></symbol>
+  <symbol id="i-carro" viewBox="0 0 24 24"><path d="M3.5 16.5v-3.7l2.3-1 2-4.3h7.7l3 4.3 2 1.2v3.5zM5.8 11.8h12.7M11.5 7.5v4.3"/><circle cx="7.5" cy="16.8" r="1.9" fill="var(--sup)"/><circle cx="16.8" cy="16.8" r="1.9" fill="var(--sup)"/></symbol>
+  <symbol id="i-volqueta" viewBox="0 0 24 24"><path d="M2.8 7.5h11l-1.5 7H4.3zM14.8 16.5V9.3h3.4l2.8 3.7v3.5zM3 16.5h18"/><circle cx="7" cy="17.7" r="1.9" fill="var(--sup)"/><circle cx="17.5" cy="17.7" r="1.9" fill="var(--sup)"/></symbol>
+  <symbol id="i-mapa" viewBox="0 0 24 24"><path d="m3.5 6.5 5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2zM9 4.5v13M15 6.5v13"/></symbol>
+  <symbol id="i-sonido" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.3 4.3 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-mudo" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-obra" viewBox="0 0 24 24"><path d="M4 19.5h16M6 19.5V11l6-5 6 5v8.5M10 19.5V14h4v5.5"/></symbol>
+  <symbol id="i-hecho" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-yo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></symbol>
+  <symbol id="i-arrastra" viewBox="0 0 24 24"><path d="M9 6.5 3.5 12 9 17.5M15 6.5l5.5 5.5-5.5 5.5"/></symbol>
+</svg>
+
+<canvas id="lienzo" tabindex="-1" aria-label="Vista 3D de Pereira"></canvas>
+<div id="etiquetas" aria-hidden="true"></div>
+<div id="cortina" hidden>
+  <span class="lado izq"><b>Antes</b> <small>del 10 ago 2026</small></span>
+  <span class="lado der"><b>Después</b> <small>al 27 dic 2026</small></span>
+  <button id="tirador" role="slider" aria-label="Mover la división entre antes y después" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg class="ic"><use href="#i-arrastra"/></svg></button>
+</div>
+
+<div id="carga">
+  <svg class="curvas" viewBox="0 0 1600 1016" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 500l34-1 24 3 28 8 34 12 35 5 20 10 10 2 11 0 9-2 9-5 1-3-37-9-47-27-63-20-16-7-34-19-18-5M0 298l10-2 6-2 18-24 5-5 8-3 8 0 8 3 5 5 11 16 5 3 3-4-3-13-26-40-11-10-21-12-6-6-2-8 4-7 12-5 26 1 10-4 8-11 6-21 5-6 5-3 8 1 11 6 5 5 13 19 8 4 5 1 3-3 6-18 13-14 0-5-11-21-8-26-1-10 6-24 2-21-3-10-9-16-2-8M0 518l39-3 21 1 26 7 29 10 32 5 34 15 23 1 34-11 32-4 15-7 15-14 13-15 9-18 3-14-2-2-4 0-31 25-21 10-60 4-16-1-16-6-34-17-62-21-17-10-33-26-13-5-16-2M140 1013l-4-10-17-18-4-24-10-8-20-21-20-29 0-7 6-11 19-21 2-5-3-8-8-10-10-10-29-9-5-8 2-7 6-5 7-1 13 3 6-3 0-8-5-18-13-21-1-10 2-8 5-5 12-6 36-9 20-17 3-5-1-5-23-32-9-31-18-29-11-8-35-16-23-16-10-3M0 321l18 4 40 21 7 7 3 6 1 5-7 24 7 21-1 3-5 0-34-12-29-2M297 1013l-7-21 3-39-2-8-19-8-15-13-27-7-29-21-16-16-4-8 1-5 6-8 14-9 20-9 5-6 15-34 3-28 4-10 8-4 23-2 26 8 19-1 7-2 8-8 21-3 42-13 11-2 44 6 24 8 29 7 28 12 6 0 2-2 0-2-7-11-12-13-33-23-29-25-16-10-36-16-34 1-32-2-8-3-2-6 2-5 28-24 5-5-1-3-37-3-44-1-24 10-23 6-35 18-10 3-5-1-6-5-11-26-11-13-9-7-23-10-14-7-8-8-10-16-3-7 3-3 32-2 13 3 31 14 26 3 13-3 27-9 31-6 18-9 22-20 13-16 21-36 7-8 11-7 10-3 13-2 63 12 10 0 1-3-29-21-16-23-8-8-10-7-11-3-13 3-37 22-44 49-26 17-16 6-47 0-18-3-32-15-30-11-13-8-14-13-1-3 1-4 21-9 6-5 2-6 1-13-5-26 0-13 3-13 6-9 7-5 6-1 5 2 10 10 8 2 24-7 16-8 17-21 60-57 3-8 0-21 15-13 4-8-3-11-18-23-23-8-5-5-1-11 11-23 2-11-2-10-4-5-7-3-10 0-34 18-13 4-13-2-9-7-3-8-2-10 3-61-3-31M398 1013l5-10 21-16 6-10-1-12-13-20-1-5 3-8 9-10 23-12 4-7-3-7-20-16-10-11-5-13 3-8 45-15 18-12 8-1 26 2 21-3 10 4 34 31 19 9 39 5 5-4 9-16-1-5-2-5-20-24-34-31-49-55-37-26-17-16-11-16 0-5 2-2 24-4 18-7 13 1 37 23 37 19 26 18 10 4 14 1 36-1 32-9 8-6 12-13 16-21 3-8-8 0-12 3-51 16-10-1-15-5-19-12-19-25-12-13-35-25-21-19-26-14-7-7-6-11-5-3-6 1-18 9-13 3-31 4-27-1-10 1-37 11-26 12-16 4-18-1-29-6-27 0-6-2 0-3 7-5 21-9 16-12 29-29 29-44 7-7 11-5 10-1 13 1 26 5 32 10 65 8 32-7 65-11 114-33 7-2 1-3-10-5-10-2-73 14-39 3-11 0-34-5-47 6-16-1-37-10-10-8-8-16-6-7-33-16-13-4-10-1-11 3-21 16-31 16-7 7-21 28-14 12-32 16-13 0-13-5-3-4-1-5 5-24 4-3 19-6 5-7 0-36-2-32 5-26 4-13 10-13 17-13 16-9 23-8 4-4 2-26 5-27 0-34 6-34-4-9-16-12-4-5 0-8 9-31 1-13-5-17-6-6-5-3-8-2-10 1-29 11-26 15-29 27-8 3-8-2-2-4-2-10 1-84M301 0l-6 10-15 14-47 31-10 6-6 0-5-4-3-9-3-27 0-21M399 482l10 0 12 2 35 18 26 3 5 3 1 5-4 5-7 3-11 0-29-5-34 6-15-4-7-7 1-13 6-11 11-5M502 1013l13-28 13-16 1-8-4-16 1-8 19-23 4-8 3-18 6-7 5-2 8 1 47 20 13 11 24 26 10 7 5-1 2-6-5-23 0-8 3-8 6-5 10-2 11 2 7 4 11 11 5 2 3-1 3-6 1-7-2-6-21-20-18-30-71-59-10-11-12-24 0-8 4-5 8-3 8 0 55 17 21 3 47 2 14-14 18-10 7-6 4-7 7-24 11-15 10-8 10-2 8 2 9 5 28 21 24 24 26 36 25 20 6 1 2-4 0-35-6-21-22-42-6-8-10-7-24-10-29-16-18-9-13-2-13 1-86 30-11 0-10-3-12-13-8-26-9-13-13-7-24-4-8-4-4-6-1-8 1-8 12-26 0-5-2-5-8-6-27-8-5-3-2-4 6-5 54-17 34-6 37-11 55-10 15-5 26-14 13-5 55-8 6-3 2-3-3-2-23-8-29-4-13 0-26 4-13 0-11-3-15-6-11-2-13 3-34 13-44 11-13 1-34 0-29-7-32-4-13-5-26-14-6-8-7-19-5-4-11-2-10 1-32 8-44-3-11 0-10 6-24 21-13 6-23 6-8 0-5-2-13-13-11-18-4-18 1-21 6-16 13-12 15-8 11-1 18 4 11-3 14-9 5-8-1-8-10-13-3-10 1-21-1-21 1-11 4-10 17-21 2-10-3-19-12-29 2-23-4-32 3-26-4-26M601 1013l-6-15 1-13 11-29 4-5 7-4 5 1 8 4 18 15 31 39 3 7M703 1013l2-28-3-29 2-5 3-3 8 0 10 4 24 20 13 8 5 1 3-2 0-5-23-52 0-11 3-18-3-11-6-6-20-14-22-32-33-29-6-10 0-5 3-3 15-1 50 6 42 3 10-1 5-4 2-19 5-8 11-5 29-8 13-13 6-4 5-1 8 1 8 4 5 5 17 27 28 24 31 38 15 16 7 13 6 34 4 10 3 3 4 2 4-2 2-2-5-21-7-55-13-37-4-26 3-21 5-10 11-16 1-8-6-10-18-16-9-11-5-10-3-21-5-5-8-4-26-7-24-3-16-5-15-7-19-16-8-3-7 2-23 14-21 8-17 3-10-2-4-4-3-8 0-8 2-7 8-8 21-10 2-3 0-3-31-37-22-21-3-7 2-6 6-5 13-5 27-8 40-8 26-10 52-8 39-8 24-2 39 4 42 0 42 7 8-1 0-3-8-8-10-5-27-7-30-11-17-5-125-19-58-5-5-4-2-7 6-26-4-6-8-3-8 3-13 17-13 12-39 19-19 5-44 6-21-2-19-7-28-23-33-21-30-25-8-4-8-2-8 2-18 9-26-3-24 13-52 15-13 9-19 20-10 6-19 3-13-4-15-15-7-16-1-18 2-8 4-8 7-6 10-5 11-1 18 5 16-5 23-15 12-15 8-13-2-5-18-8-5-5-7-40 1-7 4-9 7-8 18-12 7-11-1-5-10-18-3-13-3-40-3-23 1-11 12-26 2-26M803 1013l-2-10-12-37-17-34-2-10 3-21-3-19-11-18-20-18-2-8 7-3 18 0 63 12 13 0 8-3 4-3 3-19 3-4 6-4 13-3 10-1 34 7 8 4 8 7 22 28 5 13 9 40 6 12 5 6 8 2 21-3 29 6 26-1 16 8 26 23 5 2 3-1 1-5-1-26-3-5-5-5-11-5-21-6-26-16-29-6-7-7-4-10-6-50-9-29 0-10 1-8 22-42 11-39 8-4 21-5 9-7 1-8-2-18 2-18-2-8-8-11-16-14-8-4-16-3-8-5-5-8-3-18-10-13-10-5-26-5-21-11-24-11-10-7-8-8-4-8 0-5 25-12 16-4 21-1 28 2 29-4 13 0 53 8 39 12 18 3 32 20 49 16 21 4 6-2 0-3-8-13-20-24-30-27-13-7-21-6-65-31-19-6-34-7-39-13-102-14-18-4-13-5-2-5 2-6 23-21 16-8 33-7 40-19 8-5 4-5 1-6-5-3-53 1-55 12-10 6-13 20-11 7-10-1-32-12-7-1-8 2-10 6-10 24-12 12-28 14-14 4-13 1-39-4-24-9-34-22-34-35-29-16-20-15-8 1-19 16-7 3-8-2-19-12-10-2-5 3-8 16-6 8-10 6-21 8-8 5-18 16-16 22-8 7-7 4-8 0-16-6-10-10-6-13 1-16 7-9 11-4 23 6 11-1 32-15 17-21 8-5 26-6 3-3 0-13-5-11-13-9-24-8-5-3-8-12-3-12 2-7 3-6 27-18 7-8 3-8 0-7-2-6-12-13-4-10-4-61 2-10 5-8 20-18 4-5 2-24M1164 244l4-3 5 5 1 8-4 13 11 18 2 8-2 8-11 8-10 2-5-3-7-12-3-11 2-10 8-13 5-14 4-4M822 1013l-2-28 2-8 5-8 0-8-5-16-21-49-2-8 2-6 6-2 41-4 11 1 13 7 31 24 6 1 2-4 1-7-1-36 5-8 8-3 11 3 11 13 5 11 16 59 5 10 8 9 7 5 8 2 6-2 7-12 5-3 8 0 19 7 21-5 7 1 8 4 19 19 24 18 7 10 2 13M1176 1013l-3-7-30-42-5-11-1-13 7-26-2-3-19-2-41-10-36-24-5-8-3-16-6-18-3-32 0-23 3-16 8-15 13-13 16-11 10-5 39 1 29-4 10-5 7-11 2-8-3-5-34-9-6-4-3-8 7-21 0-29 15-26 11-36 7-6 11-3 13 1 13 3 18 7 69 37 101 47 16 5 16 2 8-2 1-5-8-11-11-10-66-46-32-30-13-8-29-15-15-11-51-52-28-36-5-2-29-1-26-8-73-15-11-4-10-8-4-5-2-8 5-10 9-9 7-3 16-1 8-3 31-23 19-2 36 3 11 4 10 18 5 18 3 33 5 14 6 3 10 0 13-2 8-4 52-58 19-17 5-8 0-13-18-52-2-40 2-10 5-8 18-17 16-25 3-10-4-8-6-5-6-3-16 1-14 7-25 16-21 3-21 6-16 1-10 3-58 32-10 4-40-2-7-3-16-10-11 0-10 6-24 19-38 22-25 11-28 9-27 16-26 11-11 8-18 17-13 1-28-6-8 1-8 3-12 7-5 5-6 24-3 6-8 7-13 8-13 5-13 2-14-1-28-9-40-22-31-29-21-25-21-15-44-44-8-1-8 7-7 14-2 16-2 3-34-28-37-14-9-8-2-6 2-5 27-23 6-11 4-13-2-13-13-16-4-8-4-44 1-13 4-8 6-6 8-3 19-3 4-4 3-10-2-29M1077 814l18 2 15-1 6 1 5 7 6 15 7 8 8 4 17 4 1 2 0 3-15 21-9 7-10 3-31-1-12-7-5-5-3-8-6-42 2-9 6-4M961 1013l-2-28 1-6 4-2 28 12 29 1 21 7 8-3 17-15 9-1 16 7 15 10 6 8 2 10M1195 1013l-3-7-17-21-9-24-9-15-1-9 7-15 20-24 14-8 23-8 6-5-2-8-14-17-8-5-16-3-2-3 10-34-1-11-8-16-2-7 2-19 7-31 27-55 9-12 16-14 4-8-1-8-3-7-5-2-16-2-4-2-1-5 2-4 8-1 26 11 50 9 18 8 34 16 74 24 44 23 26 10 24 7 11 0 4-1-2-6-7-10-19-22-11-7-28-16-29-26-24-18-34-20-35-25-28-29-27-26-4-7 3-16-5-24 4-8 15-10 12-6 23 0 6-2 26-24 7-10 2-10-3-21 2-11 12-21 17-18 5-11 1-21 6-28-2-11-8-21 1-18 5-11 17-26 18-21 27-39 5-24 8-26 0-5-2-5-8-3-32 3-23-3-13-4-19-13-7-2-8 1-24 12-23 8-11 2-21-3-8 1-5 4-9 20-7 9-8 4-21 0-29 8-7 8-5 21-6 11-8 5-41 18-6 0-5-5-3-24-5-9-8-6-15-6-8-1-8 2-18 18-6 2-26-7-31 4-11 9-13 23-8 10-7 6-18 8-6 4-11 22-7 8-74 41-21 16-18 12-10 3-27-1-36 20-7 6-2 5-2 21-5 9-16 10-10 3-11 0-18-5-39-22-22-19-18-12-8-11-16-34-12-11-24-9-8-6-10-11-13-24-8-7-5 0-6 3-18 25-10 6-8 0-21-6-8-3-6-5-1-2 2-5 11-16 7-13 6-24-3-13-13-16-3-7-3-29 0-13 3-6 8-4 29 7 8-1 4-4 2-11-7-52M1278 0l-7 13-11 12-8 3-19 1-7 5-4 5-4 16-5 8-24 9-5 4-5 10 1 24-2 5-5 4-8-3-13-14-10-8-24-8-8-5-10-10-11-18-5-4-44 10-27 1-7 3-12 13-7 29-11 21-7 8-11 7-31 9-4 7-8 26-11 13-29 24-32 18-26 22-13 5-18 2-8 2-26 21-27 12-4 4-2 6 0 18-2 8-10 8-13 4-8-1-10-4-32-20-24-21-17-13-8-13-2-27-4-10-8-7-11-6-28-7-10-6-8-12-13-32-8-9-11-2-10 6-6 7-12 23-8 8-11 3-5-2-5-3-1-6 1-5 12-31 2-16-4-15-13-19-2-10 2-8 5-5 19 3 16-4 15-7 5-8-2-8-11-26-5-37M1597 719l-10-2-8-4-29-22-34-34-31-18-26-25-29-23-41-28-7-8-3-8 1-8 4-10 4-6 5-4 8-3 8 0 23 6 4-4 1-7-3-11-5-8-18-18-3-5 1-5 2-6 15-15 5-11 4-16 0-23 10-19 8-9 24-11 5-6-1-8-11-23-1-16 4-16 16-23 7-21 0-11-5-26 3-13 9-11 21-14 10-19 6-7 8-4 28-6 11-7 8-8-1-2-7-6-29-12-5-6-2-5 0-11 9-44-2-29M1216 1013l-3-10-10-18-1-6 5-10 0-8-3-8-10-13-5-8 0-8 2-7 4-6 8-5 41-10 16-2 21 5 6-1 3-5 4-27 10-18 0-2-5-2-21-2-11 2-15 8-8 1-8-2-6-8-2-8 0-23-6-16-4-21-8-18 0-16 3-21 6-16 12-18 13-13 10-5 47-14 11-1 13 1 13 5 42 24 29 0 16 4 41 22 69 26 44 30 18 4M1089 0l-8 8-20 9-11 1-37-6-7 1-6 3-8 10-7 21-13 21 0 29-4 10-5 8-7 6-11 4-10 0-21-4-10 2-5 11 0 26-3 10-6 8-17 18-17 16-42 29-10 4-26 4-8 5-16 21-8 6-34 13-7 10-4 26-4 5-8 1-13-4-27-17-33-32-4-5-3-8 3-26-5-14-7-8-11-6-36-9-11-5-8-11-11-34-7-9-8-5-10-3-8 0-19 5-5-4-6-18 1-10 9-8 34-19 7-7 2-8-3-8-13-13-7-12-6-17-2-21M1210 0l-1 8-10 18-5 19-4 5-33 21-13 3-15-3-6-4-4-7-9-60M1597 705l-15-5-29-22-10-13-18-31-2-8 10-16 4-16-9-55-4-10-12-16-27-26-5-8-2-8 3-10 17-19 13-1 5-4 4-10 6-32 15-39 1-8-1-8-4-6-13-15-3-10 4-8 18-21 10-34 0-8-5-18 6-45 4-7 5-3 34-5M1275 1013l-13-37-8-31-1-10 1-8 6-4 5 1 31 11 13 7 24 17 10 5 6 0 3-3 0-5-22-50-11-16-1-8 2-2 5-2 21 5 8-1 31-13 16 7 5-1 3-3-1-3-4-2-16-1-14-12-25-17-9-12-4-21-6-5-31-11-42-8-8-4-5-5-14-22-3-11 0-10 2-10 4-11 8-10 8-8 16-5 31-2 24-9 13 0 10 6 9 10 3 8 1 18 6 7 26 3 31 10 19 9 7 2 8-1 13-6 11-2 16 2 18 3 19 10 41 29 13 5 13 2M979 0l-9 39-14 19-4 7-1 8 5 19-4 10-7 4-10 1-13-4-19-10-5-1-5 3-6 7-4 11-10 49-9 16-17 21-19 16-16 10-11 1-21-2-13 4-7 8-9 23-7 10-11 6-21 4-10 5-8 9-9 19-7 3-10-2-13-8-27-30-3-11 2-20-1-11-4-10-7-10-13-10-36-6-15-6-4-5-5-8-6-29-4-8-30-18-5-5-1-3 2-5 18-16 8-10 8-16 3-10-3-6-21-6-11-9-7-16-4-21M1320 689l10-2 6 3 2 4 2 8-5 21 1 8 4 5 11 9 22 9 2 3-1 2-46 10-21 0-34-4-13-5-9-8-6-11-3-8 1-10 4-11 10-8 10-3 32-2 21-10M1597 690l-10-3-15-11-8-8-4-8 0-8 3-5 16-13 5-8-2-8-14-26-2-16 4-8 17-13 3-5-3-5-23-24-8-13-5-18-3-32 2-23 4-24 4-13 26-42 6-6 7-3M1402 1013l2-7 5-5 8-1 10 1 3 0 2-3-1-16-11-24-1-10 15-34 23-24 2-13-4-18-7-15-5-4-18-8-11-16-18-17-5-13-2-13 1-6 8-2 13 3 14 9 13 15 10 4 16-5 29-20 10-4 8 0 10 3 50 28 13 4 13 1M961 0l-8 34-29 33-5 1-5-3-13-17-5 1-6 6-21 42-6 31-11 34-7 13-15 17-10 9-8 4-34 2-19 7-7 7-6 7-8 25-5 7-8 5-31 7-8 6-11 13-7 2-13-7-9-8-5-8-3-11 2-23-1-11-6-13-12-14-13-10-27 1-13-3-8-4-5-6-4-11-5-29-4-5-15-11-4-7 3-11 22-37 3-15 0-11-4-5-8-3-21 3-7-3-6-4-4-9-4-18M1475 1013l-11-36 0-16 2-13 8-16 23-31 21-37 2-10-4-8-10-6-8-1-16 3-5-2-5-6-3-7 1-7 2-6 18-19 10-6 8-2 11 2 21 7 34 17 23 4M934 0l-3 8-7 5-10 1-18-5-6 2-8 8-28 73-6 31-8 26-5 11-8 8-13 11-10 6-39 14-15 8-12 13-11 26-7 7-10 4-24 3-21 7-8-3-3-7 0-29-5-15-28-33-11-6-23 3-11 0-8-5-4-7-6-35-4-7-10-10-3-8 3-11 14-27 9-30-1-8-11-9-16-8-5 0-13 5-7-1-6-7-2-9M1505 1013l-3-23 0-11 5-18 7-16 12-21 23-26 9-23 12-19 7-15 7-6 13-2M871 0l-3 10-27 82-7 34-12 24-8 10-14 10-43 21-11 7-15 17-16 26-5 4-11 2-16-3-7-5-16-35-22-21-15-21-10-3-21 6-8 0-6-3-4-5-3-8-3-26-10-18-1-8 14-40 15-23 1-8-6-8-19-10-5-8M858 0l-2 13-17 47-16 60-9 19-10 13-11 8-52 29-29 36-5 5-5 1-8-1-5-5-21-29-21-19-5-7-6-15-5-5-13-3-26 3-5-2-3-4-5-26-7-16-1-8 9-34 18-21 4-8-1-13-11-18M849 0l-3 13-16 42-9 37-9 26-8 13-18 21-19 13-29 14-23 27-8 6-5 1-11-5-18-22-16-14-4-7-6-17-5-7-14-5-26 0-5-3-3-5-10-31-1-11 3-13 5-10 17-18 8-14 0-10-7-21M840 0l-2 13-15 37-9 36-16 34-30 32-14 9-23 12-19 21-5 3-5 1-11-6-23-24-5-8-8-19-6-6-13-7-26-5-5-5-4-8-6-18 2-17 6-10 19-18 9-16-1-10-7-21M832 0l-2 10-13 35-10 39-14 25-39 41-10 6-21 9-16 14-5 1-11-4-15-14-13-24-8-9-11-6-25-10-8-11-3-13 2-9 21-22 9-13 5-11 1-10-10-24M824 0l-3 13-9 26-11 38-12 23-24 23-19 21-8 4-39 15-8-1-8-6-20-30-30-19-6-5-3-5 1-11 22-30 10-22 1-13-7-21M815 0l-2 13-17 56-10 20-27 23-21 24-34 13-7 2-11-5-15-20-25-21-6-11 2-10 18-32 7-18 1-13-3-21M806 0l-2 16-8 30-6 19-7 13-8 8-19 14-23 25-10 5-24 7-5 0-5-4-30-28-7-11 2-13 16-33 5-14 2-13-2-21M796 0l-1 18-4 21-6 19-7 12-26 20-24 23-10 5-16 4-11-2-13-9-10-10-5-9 1-13 18-42 2-16-1-21M786 0l1 21-1 13-5 16-7 13-49 39-10 4-13 3-11-2-8-3-7-7-3-8 1-13 11-26 3-13 1-37M776 0l3 21-1 13-4 13-6 11-8 7-35 25-10 5-13 3-13-4-5-5-1-5 1-11 10-34 1-39M767 0l4 29-1 10-5 11-11 11-23 17-13 6-11 2-9-2-4-8 7-39 0-37M757 0l6 29-1 8-3 8-8 10-13 9-13 7-10 2-7-2-3-6 2-65"/><path class="maestra" d="M803 1013l-2-10-12-37-17-34-2-10 3-21-3-19-11-18-20-18-2-8 7-3 18 0 63 12 13 0 8-3 4-3 3-19 3-4 6-4 13-3 10-1 34 7 8 4 8 7 22 28 5 13 9 40 6 12 5 6 8 2 21-3 29 6 26-1 16 8 26 23 5 2 3-1 1-5-1-26-3-5-5-5-11-5-21-6-26-16-29-6-7-7-4-10-6-50-9-29 0-10 1-8 22-42 11-39 8-4 21-5 9-7 1-8-2-18 2-18-2-8-8-11-16-14-8-4-16-3-8-5-5-8-3-18-10-13-10-5-26-5-21-11-24-11-10-7-8-8-4-8 0-5 25-12 16-4 21-1 28 2 29-4 13 0 53 8 39 12 18 3 32 20 49 16 21 4 6-2 0-3-8-13-20-24-30-27-13-7-21-6-65-31-19-6-34-7-39-13-102-14-18-4-13-5-2-5 2-6 23-21 16-8 33-7 40-19 8-5 4-5 1-6-5-3-53 1-55 12-10 6-13 20-11 7-10-1-32-12-7-1-8 2-10 6-10 24-12 12-28 14-14 4-13 1-39-4-24-9-34-22-34-35-29-16-20-15-8 1-19 16-7 3-8-2-19-12-10-2-5 3-8 16-6 8-10 6-21 8-8 5-18 16-16 22-8 7-7 4-8 0-16-6-10-10-6-13 1-16 7-9 11-4 23 6 11-1 32-15 17-21 8-5 26-6 3-3 0-13-5-11-13-9-24-8-5-3-8-12-3-12 2-7 3-6 27-18 7-8 3-8 0-7-2-6-12-13-4-10-4-61 2-10 5-8 20-18 4-5 2-24M944 0l-4 16-8 7-10 1-24-5-8 3-5 6-27 66-5 32-10 29-5 10-8 9-21 16-39 11-17 8-13 14-10 26-7 8-34 7-24 11-8-2-7-9-2-10 1-26-3-11-6-10-19-21-6-5-7-3-21 3-11 0-8-3-7-8-3-10-4-29-15-16-3-8 4-13 14-26 7-26 0-8-5-8-14-7-8 0-13 4-8-1-7-9-3-13M1495 1013l-5-26-1-10 7-24 8-18 12-19 21-23 9-24 13-21 4-17 11-4 23 0M821 0l-2 13-20 63-11 19-24 23-20 23-8 5-37 13-8-2-8-5-18-26-30-21-5-8 1-11 21-32 9-20 1-13-6-21M757 0l6 29-1 8-3 8-8 10-13 9-13 7-10 2-7-2-3-6 2-65"/></svg>
+  <img src="img/portada.jpg" alt="" onload="this.classList.add('lista')" onerror="this.remove()">
+  <div class="portada">
+    <h1>Pereira Renace</h1>
+    <p>Recorra Pereira después del terremoto y ayude a reconstruirla</p>
+    <div class="barra" id="cargaPista"><b id="cargaDatos"></b><span><b id="cargaBarra"></b></span></div>
+    <small id="cargaTexto" role="status">Descargando el mapa</small>
+    <div id="cargaError" hidden><button id="cargaCuadro" class="btn fuerte" type="button">Leer el cuadro comparativo</button><button class="btn" type="button" onclick="location.reload()">Volver a intentar</button></div>
+  </div>
+</div>
+<script>
+// avance real de la descarga y errores de arranque, antes de que exista cualquier librería
+function descarga(p){document.getElementById('cargaDatos').style.width=p+'%'}
+function falla(t){var c=document.getElementById('carga'),x=document.getElementById('cargaTexto');if(!c||!x)return;if(t&&!/WebGL/.test(x.textContent))x.textContent=t;x.id='cargaFallo';document.getElementById('cargaPista').hidden=true;document.getElementById('cargaError').hidden=false}
+addEventListener('error',function(e){if(e.target&&e.target.tagName==='SCRIPT')falla('No se pudo descargar una parte del mapa. Revise la conexión y vuelva a intentar.');else if(e.error&&!(window.pereira&&window.pereira.listo))falla('No se pudo abrir la vista 3D en este navegador.')},true);
+new MutationObserver(function(){var x=document.getElementById('cargaTexto');if(x&&/^No se pudo/.test(x.textContent))falla()}).observe(document.getElementById('cargaTexto'),{childList:true});
+</script>
+
+<header id="cab" class="ui">
+  <h2>Pereira Renace</h2>
+  <div id="entradas" role="group" aria-label="Qué hacer">
+    <button data-e="juego" aria-label="Reconstruir la ciudad"><svg class="ic"><use href="#i-obra"/></svg><span>Reconstruir</span></button>
+    <button data-e="libre" aria-label="Recorrer libremente"><svg class="ic"><use href="#i-pie"/></svg><span>Recorrer</span></button>
+    <button data-e="vista" aria-label="Ver el antes y el después"><svg class="ic"><use href="#i-arrastra"/></svg><span>Antes y después</span></button>
+  </div>
+  <div id="buscar" role="search"><svg class="ic"><use href="#i-buscar"/></svg><input id="q" type="search" placeholder="Barrio, calle o lugar" aria-label="Buscar un barrio, una calle, un edificio o unas coordenadas" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="res" aria-autocomplete="list"><button id="bQx" class="icono" type="button" aria-label="Cerrar la búsqueda"><svg class="ic"><use href="#i-cerrar"/></svg></button><ul id="res" role="listbox" aria-label="Resultados" hidden></ul></div>
+  <div id="modo" role="group" aria-label="Momento"><button data-m="antes">Antes</button><button data-m="comparar">Comparar</button><button data-m="despues">Después</button></div>
+  <div id="acciones">
+    <button id="bBuscar" class="icono" aria-label="Buscar un lugar"><svg class="ic"><use href="#i-buscar"/></svg></button>
+    <button id="bLimpia" class="icono ancho" aria-label="Ocultar la interfaz" title="Ocultar la interfaz (H)"><svg class="ic"><use href="#i-oculta"/></svg></button>
+    <button id="bPlena" class="icono ancho" aria-label="Pantalla completa" title="Pantalla completa" hidden><svg class="ic"><use href="#i-completa"/></svg></button>
+    <button id="bMapa" class="icono calle" aria-label="Abrir el mapa" title="Mapa (G)"><svg class="ic"><use href="#i-mapa"/></svg></button>
+    <button id="bSonido" class="icono calle" aria-label="Activar el sonido"></button>
+    <button id="bPausa" class="icono calle" aria-label="Opciones" title="Opciones (Esc)"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <button id="bCuadro" class="btn fuerte"><svg class="ic"><use href="#i-cuadro"/></svg><span>Cuadro<i> comparativo</i></span></button>
+  </div>
+</header>
+
+<nav id="riel" class="ui" aria-label="Herramientas">
+  <button data-pop="pCapas" aria-expanded="false" aria-controls="pCapas"><svg class="ic"><use href="#i-capas"/></svg><span>Capas</span></button>
+  <button data-pop="pAmbiente" aria-expanded="false" aria-controls="pAmbiente"><svg class="ic"><use href="#i-ambiente"/></svg><span>Ambiente</span></button>
+  <button data-pop="pAyuda" aria-expanded="false" aria-controls="pAyuda"><svg class="ic"><use href="#i-ayuda"/></svg><span>Ayuda</span></button>
+</nav>
+
+<section id="pCapas" class="pop ui" aria-label="Capas" hidden>
+  <header><h3>Capas</h3><button class="icono" data-cierra="pop" aria-label="Cerrar capas"><svg class="ic"><use href="#i-cerrar"/></svg></button></header>
+  <h4>Terremoto <small>se ve en «Después»</small></h4><div id="lSismo"></div>
+  <h4>Ciudad</h4><div id="lCiudad"></div>
+</section>
+<section id="pAmbiente" class="pop ui" aria-label="Ambiente" hidden>
+  <header><h3>Ambiente</h3><button class="icono" data-cierra="pop" aria-label="Cerrar ambiente"><svg class="ic"><use href="#i-cerrar"/></svg></button></header>
+  <div id="ambienteC">
+  <h4 id="tHora">Hora del día</h4><div id="huecoHora"></div>
+  <div id="momentos" class="fichitas" role="group" aria-labelledby="tHora"></div>
+  <h4 id="tClima">Clima <small>simulado</small></h4><div id="clima" class="fichitas" role="group" aria-labelledby="tClima"></div>
+  <h4><label for="calidad">Calidad de imagen</label></h4>
+  <select id="calidad"><option value="alta">Alta, para equipos potentes</option><option value="media" selected>Media</option><option value="baja">Baja, más fluida</option></select>
+  </div>
+</section>
+<section id="pAyuda" class="pop ui" aria-label="Ayuda" hidden>
+  <header><h3>Cómo moverse</h3><button class="icono" data-cierra="pop" aria-label="Cerrar ayuda"><svg class="ic"><use href="#i-cerrar"/></svg></button></header>
+  <dl id="ayuda"></dl>
+  <div class="pares"><button id="bLimpia2" class="btn">Ocultar la interfaz</button><button id="bPlena2" class="btn" hidden>Pantalla completa</button><button id="bMetodo" class="btn">Método y créditos</button></div>
+</section>
+
+<aside id="ficha" class="ui" aria-label="Ficha" hidden><button class="icono x" data-cierra="ficha" aria-label="Cerrar la ficha"><svg class="ic"><use href="#i-cerrar"/></svg></button><div id="fichaC" tabindex="-1"></div></aside>
+
+<section id="gira" class="ui" aria-label="Recorrido guiado" hidden>
+  <header><span id="giraN" aria-live="polite"></span><button class="icono" data-cierra="gira" aria-label="Terminar el recorrido"><svg class="ic"><use href="#i-cerrar"/></svg></button></header>
+  <div id="giraC"></div>
+  <footer><button id="gPrevio" class="btn"><svg class="ic"><use href="#i-previo"/></svg>Anterior</button><div id="gPuntos" aria-hidden="true"></div><button id="gSigue" class="btn fuerte">Siguiente<svg class="ic"><use href="#i-sigue"/></svg></button></footer>
+</section>
+
+<nav id="nav" class="ui" aria-label="Vista">
+  <button id="nN" aria-label="Mirar al norte" title="Mirar al norte (N)"><span id="aguja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 15.8 12H8.200z" fill="var(--norte)"/><path d="M12 21.5 15.8 12H8.200z" fill="var(--suave)"/></svg></span></button>
+  <button id="nMas" aria-label="Acercar" title="Acercar (+)"><svg class="ic"><use href="#i-mas"/></svg></button>
+  <button id="nMenos" aria-label="Alejar" title="Alejar (−)"><svg class="ic"><use href="#i-menos"/></svg></button>
+  <button id="n2d" title="Vista desde arriba (V)" aria-pressed="false">2D</button>
+  <button id="nIni" aria-label="Vista inicial" title="Vista inicial"><svg class="ic"><use href="#i-inicio"/></svg></button>
+</nav>
+
+<footer id="pie" class="ui">
+  <div id="modos">
+    <button id="bGira" aria-pressed="false"><svg class="ic"><use href="#i-recorrido"/></svg><span>Recorrido</span></button>
+    <button id="bVuelo" title="Vuelo automático" aria-pressed="false"><svg class="ic"><use href="#i-vuelo"/></svg><span>Vuelo</span></button>
+    <button id="bBiciB" title="Recorrer en bicicleta (B)" aria-pressed="false"><svg class="ic"><use href="#i-bici"/></svg><span id="bBici">Bicicleta</span></button>
+  </div>
+  <div id="horaL"><button id="bTiempo" class="icono" aria-label="Dejar pasar el día" title="Dejar pasar el día" aria-pressed="false"><svg class="ic"><use href="#i-play"/></svg></button><output id="horaT" for="hora">10:30</output><input id="hora" type="range" min="0" max="1439" value="630" aria-label="Hora del día"></div>
+</footer>
+
+<div id="base" class="ui">
+  <p id="leyenda"><i class="d3"></i>Colapsado<span>&nbsp;o demolido</span> <i class="d2"></i>Dañado <i class="d1"></i><b>Posible daño</b></p>
+  <p id="cred">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><span>, Copernicus, Google</span> · <button id="bCred">Fuentes</button></p>
+</div>
+<button id="bMostrar" class="btn" hidden><svg class="ic"><use href="#i-ojo"/></svg>Mostrar</button>
+<div id="aviso" role="status" hidden></div>
+
+<!-- tablero de juego -->
+<section id="objetivo" class="ui" aria-live="polite" hidden><div><p id="objS"></p><p id="objT"></p><p id="objP"><span id="objN"></span><b id="objD"></b></p></div><button id="objX" class="icono" aria-label="Suspender la misión" title="Suspender la misión" hidden><svg class="ic"><use href="#i-cerrar"/></svg></button></section>
+<div id="avance" class="ui"><p><span>Ciudad reconstruida</span><em>En el juego</em><b id="avanceP">0 %</b></p><div><i id="avanceB"></i></div><small id="avanceN"></small></div>
+<div id="miniC" class="ui"><canvas id="mini" role="button" aria-label="Minimapa. Abrir el mapa"></canvas><small class="credOsm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>
+<div id="vehiculos" class="ui" role="group" aria-label="Cómo moverse"></div>
+<div id="avisoE" class="ui" hidden><span id="avisoEP"><kbd>E</kbd></span><p><b id="avisoET"></b><small id="avisoES"></small></p></div>
+<div id="mira" class="ui" aria-hidden="true" hidden><b id="miraD"></b></div>
+<section id="dialogo" class="ui" role="dialog" aria-labelledby="dNombre" hidden>
+  <header><strong id="dNombre"></strong><small id="dOficio"></small></header>
+  <p id="dTexto" aria-live="polite"></p><p id="dMision"></p>
+  <footer><button id="dNo" class="btn" type="button">Ahora no</button><button id="dSi" class="btn fuerte" type="button">Aceptar</button><button id="dSigue" class="btn fuerte" type="button">Seguir</button></footer>
+</section>
+<section id="tarjeta" class="ui" role="dialog" aria-modal="true" aria-label="Resultado" hidden><div class="caja"><div id="tarjetaC"></div><footer id="tarjetaB"></footer></div></section>
+<section id="pausa" class="ui" role="dialog" aria-modal="true" aria-labelledby="pausaT" hidden><div class="caja">
+  <header><h3 id="pausaT">Pausa</h3><button id="pausaX" class="icono" aria-label="Cerrar"><svg class="ic"><use href="#i-cerrar"/></svg></button></header>
+  <div class="pares"><button id="pSigue" class="btn fuerte">Continuar</button><button id="pMapa" class="btn">Mapa</button><button id="pSonido" class="btn">Sonido</button><button id="pCuadro" class="btn">Así está Pereira</button></div>
+  <h4 id="pControlesT">Controles</h4><dl id="pControles"></dl>
+  <div id="pausaA"></div>
+  <div class="pares final"><button id="pReinicia" class="btn">Volver a empezar</button>
+    <div id="pReiniciaC" hidden><p>Se borra todo su avance de reconstrucción. ¿Seguro?</p><button id="pReiniciaNo" class="btn">No, conservarlo</button><button id="pReiniciaSi" class="btn peligro">Sí, borrar</button></div>
+    <button id="pSalir" class="btn">Salir del juego</button></div>
+  <p class="credOsm">Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> y colaboradores</p>
+</div></section>
+<section id="mapa" role="dialog" aria-modal="true" aria-label="Mapa de Pereira" hidden>
+  <canvas id="mapaL"></canvas>
+  <aside id="mapaLista" aria-label="Misiones"></aside>
+  <small id="mapaCred" class="credOsm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small>
+  <div id="mapaF" hidden><div id="mapaFC"></div><footer id="mapaFB"></footer></div>
+  <ul id="mapaC" aria-label="Convenciones"><li><i class="d3"></i>Colapsado o demolido</li><li><i class="d2"></i>Dañado</li><li><i class="d1"></i>Posible daño</li><li class="soloJuego"><i class="hecho"></i>Reconstruido en el juego</li><li><i class="frente"></i>Frente de obra</li></ul>
+  <nav aria-label="Mapa"><button id="mapaYo" class="icono" aria-label="Centrar en mi posición"><svg class="ic"><use href="#i-yo"/></svg></button><button id="mapaMas" class="icono" aria-label="Acercar"><svg class="ic"><use href="#i-mas"/></svg></button><button id="mapaMenos" class="icono" aria-label="Alejar"><svg class="ic"><use href="#i-menos"/></svg></button></nav>
+  <button id="mapaX" class="btn">Cerrar el mapa</button>
+</section>
+<section id="inicio" aria-label="Portada" hidden>
+  <div class="portada">
+    <h1>Pereira Renace</h1>
+    <p>Recorra Pereira después del terremoto y ayude a reconstruirla</p>
+    <div id="iOpciones">
+      <button id="iJuego" type="button"><svg class="ic"><use href="#i-obra"/></svg><b id="iJuegoT">Reconstruir la ciudad</b><small id="iJuegoD"></small></button>
+      <div id="iLibre"><b>Recorrer libremente</b><div id="iModos" role="group" aria-label="Recorrer libremente">
+        <button data-modo="pie" type="button"><svg class="ic"><use href="#i-pie"/></svg>A pie</button><button data-modo="moto" type="button"><svg class="ic"><use href="#i-moto"/></svg>Moto</button><button data-modo="carro" type="button"><svg class="ic"><use href="#i-carro"/></svg>Carro</button><button data-modo="bici" type="button"><svg class="ic"><use href="#i-bici"/></svg>Bicicleta</button></div></div>
+      <button id="iVista" type="button"><svg class="ic"><use href="#i-arrastra"/></svg><b>Ver el antes y el después</b><small>La ciudad y sus cifras, lado a lado</small></button>
+    </div>
+    <p class="nota">Los daños y las cifras vienen de fuentes públicas. Los personajes son ficticios y lo que se reconstruye en el juego es imaginado. Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. <button id="iMetodo" type="button">Método y créditos</button></p>
+  </div>
+</section>
+<div id="velo" aria-hidden="true"></div>
+
+<section id="cuadro" role="dialog" aria-modal="true" aria-labelledby="ct" hidden>
+  <header class="tapa"><strong>Pereira Renace</strong><nav id="indice" aria-label="Secciones"></nav><button class="icono" data-cierra="cuadro" aria-label="Cerrar el cuadro comparativo"><svg class="ic"><use href="#i-cerrar"/></svg></button></header>
+  <article class="hoja" id="hoja"></article>
+</section>
+
+<script src="lib/three.min.js"></script><script>descarga(14)</script>
+<script src="datos/meta.js"></script><script src="datos/terreno.js"></script><script>descarga(30)</script>
+<script src="datos/edificios.js"></script><script>descarga(65)</script>
+<script src="datos/vias.js"></script><script src="datos/suelo.js"></script><script>descarga(95)</script>
+<script src="datos/lejos.js"></script><script>descarga(100)</script>
+<script src="js/nucleo.js"></script>
+<script src="js/relieve.js"></script>
+<script src="js/edificios.js"></script>
+<script src="js/sismo.js"></script>
+<script src="js/vias.js"></script>
+<script src="js/vegetacion.js"></script>
+<script src="js/hitos.js"></script>
+<script src="js/movimiento.js"></script>
+<script src="js/obra.js"></script>
+<script src="js/comparativo.js"></script>
+<script src="js/post.js"></script>
+<script src="js/luz.js"></script>
+<script src="js/camara.js"></script>
+<script src="js/bici.js"></script>
+<script src="js/andar.js"></script>
+<script src="js/sonido.js"></script>
+<script src="js/interfaz.js"></script>
+<script src="js/misionesDatos.js"></script>
+<script src="js/mapaJuego.js"></script>
+<script src="js/misiones.js"></script>
+<script src="js/app.js"></script>
+</body></html>

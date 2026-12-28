@@ -1,0 +1,56 @@
+# Pereira Renace
+
+Recorra Pereira (Colombia) después del terremoto del 10 de agosto de 2026 y ayude a reconstruirla, en el navegador.
+
+![Pereira Renace](img/portada.jpg)
+
+La ciudad está construida en 3D con datos abiertos: 129.041 edificios, vías, relieve y los daños registrados. El propósito es divulgativo: dar a conocer cómo quedó la ciudad y qué falta para levantarla.
+
+## Qué se puede hacer
+
+- **Reconstruir la ciudad:** 12 misiones en cuatro capítulos (llegar y ayudar, mirar el daño, despejar, reconstruir) y 247 frentes de obra que cubren las edificaciones dañadas.
+- **Recorrer libremente:** a pie, en moto, en carro, en volqueta o en bicicleta.
+- **Ver el antes y el después:** comparador de la ciudad, cuadro comparativo con cifras, fechas de corte y fuentes, y recorrido guiado.
+
+## Cómo abrirlo
+
+No requiere instalación ni compilación. Descargue el proyecto y, dentro de su carpeta, inicie cualquier servidor web local. Por ejemplo, con Python:
+
+```
+python -m http.server 8000
+```
+
+Luego abra http://localhost:8000 en un navegador reciente con WebGL 2. La carga tarda unos 13 segundos en un computador de escritorio.
+
+## Controles
+
+| Tecla | Uso |
+|---|---|
+| W A S D o flechas | Moverse o conducir |
+| Mayús | Correr |
+| Espacio | Freno de mano |
+| E | Hablar o trabajar (mantener) |
+| C | Cambiar la cámara |
+| G | Mapa y viaje rápido |
+| 1 a 5 | A pie, moto, carro, volqueta, bicicleta |
+| M | Sonido |
+
+En el teléfono aparecen controles en pantalla.
+
+## Qué es real y qué no
+
+- **Real:** la ubicación de edificios y vías, los daños marcados y las cifras, cada una con fuente y fecha de corte. Son una fotografía de esa fecha y pueden haber cambiado. Algunas fuentes no coinciden entre sí; el cuadro comparativo lo indica.
+- **Aproximado:** las fachadas y muchas alturas se generan por computador. Solo los lugares emblemáticos se modelaron uno por uno.
+- **Imaginado:** los personajes, los encargos y todo lo que se reconstruye en el juego. No representa obras ni anuncios de ninguna entidad.
+
+Este no es un mapa oficial de daños. No debe usarse para decidir si una edificación es segura.
+
+## Créditos
+
+La forma de juego se inspira en [Bogotown](https://github.com/juliannunezbarrero/bogotown), de Julián Núñez y colaboradores (MIT). Pereira Renace es un proyecto independiente y no incluye su código ni sus modelos.
+
+Los datos y las bibliotecas conservan sus licencias: vea [DATOS.md](DATOS.md). Desarrollado con ayuda de Claude Code.
+
+## A la memoria
+
+De quienes murieron el 10 de agosto de 2026, y con respeto por las familias damnificadas.

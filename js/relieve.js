@@ -1,0 +1,478 @@
+// Relieve detallado, montañas lejanas y material del suelo.
+// La malla de alturas (this.H) se ajusta al cargar: las calles quedan niveladas de lado a lado,
+// la pista del aeropuerto queda plana y los ríos corren por un cauce que siempre baja.
+'use strict';
+{
+  const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+  // Ruido repetible en una textura: R y A nubes de varias escalas, G grano fino, B celdas.
+  function texturaRuido() {
+    const N = 512;
+    const datos = new Uint8Array(N * N * 4);
+    const azar = (x, y, s) => { const h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return h - Math.floor(h); };
+    const capa = (frec, semilla) => {
+      const tabla = new Float32Array(frec * frec);
+      for (let i = 0; i < tabla.length; i++) tabla[i] = azar(i % frec, i / frec | 0, semilla);
+      const sal = new Float32Array(N * N);
+      for (let y = 0; y < N; y++) {
+        const fy = y / N * frec, j = fy | 0, v = fy - j, sv = v * v * (3 - 2 * v), j0 = j * frec, j1 = (j + 1) % frec * frec;
+        for (let x = 0; x < N; x++) {
+          const fx = x / N * frec, i = fx | 0, u = fx - i, su = u * u * (3 - 2 * u), i1 = (i + 1) % frec;
+          const a = tabla[j0 + i], b = tabla[j0 + i1], c = tabla[j1 + i], d = tabla[j1 + i1];
+          sal[y * N + x] = (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv;
+        }
+      }
+      return sal;
+    };
+    const mezclaCapas = (frecs, semilla) => {
+      const sal = new Float32Array(N * N);
+      let peso = .5;
+      for (const f of frecs) {
+        const c = capa(f, semilla + f);
+        for (let i = 0; i < sal.length; i++) sal[i] += c[i] * peso;
+        peso *= .5;
+      }
+      return sal;
+    };
+    const r = mezclaCapas([5, 11, 23, 47, 97], 1), a = mezclaCapas([7, 15, 31, 61], 9), g = mezclaCapas([256, 128], 5);
+    const C = 18, px = [], py = [];
+    for (let i = 0; i < C * C; i++) { px.push(azar(i, 3, 2)); py.push(azar(i, 8, 4)); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = y * N + x, fx = x / N * C, fy = y / N * C, i = fx | 0, j = fy | 0;
+      let d = 9;
+      for (let n = -1; n <= 1; n++) for (let m = -1; m <= 1; m++) {
+        const q = (j + n + C) % C * C + (i + m + C) % C, ex = i + m + px[q] - fx, ey = j + n + py[q] - fy;
+        d = Math.min(d, ex * ex + ey * ey);
+      }
+      datos[k * 4] = clamp((r[k] - .485) * 1.9 + .5, 0, 1) * 255;
+      datos[k * 4 + 1] = clamp((g[k] - .375) * 1.5 + .5, 0, 1) * 255;
+      datos[k * 4 + 2] = clamp(Math.sqrt(d), 0, 1) * 255;
+      datos[k * 4 + 3] = clamp((a[k] - .47) * 1.9 + .5, 0, 1) * 255;
+    }
+    const t = new THREE.DataTexture(datos, N, N, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  // Corrige el verde azulado de la imagen satelital hacia un verde andino creíble (color lineal).
+  const GLSL_COLOR = `
+    float verdor(vec3 c){ return smoothstep(.02,.30,(c.g-max(c.r,c.b))/(c.r+c.g+c.b+.004)*2.2); }
+    vec3 natural(vec3 c,float v){
+      vec3 h=c*vec3(.72,.56,.40);
+      h=mix(vec3(dot(h,vec3(.3,.6,.1))),h,.86);
+      vec3 d=mix(vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.07,1.,.90),c,.45)*.62; d/=1.+1.1*max(0.,dot(d,vec3(.3,.6,.1))-.12);
+      return mix(d,h,v);
+    }`;
+
+  mezcla(class {
+    leeVias() {
+      const co = dec(this.d.vias.co, Int16Array);
+      this.V = [];
+      let k = 0;
+      for (const [cl, w, br, uni, nm, n] of this.m.roads) {
+        const p = [], nodo = [];
+        for (let i = 0; i < n; i++) {
+          const x = co[(k + i) * 2], z = co[(k + i) * 2 + 1];
+          p.push([x / 5, z / 5]);
+          nodo.push((x + 32768) * 65536 + z + 32768);
+        }
+        k += n;
+        this.V.push({ cl, w, br, uni, nm, p, nodo });
+      }
+    }
+
+    // Recorre los vértices de la malla a menos de R metros de (x,z).
+    cercaDe(x, z, R, f) {
+      const { nx, nz, hx, hz } = this.m, dx = 2 * hx / (nx - 1), dz = 2 * hz / (nz - 1);
+      const i0 = Math.max(0, Math.ceil((x - R + hx) / dx)), i1 = Math.min(nx - 1, Math.floor((x + R + hx) / dx));
+      const j0 = Math.max(0, Math.ceil((z - R + hz) / dz)), j1 = Math.min(nz - 1, Math.floor((z + R + hz) / dz));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(-hx + i * dx - x, -hz + j * dz - z);
+        if (d < R) f(j * nx + i, d);
+      }
+    }
+
+    // El modelo de elevación trae el viaducto como si fuera una loma. Se rehace el cañón uniendo en línea
+    // recta el terreno que hay a cada lado, sin tocar los estribos ni lo que ya esté más bajo.
+    quitaLomaViaducto() {
+      const [ax, az, bx, bz] = [2563.6, -50.5, 2713.1, -479.1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+      const IZQ = -112, DER = 78; // hasta donde llega la loma a cada lado del eje, medido en el modelo
+      const { nx, nz, hx, hz } = this.m, dx = 2 * hx / (nx - 1), dz = 2 * hz / (nz - 1), nueva = this.H.slice();
+      this.cercaDe((ax + bx) / 2, (az + bz) / 2, 300, k => {
+        const x = -hx + k % nx * dx, z = -hz + Math.floor(k / nx) * dz;
+        const s = (x - ax) * ux + (z - az) * uz, l = -(x - ax) * uz + (z - az) * ux;
+        if (l <= IZQ || l >= DER) return;
+        const lado = o => this.suelo(ax + ux * s - uz * o, az + uz * s + ux * o);
+        const t = (l - IZQ) / (DER - IZQ), recto = lado(IZQ) + (lado(DER) - lado(IZQ)) * t;
+        const parte = suave(-40, 5, s) * (1 - suave(385, 430, s));
+        nueva[k] += Math.min(0, recto - nueva[k]) * parte;
+      });
+      this.H = nueva;
+    }
+
+    // Nivela el terreno bajo las calles para que la calzada no quede ladeada en las lomas.
+    asientaVias() {
+      const H = this.H, n = H.length, suma = new Float32Array(n), peso = new Float32Array(n), tope = new Float32Array(n);
+      for (const r of this.V) {
+        if (r.br || r.cl > 3) continue;
+        const pts = [], R = r.w / 2 + (r.cl < 3 ? 14 : 9);
+        for (let i = 1; i < r.p.length; i++) {
+          const a = r.p[i - 1], b = r.p[i], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 7) || 1;
+          for (let j = i > 1 ? 1 : 0; j <= m; j++) pts.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]);
+        }
+        const h = pts.map(p => this.suelo(p[0], p[1])), importancia = [4, 3, 2, 1][r.cl];
+        pts.forEach((p, i) => {
+          let s = 0, c = 0;
+          for (let j = Math.max(0, i - 2); j <= Math.min(h.length - 1, i + 2); j++) { s += h[j]; c++; }
+          this.cercaDe(p[0], p[1], R, (k, d) => {
+            const t = 1 - d / R, w = t * t * importancia;
+            suma[k] += s / c * w; peso[k] += w; tope[k] = Math.max(tope[k], t);
+          });
+        });
+      }
+      for (let k = 0; k < n; k++) if (peso[k]) H[k] += (suma[k] / peso[k] - H[k]) * suave(.05, .45, tope[k]);
+    }
+
+    // Quita el ladeo que queda en las calles, más angostas que la celda de 20 m. Cada punto de la calzada
+    // pone dos condiciones a los vértices del triángulo que pisa: bordes a la misma altura (con holgura)
+    // y eje sobre su perfil suavizado. Se corrige lo mínimo, por turnos, hasta que casi todas se cumplen.
+    enderezaVias(vueltas = 6) {
+      const { nx, nz, hx, hz } = this.m, H = this.H, base = H.slice(), tope = this.topeDeCorte();
+      const puntos = [];
+      for (const r of this.V) {
+        if (r.br || r.cl > 2) continue;
+        const X = [], Z = [], OX = [], OZ = [], Y = [];
+        for (let i = 1; i < r.p.length; i++) {
+          const a = r.p[i - 1], b = r.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.ceil(l / 7);
+          for (let j = 0; j < m; j++) {
+            const t = (j + .5) / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+            X.push(x); Z.push(z);
+            OX.push(-(b[1] - a[1]) / l * r.w / 2); OZ.push((b[0] - a[0]) / l * r.w / 2);
+            Y.push(this.suelo(x, z));
+          }
+        }
+        for (let i = 0; i < X.length; i++) {
+          const v = Math.min(4, i, X.length - 1 - i);
+          let s = 0;
+          for (let j = i - v; j <= i + v; j++) s += Y[j];
+          puntos.push(X[i], Z[i], OX[i], OZ[i], s / (2 * v + 1), r.w * .08, [.9, .7, .5][r.cl]);
+        }
+      }
+      const n = puntos.length / 7 * 2, V = new Uint32Array(n * 6), C = new Float32Array(n * 6);
+      const meta = new Float32Array(n), holgura = new Float32Array(n), fuerza = new Float32Array(n);
+      let c = 0, usados = 0;
+      const pon = (k, w) => { // junta los pesos repetidos de un mismo vértice
+        const q = c * 6;
+        for (let i = 0; i < usados; i++) if (V[q + i] === k) { C[q + i] += w; return; }
+        V[q + usados] = k;
+        C[q + usados++] = w;
+      };
+      const suma = (x, z, w) => { // aporte de cada vértice en suelo(x, z)
+        const fx = clamp((x + hx) / (2 * hx) * (nx - 1), 0, nx - 1.001), fz = clamp((z + hz) / (2 * hz) * (nz - 1), 0, nz - 1.001);
+        const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
+        if (u + v < 1) { pon(k, (1 - u - v) * w); pon(k + 1, u * w); pon(k + nx, v * w); }
+        else { pon(k + nx + 1, (u + v - 1) * w); pon(k + nx, (1 - u) * w); pon(k + 1, (1 - v) * w); }
+      };
+      const cierra = (objetivo, margen, f) => {
+        let c2 = 0;
+        for (let q = c * 6; q < c * 6 + 6; q++) c2 += C[q] * C[q];
+        meta[c] = objetivo;
+        holgura[c] = margen;
+        fuerza[c++] = c2 > 1e-4 ? f / c2 : 0;
+        usados = 0;
+      };
+      for (let i = 0; i < puntos.length; i += 7) {
+        const x = puntos[i], z = puntos[i + 1], ox = puntos[i + 2], oz = puntos[i + 3], f = puntos[i + 6];
+        suma(x + ox, z + oz, 1);
+        suma(x - ox, z - oz, -1);
+        cierra(0, puntos[i + 5], f);
+        suma(x, z, 1);
+        cierra(puntos[i + 4], .1, f * .5);
+      }
+      for (let it = 0; it < vueltas + 3; it++) for (let i = 0, q = 0; i < n; i++, q += 6) {
+        if (it >= vueltas && !(i & 1)) continue; // las últimas vueltas solo alisan el eje, para que no queden escalones
+        const e = H[V[q]] * C[q] + H[V[q + 1]] * C[q + 1] + H[V[q + 2]] * C[q + 2] + H[V[q + 3]] * C[q + 3] + H[V[q + 4]] * C[q + 4] + H[V[q + 5]] * C[q + 5] - meta[i];
+        if (Math.abs(e) <= holgura[i]) continue;
+        const sobra = (e - Math.sign(e) * holgura[i]) * fuerza[i];
+        for (let k = q; k < q + 6; k++) { const v = V[k]; H[v] = clamp(H[v] - C[k] * sobra, base[v] - tope[v], base[v] + tope[v]); }
+      }
+    }
+
+    // Cuánto puede moverse cada vértice al enderezar vías: poco junto a edificios, para no enterrarlos ni dejarlos al aire.
+    topeDeCorte() {
+      const { nx, nz, hx, hz, nb } = this.m, tope = new Float32Array(this.H.length).fill(12);
+      const nv = dec(this.d.edificios.nv, Uint8Array), co = dec(this.d.edificios.co, Int16Array);
+      for (let b = 0, k = 0; b < nb; k += nv[b++]) {
+        const i = clamp(Math.floor((co[k * 2] / 5 + hx) / (2 * hx) * (nx - 1)), 0, nx - 2), j = clamp(Math.floor((co[k * 2 + 1] / 5 + hz) / (2 * hz) * (nz - 1)), 0, nz - 2), q = j * nx + i;
+        tope[q] = tope[q + 1] = tope[q + nx] = tope[q + nx + 1] = 3;
+      }
+      return tope;
+    }
+
+    asientaPista() {
+      const [x0, z0, x1, z1] = [-2305.2, -59.7, -4304.6, 586.2], L = Math.hypot(x1 - x0, z1 - z0), n = 70, h = [];
+      for (let i = 0; i <= n; i++) h.push(this.suelo(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n));
+      const liso = h.map((_, i) => { let s = 0, c = 0; for (let j = -7; j <= 7; j++) { const w = 8 - Math.abs(j); s += h[clamp(i + j, 0, n)] * w; c += w; } return s / c; });
+      const { nx, nz, hx, hz } = this.m;
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        const x = -hx + i * 2 * hx / (nx - 1), z = -hz + j * 2 * hz / (nz - 1);
+        const t = clamp(((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / L / L, 0, 1);
+        const d = Math.hypot(x - x0 - (x1 - x0) * t, z - z0 - (z1 - z0) * t);
+        if (d > 95) continue;
+        const f = t * n, a = Math.min(n - 1, f | 0), y = liso[a] + (liso[a + 1] - liso[a]) * (f - a), k = j * nx + i;
+        this.H[k] += (y - this.H[k]) * (1 - suave(48, 95, d));
+      }
+    }
+
+    // Perfil del agua que nunca sube aguas abajo, y cauce tallado en la malla.
+    asientaRios() {
+      const vias = this.m.water.map(([nombre, w, c]) => { const p = []; for (let i = 0; i < c.length; i += 2) p.push([c[i], c[i + 1]]); return { nombre, w, p, visto: false }; });
+      const clave = p => Math.round(p[0]) + '_' + Math.round(p[1]), inicio = new Map(), finales = new Set();
+      for (const v of vias) { inicio.set(clave(v.p[0]), v); finales.add(clave(v.p[v.p.length - 1])); }
+      this.rios = [];
+      const orden = [...vias].sort((a, b) => b.w - a.w || finales.has(clave(a.p[0])) - finales.has(clave(b.p[0])));
+      for (const v of orden) {
+        if (v.visto) continue;
+        const pts = [];
+        for (let q = v; q && !q.visto && q.w === v.w; q = inicio.get(clave(q.p[q.p.length - 1]))) {
+          q.visto = true;
+          for (let i = 1; i < q.p.length; i++) {
+            const a = q.p[i - 1], b = q.p[i], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9) || 1;
+            for (let j = pts.length ? 1 : 0; j <= m; j++) pts.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]);
+          }
+        }
+        if (pts.length > 1) this.rios.push({ nombre: v.nombre, w: v.w, p: pts });
+      }
+      for (const r of this.rios) {
+        const p = r.p, rio = r.w > 8;
+        const h = p.map((c, i) => {
+          const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          let m = 1e9;
+          for (const e of rio ? [-14, -7, 0, 7, 14] : [-6, 0, 6]) m = Math.min(m, this.suelo(c[0] - (b[1] - a[1]) / l * e, c[1] + (b[0] - a[0]) / l * e));
+          return m;
+        });
+        // regresión monótona: promedia los tramos donde el modelo de elevación sube
+        const bl = [];
+        for (const v of h) {
+          bl.push([v, 1]);
+          while (bl.length > 1 && bl[bl.length - 1][0] > bl[bl.length - 2][0]) { const b = bl.pop(), a = bl[bl.length - 1]; a[0] = (a[0] * a[1] + b[0] * b[1]) / (a[1] + b[1]); a[1] += b[1]; }
+        }
+        const y = [];
+        for (const [v, n] of bl) for (let i = 0; i < n; i++) y.push(v);
+        r.y = y.map((_, i) => { let s = 0, c = 0; for (let j = -4; j <= 4; j++) { const q = clamp(i + j, 0, y.length - 1); s += y[q]; c++; } return s / c - (rio ? .5 : .2); });
+      }
+      const H = this.H, n = H.length;
+      for (const rio of [false, true]) {
+        const dist = new Float32Array(n).fill(1e9), nivel = new Float32Array(n), R = rio ? 46 : 20;
+        for (const r of this.rios) if ((r.w > 8) === rio) r.p.forEach((p, i) => this.cercaDe(p[0], p[1], R, (k, d) => { if (d < dist[k]) { dist[k] = d; nivel[k] = r.y[i]; } }));
+        for (let k = 0; k < n; k++) {
+          const d = dist[k];
+          if (d > R) continue;
+          if (rio) {
+            const lecho = nivel[k] - 1.5 + suave(8, 15, d) * 1.1, orilla = Math.max(H[k], nivel[k] + .7);
+            H[k] = lecho + (orilla - lecho) * suave(13, 40, d);
+          } else {
+            const baja = clamp(H[k] - nivel[k] + .6, 0, 3.5);
+            H[k] -= baja * (1 - suave(7, 20, d));
+          }
+        }
+      }
+    }
+
+    async relieve() {
+      const { nx, nz, hx, hz, fn, fr } = this.m;
+      this.H = Float32Array.from(dec(this.d.terreno.h, Int16Array), v => (v + 10000) / 10 - Y0);
+      this.leeVias();
+      this.quitaLomaViaducto();
+      this.asientaVias();
+      this.enderezaVias();
+      this.asientaPista();
+      this.asientaRios();
+
+      const carga = async src => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const t = new THREE.Texture(img);
+        t.encoding = THREE.sRGBEncoding;
+        t.anisotropy = 8;
+        t.flipY = false;
+        t.needsUpdate = true;
+        return t;
+      };
+      const [tex, lejos] = await Promise.all([carga(this.d.suelo), carga(this.d.lejos)]);
+      const nada = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+      nada.needsUpdate = true;
+      // uniformes compartidos con vías; uMapa: R = luz de luminarias, G = lecho de río
+      Object.assign(this.U, { uRuido: { value: texturaRuido() }, uMapa: { value: nada }, uCaja: { value: new THREE.Vector2(hx, hz) }, uLejos: { value: lejos }, uRadio: { value: fr } });
+
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: .95 });
+      mat.onBeforeCompile = s => {
+        for (const k of ['uMojado', 'uNoche', 'uRuido', 'uMapa', 'uCaja', 'uLejos', 'uRadio']) s.uniforms[k] = this.U[k];
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vD;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvW=position; vD=length(mvPosition.xyz);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vW; varying float vD;
+          uniform float uMojado,uNoche,uRadio; uniform sampler2D uRuido,uMapa,uLejos; uniform vec2 uCaja;
+          vec2 gBache=vec2(0.); float gRug=.95; vec2 gMapa=vec2(0.);
+          ${GLSL_COLOR}`)
+          .replace('#include <map_fragment>', `
+          vec2 p=vW.xz;
+          vec4 nA=texture2D(uRuido,p/2.7)*.55+texture2D(uRuido,mat2(.6,-.8,.8,.6)*p/8.3)*.45; nA=clamp((nA-.5)*1.35+.5,0.,1.);
+          vec4 nB=texture2D(uRuido,mat2(.8,.6,-.6,.8)*p/29.), nC=texture2D(uRuido,p/310.);
+          nB=mix(nB,vec4(.5),smoothstep(500.,2400.,vD)*.8);
+          float cerca=1.-smoothstep(60.,420.,vD), muyCerca=1.-smoothstep(12.,70.,vD);
+          // el borde entre píxeles de la imagen se deshace con ruido
+          vec2 corre=((nB.ra-.5)*3.4+(nA.ra-.5)*1.4)*cerca/(2.*uCaja);
+          vec3 fina=texture2D(map,vUv+corre).rgb, media=texture2D(map,vUv,3.).rgb;
+          float v0=verdor(fina), vm=verdor(media);
+          vec3 c=mix(media,fina,clamp(max(v0,vm)*1.3+.25*(1.-cerca),0.,1.));
+          float borde=min(uCaja.x-abs(p.x),uCaja.y-abs(p.y));
+          vec3 cl=texture2D(uLejos,(p/uRadio)*.5+.5).rgb;
+          c=mix(cl,c,smoothstep(0.,900.,borde+(nC.r-.5)*260.));
+          float v=verdor(c);
+          c=natural(c,v);
+          float lum=dot(c,vec3(.3,.6,.1));
+          // vegetación: manchas de pasto, rastrojo y tierra
+          vec3 pasto=c*mix(vec3(.80,.82,.78),vec3(1.20,1.18,1.12),nB.r);
+          pasto=mix(pasto,pasto*vec3(1.22,1.05,.86),smoothstep(.56,.82,nB.a)*.45);
+          pasto*=mix(1.,.58+.84*nA.r,cerca)*mix(1.,.62+.76*nA.g,muyCerca);
+          vec3 tierra=vec3(.150,.098,.060)*(.75+.5*nA.r);
+          float calva=smoothstep(.66,.80,nB.b*.55+nC.a*.45+(nA.r-.5)*.3)*smoothstep(.035,.09,lum)*.6;
+          pasto=mix(pasto,tierra,calva*cerca);
+          // suelo duro: patios de concreto, afirmado y polvo
+          vec2 losa=abs(fract(p/2.4)-.5); float junta=smoothstep(.478,.492,max(losa.x,losa.y));
+          vec3 duro=c*(.80+.40*nB.r)*(.88+.24*nC.a);
+          float zona=smoothstep(.46,.60,nB.a*.6+nC.r*.4);
+          duro=mix(duro*vec3(1.06,.96,.84),duro*(1.-.22*junta*muyCerca),zona);
+          duro*=mix(1.,.80+.40*nA.r,cerca)*mix(1.,.84+.32*nA.g,muyCerca);
+          duro*=1.-.30*smoothstep(.56,.74,nA.a*.5+nB.b*.5)*cerca;
+          float mv=smoothstep(.25,.65,v+(nA.r-.5)*.5*cerca);
+          c=mix(duro,pasto,mv);
+          // lecho de los ríos: grava y piedra
+          gMapa=texture2D(uMapa,p/uCaja*.5+.5).rg;
+          float grava=smoothstep(.35,.62,gMapa.g+(nA.r-.5)*.35)*smoothstep(20.,320.,borde+(nC.r-.5)*60.);
+          vec3 cg=mix(vec3(.085,.080,.070),vec3(.24,.23,.21),smoothstep(.2,.7,texture2D(uRuido,p/6.).b))*(.7+.6*nA.g);
+          c=mix(c,cg,grava);
+          vec2 r8=mat2(.6,-.8,.8,.6)*p/8.3; float n8=texture2D(uRuido,r8).r;
+          gBache=(vec2(texture2D(uRuido,r8+vec2(.036,-.048)).r,texture2D(uRuido,r8+vec2(.048,.036)).r)-n8)*mix(.7,1.9,mv)*cerca;
+          vec2 q9=vec2(texture2D(uRuido,mat2(.8,.6,-.6,.8)*(p+vec2(3.,0.))/29.).r,texture2D(uRuido,mat2(.8,.6,-.6,.8)*(p+vec2(0.,3.))/29.).r)-nB.r;
+          gBache+=q9*1.1*mv*(1.-smoothstep(500.,1500.,vD));
+          float charco=uMojado*(1.-mv)*smoothstep(.42,.62,nB.r);
+          c*=1.-uMojado*mix(.34,.20,mv);
+          gRug=mix(mix(.93,.99,mv),mix(.42,.72,mv),uMojado); gRug=mix(gRug,.08,charco*.85); gBache*=1.-charco;
+          diffuseColor.rgb=c;`)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRug;')
+          .replace('#include <normal_fragment_maps>', 'normal=normalize(normal-(viewMatrix*vec4(gBache.x,0.,gBache.y,0.)).xyz);')
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*gMapa.r*uNoche*3.6;');
+      };
+      const paso = 100, dx = 2 * hx / (nx - 1), dz = 2 * hz / (nz - 1), H = this.H;
+      const normal = (a, b) => {
+        const sx = (H[b * nx + Math.min(nx - 1, a + 1)] - H[b * nx + Math.max(0, a - 1)]) / (2 * dx);
+        const sz = (H[Math.min(nz - 1, b + 1) * nx + a] - H[Math.max(0, b - 1) * nx + a]) / (2 * dz), l = Math.hypot(sx, 1, sz);
+        return [-sx / l, 1 / l, -sz / l];
+      };
+      for (let j0 = 0; j0 < nz - 1; j0 += paso) for (let i0 = 0; i0 < nx - 1; i0 += paso) {
+        const ni = Math.min(paso, nx - 1 - i0) + 1, nj = Math.min(paso, nz - 1 - j0) + 1;
+        const P = new Float32Array(ni * nj * 3), N = new Float32Array(ni * nj * 3), T = new Float32Array(ni * nj * 2), I = [];
+        for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
+          const a = i0 + i, b = j0 + j, k = j * ni + i, x = -hx + a * dx, z = -hz + b * dz;
+          P.set([x, H[b * nx + a], z], k * 3);
+          T.set([(x + hx) / (2 * hx), (z + hz) / (2 * hz)], k * 2);
+          N.set(normal(a, b), k * 3);
+          if (i < ni - 1 && j < nj - 1) I.push(k, k + ni, k + 1, k + 1, k + ni, k + ni + 1);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+        g.setAttribute('uv', new THREE.BufferAttribute(T, 2));
+        g.setIndex(I);
+        const m = new THREE.Mesh(g, mat);
+        m.receiveShadow = true;
+        m.renderOrder = 1; // después de edificios y vías: evita pintar dos veces el mismo píxel
+        this.raiz.add(m);
+      }
+      this.montanas(normal);
+    }
+
+    // Montañas de 80 km con un hueco donde va la zona detallada y una franja que cose los dos bordes.
+    montanas(normal) {
+      const { nx, nz, hx, hz, fn, fr } = this.m, celda = 2 * fr / (fn - 1), H = this.H;
+      const F = Float32Array.from(dec(this.d.terreno.f, Int16Array), v => v - Y0);
+      const alto = (x, z) => {
+        const u = clamp((x + fr) / celda, 0, fn - 1.001), v = clamp((z + fr) / celda, 0, fn - 1.001), a = u | 0, b = v | 0, s = u - a, t = v - b, k = b * fn + a;
+        return (F[k] * (1 - s) + F[k + 1] * s) * (1 - t) + (F[k + fn] * (1 - s) + F[k + fn + 1] * s) * t;
+      };
+      const i0 = Math.floor((fr - hx - 250) / celda), j0 = Math.floor((fr - hz - 250) / celda), X = fr - i0 * celda, Z = fr - j0 * celda;
+      const P = [], N = [], sectores = Array.from({ length: 10 }, () => []);
+      const sector = (x, z) => sectores[Math.min(9, Math.floor((Math.atan2(z, x) / Math.PI + 1) * 5))];
+      for (let j = 0; j < fn; j++) for (let i = 0; i < fn; i++) {
+        const k = j * fn + i;
+        P.push(-fr + i * celda, F[k], -fr + j * celda);
+        const sx = (F[j * fn + Math.min(fn - 1, i + 1)] - F[j * fn + Math.max(0, i - 1)]) / (2 * celda), sz = (F[Math.min(fn - 1, j + 1) * fn + i] - F[Math.max(0, j - 1) * fn + i]) / (2 * celda), l = Math.hypot(sx, 1, sz);
+        N.push(-sx / l, 1 / l, -sz / l);
+        const hueco = i >= i0 && i < fn - 1 - i0 && j >= j0 && j < fn - 1 - j0;
+        if (i < fn - 1 && j < fn - 1 && !hueco) sector(-fr + (i + .5) * celda, -fr + (j + .5) * celda).push(k, k + fn, k + 1, k + 1, k + fn, k + fn + 1);
+      }
+      const borde = [];
+      for (let i = 0; i < nx - 1; i++) borde.push([i, 0]);
+      for (let j = 0; j < nz - 1; j++) borde.push([nx - 1, j]);
+      for (let i = nx - 1; i > 0; i--) borde.push([i, nz - 1]);
+      for (let j = nz - 1; j > 0; j--) borde.push([0, j]);
+      borde.push([0, 0]);
+      const anillos = [0, .06, .16, .3, .5, .75, 1], v0 = P.length / 3, na = anillos.length;
+      borde.forEach(([a, b], q) => {
+        const x = -hx + a * 2 * hx / (nx - 1), z = -hz + b * 2 * hz / (nz - 1), y = H[b * nx + a], salto = y - alto(x, z), n0 = normal(a, b);
+        anillos.forEach((t, r) => {
+          const x2 = x + (x / hx * X - x) * t, z2 = z + (z / hz * Z - z) * t, e = 40;
+          P.push(x2, r ? alto(x2, z2) + salto * (1 - t) * (1 - t) : y, z2);
+          const sx = (alto(x2 + e, z2) - alto(x2 - e, z2)) / (2 * e), sz = (alto(x2, z2 + e) - alto(x2, z2 - e)) / (2 * e), l = Math.hypot(sx, 1, sz);
+          const nxz = [-sx / l, 1 / l, -sz / l].map((v, i) => v * t + n0[i] * (1 - t)), m = Math.hypot(...nxz);
+          N.push(nxz[0] / m, nxz[1] / m, nxz[2] / m);
+          if (q && r) { const k = v0 + q * na + r; sector(x2, z2).push(k - 1, k, k - na - 1, k, k - na, k - na - 1); }
+        });
+      });
+      const mat = new THREE.MeshStandardMaterial({ roughness: .97 });
+      mat.onBeforeCompile = s => {
+        for (const k of ['uMojado', 'uRuido', 'uLejos', 'uRadio', 'uCaja']) s.uniforms[k] = this.U[k];
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vD;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvW=position; vD=length(mvPosition.xyz);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vW; varying float vD; uniform float uMojado,uRadio; uniform sampler2D uRuido,uLejos; uniform vec2 uCaja; vec2 gBache=vec2(0.);
+          ${GLSL_COLOR}`)
+          .replace('#include <map_fragment>', `
+          vec2 p=vW.xz;
+          vec4 nB=texture2D(uRuido,p/173.), nC=texture2D(uRuido,p/1310.);
+          vec3 c=texture2D(uLejos,(p+(nB.ra-.5)*70.)/uRadio*.5+.5).rgb;
+          float v=verdor(c); c=natural(c,v);
+          float monte=v*(1.-smoothstep(.06,.12,dot(c,vec3(.3,.6,.1))));   // lo oscuro y verde es bosque
+          // junto a la zona detallada el grano se apaga para que no se note la unión
+          vec2 fuera=max(abs(p)-uCaja,0.); float lejania=smoothstep(0.,2600.,max(fuera.x,fuera.y)); monte*=lejania;
+          c*=mix(.90+.20*nB.r,.76+.48*nB.b,monte)*(.88+.24*nC.r);
+          vec2 b1=vec2(texture2D(uRuido,(p+vec2(6.,0.))/173.).b,texture2D(uRuido,(p+vec2(0.,6.))/173.).b)-nB.b;
+          vec2 b2=vec2(texture2D(uRuido,(p+vec2(40.,0.))/1310.).r,texture2D(uRuido,(p+vec2(0.,40.))/1310.).r)-nC.r;
+          gBache=b1*mix(.1,1.,monte)*(1.-smoothstep(3000.,16000.,vD))+b2*2.2*lejania;
+          diffuseColor.rgb=c*(1.-.2*uMojado);`)
+          .replace('#include <normal_fragment_maps>', 'normal=normalize(normal-(viewMatrix*vec4(gBache.x,0.,gBache.y,0.)).xyz);');
+      };
+      // un gajo por rumbo: solo se dibujan los que mira la cámara
+      const pos = new THREE.Float32BufferAttribute(P, 3), nor = new THREE.Float32BufferAttribute(N, 3);
+      for (const I of sectores) {
+        const g = new THREE.BufferGeometry(), caja = new THREE.Box3(), v = new THREE.Vector3();
+        g.setAttribute('position', pos);
+        g.setAttribute('normal', nor);
+        g.setIndex(I);
+        for (const k of I) caja.expandByPoint(v.fromBufferAttribute(pos, k));
+        g.boundingSphere = caja.getBoundingSphere(new THREE.Sphere());
+        const o = new THREE.Mesh(g, mat);
+        o.renderOrder = 2;
+        this.raiz.add(o);
+      }
+    }
+  });
+}
