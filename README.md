@@ -2,6 +2,8 @@
 
 Recorra Pereira (Colombia) después del terremoto del 10 de agosto de 2026 y ayude a reconstruirla, en el navegador.
 
+**Jugar ahora:** https://luisalvare971021.github.io/pereira-renace/
+
 ![Pereira Renace](img/portada.jpg)
 
 La ciudad está construida en 3D con datos abiertos: 129.041 edificios, vías, relieve y los daños registrados. El propósito es divulgativo: dar a conocer cómo quedó la ciudad y qué falta para levantarla.
@@ -12,7 +14,7 @@ La ciudad está construida en 3D con datos abiertos: 129.041 edificios, vías, r
 - **Recorrer libremente:** a pie, en moto, en carro, en volqueta o en bicicleta.
 - **Ver el antes y el después:** comparador de la ciudad, cuadro comparativo con cifras, fechas de corte y fuentes, y recorrido guiado.
 
-## Cómo abrirlo
+## Cómo abrirlo en su computador
 
 No requiere instalación ni compilación. Descargue el proyecto y, dentro de su carpeta, inicie cualquier servidor web local. Por ejemplo, con Python:
 
