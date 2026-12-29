@@ -570,7 +570,7 @@ const mapaJuego = (() => {
     if (!l || l.offsetParent === null) return;
     tMini -= dt;
     if (tMini > 0) return;
-    tMini = 1 / 30;
+    tMini = tacto.deMano ? 1 / 15 : 1 / 30;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const n = Math.round(l.clientWidth * dpr);
     if (l.width !== n) l.width = l.height = n;

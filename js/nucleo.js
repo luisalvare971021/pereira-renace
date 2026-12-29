@@ -11,7 +11,7 @@ const pausa = () => new Promise(r => setTimeout(r));
 class Ciudad {
   constructor(datos) {
     this.m = datos.meta; this.d = datos;
-    this.U = { uNoche: { value: 0 }, uMojado: { value: 0 }, uTinte: { value: 1 }, uT: { value: 0 }, uSol: { value: new THREE.Vector3(0, 1, 0) } };
+    this.U = { uNoche: { value: 0 }, uMojado: { value: 0 }, uGris: { value: 0 }, uTinte: { value: 1 }, uT: { value: 0 }, uSol: { value: new THREE.Vector3(0, 1, 0) } };
     this.raiz = new THREE.Group(); this.antes = new THREE.Group(); this.despues = new THREE.Group();
     this.raiz.add(this.antes, this.despues);
     this.capas = {};
@@ -29,7 +29,21 @@ class Ciudad {
   }
   centro(b) { let x = 0, z = 0; const n = this.nv[b], k = this.ini[b]; for (let i = 0; i < n; i++) { x += this.co[(k + i) * 2] / 5 / n; z += this.co[(k + i) * 2 + 1] / 5 / n; } return [x, z]; }
   enPoli(x, z, b) { let c = false; const n = this.nv[b], k = this.ini[b], co = this.co; for (let i = 0, j = n - 1; i < n; j = i++) { const ax = co[(k + i) * 2] / 5, az = co[(k + i) * 2 + 1] / 5, bx = co[(k + j) * 2] / 5, bz = co[(k + j) * 2 + 1] / 5; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; }
-  edificioEn(x, z) { for (const b of this.cel.get(Math.floor(x / 40) * 1000 + Math.floor(z / 40)) || []) if (this.enPoli(x, z, b)) return b; return -1; }
+  edificioEn(x, z) {
+    const l = this.cel.get(Math.floor(x / 40) * 1000 + Math.floor(z / 40)), K = this.recuadro || this.recuadros(), X = x * 5, Z = z * 5;
+    if (l) for (let i = 0; i < l.length; i++) { const b = l[i], k = b * 4; if (X >= K[k] && X <= K[k + 1] && Z >= K[k + 2] && Z <= K[k + 3] && this.enPoli(x, z, b)) return b; }
+    return -1;
+  }
+  // caja de cada edificio [x mín, x máx, z mín, z máx], en las unidades de co: descarta casi todos sin recorrer sus muros
+  recuadros() {
+    const { nv, ini, co } = this, K = this.recuadro = new Int16Array(nv.length * 4);
+    for (let b = 0; b < nv.length; b++) {
+      let x0 = 32767, x1 = -32768, z0 = 32767, z1 = -32768;
+      for (let q = 0, k = ini[b] * 2; q < nv[b]; q++, k += 2) { x0 = Math.min(x0, co[k]); x1 = Math.max(x1, co[k]); z0 = Math.min(z0, co[k + 1]); z1 = Math.max(z1, co[k + 1]); }
+      K[b * 4] = x0; K[b * 4 + 1] = x1; K[b * 4 + 2] = z0; K[b * 4 + 3] = z1;
+    }
+    return K;
+  }
   async construir(av, alTerminarPaso) {
     const n = this.m.nb.toLocaleString('es-CO');
     // [avance inicial, avance final, texto, trabajo]

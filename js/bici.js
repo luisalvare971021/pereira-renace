@@ -135,11 +135,17 @@ function creaBici() {
   for (const s of [-1, 1]) t.esfera(s * .08, 1.66, .125, .012, .028, .018, 6, 4, PIEL);
   t.esfera(0, 1.665, .118, .087, .105, .096, 12, 5, [.018, .013, .01, 2], .15, .62);
   // casco con ranuras y correas
-  t.esfera(0, 1.70, .125, .103, .103, .142, 18, 6, [.62, .62, .60, 0], 0, .52);
-  for (const s of [-1, 0, 1]) t.tubo([[s * .045, 1.755, .235, .009, .006], [s * .05, 1.806 - Math.abs(s) * .012, .13, .011, .006], [s * .045, 1.765, .015, .009, .006]], 5, NEGRO);
-  t.tubo([[-.085, 1.70, .13, .004], [-.05, 1.565, .17, .004]], 3, NEGRO);
-  t.tubo([[.085, 1.70, .13, .004], [.05, 1.565, .17, .004]], 3, NEGRO);
-  M.casco = malla(t, M.torso, 46);
+  const casco = t => {
+    t.esfera(0, 1.70, .125, .103, .103, .142, 18, 6, [.62, .62, .60, 0], 0, .52);
+    for (const s of [-1, 0, 1]) t.tubo([[s * .045, 1.755, .235, .009, .006], [s * .05, 1.806 - Math.abs(s) * .012, .13, .011, .006], [s * .045, 1.765, .015, .009, .006]], 5, NEGRO);
+    t.tubo([[-.085, 1.70, .13, .004], [-.05, 1.565, .17, .004]], 3, NEGRO);
+    t.tubo([[.085, 1.70, .13, .004], [.05, 1.565, .17, .004]], 3, NEGRO);
+    return t;
+  };
+  M.casco = malla(casco(t), M.torso, 46);
+  M.yelmo = malla(casco(new Pieza()), g, 46); // el mismo casco, suelto: lo lleva la persona de personas.js
+  M.yelmo.layers.disableAll();
+  M.soloPersona = [M.yelmo];
 
   // extremidades: pieza a lo largo de -y, se orientan cada cuadro
   const miembro = pts => { const p = new Pieza(); p.tubo(pts, 10, pts.col); if (pts.col2) p.tubo(pts.mas, 10, pts.col2); return p; };
@@ -159,7 +165,8 @@ function creaBici() {
     bajo.tubo([[0, -.235, 0, .030, .034], [0, -.30, .01, .038, .032], [0, -.335, .012, .028, .025]], 8, NEGRO);
     return { s, alto, bajo: malla(bajo, g, 60) };
   });
-  M.cabeza = [M.casco];
+  M.cabeza = [M.casco, M.yelmo];
+  M.figura = [M.torso, ...M.pierna.flatMap(q => [q.muslo, q.canilla, q.pie]), ...M.brazo.flatMap(q => [q.alto, q.bajo])];
   M.posa = dt => {
     const pedalea = B.gas > 0 || B.v > 1 && B.v < 5;
     M.r.forEach(r => r.rotation.x += B.v * dt / RT);
@@ -369,7 +376,9 @@ const hombroAMano = new THREE.Vector3(), UNO = new THREE.Vector3(1, 1, 1);
 // ---- a pie
 function creaPeaton() {
   const F = creaFigura({ camisa: [.10, .19, .24], pantalon: [.045, .06, .10], chaleco: [.60, .20, .035], morral: [.055, .07, .055], casco: true });
+  F.figura = [F.g];
   F.posa = dt => {
+    if (ciudad.gentio?.camina(dt)) { F.fase = ciudad.gentio.J.ciclo; return; }
     const antes = Math.floor(F.fase * 2);
     F.camina(B.v, dt, { pendiente: Math.tan(B.cabeceo), trabaja: controlJuego.accion && B.v < .3, gira: B.dobla });
     if (B.v > .4 && Math.floor(F.fase * 2) !== antes) sonido.paso(B.v);
@@ -416,7 +425,7 @@ function creaMoto() {
   p.tubo([[0, .775, -.90, .058, .022], [0, .772, -.925, .050, .018]], 12, TRASERA);
   // guardabarro trasero y placa
   p.tubo([[0, .70, -.70, .070, .010], [0, .60, -.90, .066, .008], [0, .48, -.985, .060, .007]], 8, NEGRO);
-  p.caja(0, .575, -.955, .20, .14, .012, [.55, .43, .04, 2]);
+  placa(p, 0, .622, -.955, .20, .15, -1, ['THC', '26F']);
   malla(p, cuerpo, 46);
 
   // dirección: el eje está inclinado como la horquilla
@@ -470,6 +479,7 @@ function creaMoto() {
   F.nuca.add(mCasco);
   cuerpo.add(F.g);
   M.cabeza = [mCasco, F.cabeza[0], F.torso];
+  M.figura = [F.g];
   const ARRIBA = new THREE.Vector3(0, 1, .2), polos = { abre: .22, arriba: .55, frente: ARRIBA, brazo: ARRIBA, codo: .75, codoY: -.55 };
   let apoya = 1;
   M.posa = dt => {
@@ -518,6 +528,8 @@ function creaCabina(M, padre, c) {
     p.caja(0, c.techo - .10, c.zTecho, .25, .062, .022, P2);
     p.caja(0, c.techo - .10, c.zTecho - .0125, .235, .050, .003, [.11, .13, .15, 3]);
   }
+  p.caja(0, c.ojo[1] - c.piso - .11, (zv + c.zAtras) / 2 - .04, w * 2, .04, zv - c.zAtras - .02, TELA); // piso
+  p.caja(c.x, c.ojo[1] - .80, c.ojo[2] - .16, .50, .16, .54, TELA); // cojín
   malla(p, g, 50);
   const eje = grupo(g, c.x, tab - c.bajaTimon, z0 - .24);
   eje.rotation.x = c.inclina;
@@ -530,12 +542,14 @@ function creaCabina(M, padre, c) {
   p.P.push(...q.P); p.C.push(...q.C); p.E.push(...q.E);
   for (const a of [0, 3.14159, 4.71239]) p.tubo([[Math.cos(a) * .05, Math.sin(a) * .05, .01, .020, .010], [Math.cos(a) * (c.timon - .01), Math.sin(a) * (c.timon - .01), 0, .014, .008]], 7, P);
   p.tubo([[0, 0, -.012, .062], [0, 0, .035, .052]], 16, P);
+  malla(p, timon, 60);
   // manos sobre el aro
+  p = new Pieza();
   for (const s of [-1, 1]) {
     p.esfera(s * c.timon * .97, .05, -.012, .034, .050, .034, 12, 8, PIEL);
     for (let i = 0; i < 4; i++) p.tubo([[s * (c.timon + .012), .018 + i * .021, -.026, .010], [s * (c.timon + .020), .018 + i * .021, .012, .010], [s * (c.timon - .004), .018 + i * .021, .024, .009]], 6, PIEL);
   }
-  malla(p, timon, 60);
+  const manos = malla(p, timon, 60);
   const MANGA = [.10, .19, .24, 2];
   const brazos = [-1, 1].map(s => {
     const b = new Pieza();
@@ -543,6 +557,10 @@ function creaCabina(M, padre, c) {
     b.tubo([[0, -.125, 0, .046, .045], [0, -.34, 0, .058, .056], [0, -.42, 0, .06, .058]], 12, MANGA);
     return { s, m: malla(b, g, 60) };
   });
+  // dónde quedan el aro y los pedales, para sentar a la persona de personas.js
+  const [ox, oy, oz] = c.ojo;
+  M.timon = { x: c.x, y: tab - c.bajaTimon, z: z0 - .24, r: c.timon, inclina: c.inclina, tronco: c.tronco, pies: [[ox + .10, oy - c.piso, oz + .64, .45], [ox - .14, oy - c.piso, oz + .66, .45]], gira: () => timon.rotation.z };
+  M.figura = [manos, ...brazos.map(q => q.m)];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), f = new THREE.Vector3(0, 1, .3);
   g.posa = () => {
     timon.rotation.z = -B.volante * c.vueltas;
@@ -560,6 +578,25 @@ function creaCabina(M, padre, c) {
 }
 
 // borde metálico del rin
+// Placa amarilla con letras y números en relieve, hechos de trazos rectos: así no necesita otra textura ni otro material.
+// lado: 1 si se lee desde adelante, -1 desde atrás. Los tamaños van en metros.
+const TRAZOS = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', A: 'abcefg', C: 'adef', E: 'adefg', F: 'aefg', H: 'bcefg', J: 'bcde', L: 'def', P: 'abefg', T: 'am', U: 'bcdef' };
+function placa(p, x, y, z, w, h, lado, filas) {
+  p.caja(x, y, z, w + .014, h + .014, .010, [.02, .02, .02, 2]);
+  p.caja(x, y, z + lado * .005, w, h, .008, [.72, .50, .02, 2]);
+  const TINTA = [.012, .012, .012, 2], alto = h / filas.length;
+  filas.forEach((texto, j) => {
+    const a = alto * .62, paso = Math.min(w * .92 / texto.length, a * .78), b = paso * .66, g = a * .15, cy = y + h / 2 - alto * (j + .5), cz = z + lado * .0095;
+    [...texto].forEach((letra, i) => {
+      const cx = x + lado * (i - (texto.length - 1) / 2) * paso, d = lado * (b - g) / 2, v = (a - g) / 2;
+      for (const t of TRAZOS[letra] || '') {
+        if (t === 'm') p.caja(cx, cy, cz, g, a, .003, TINTA);
+        else if (t === 'a' || t === 'g' || t === 'd') p.caja(cx, cy + (t === 'a' ? v : t === 'd' ? -v : 0), cz, b, g, .003, TINTA);
+        else p.caja(cx + (t === 'b' || t === 'c' ? d : -d), cy + (t === 'b' || t === 'f' ? v / 2 : -v / 2), cz, g, v + g, .003, TINTA);
+      }
+    });
+  });
+}
 function aroRin(p, x, R, r) {
   for (let i = 0; i < 36; i++) for (let k = 0; k < 5; k++) {
     const q = (a, b) => { const u = a / 36 * 6.28319, v = b / 5 * 6.28319, d = R + r * Math.cos(v); return [x + r * Math.sin(v), d * Math.sin(u), d * Math.cos(u)]; };
@@ -593,7 +630,7 @@ function creaCarro() {
     if (delante) M.frente.push(eje);
   }
   M.ojo = [.36, 1.17, -.10];
-  M.cabina = creaCabina(M, cuerpo, { ancho: .80, tablero: .955, zTablero: .66, zVidrio: 1.00, zTecho: .30, zAtras: -.95, techo: 1.375, anchoTecho: .575, x: .36, ojo: M.ojo, timon: .175, bajaTimon: .09, inclina: .42, vueltas: 3.2, espejo: true });
+  M.cabina = creaCabina(M, cuerpo, { ancho: .80, tablero: .955, zTablero: .66, zVidrio: 1.00, zTecho: .30, zAtras: -.95, techo: 1.375, anchoTecho: .575, x: .36, ojo: M.ojo, timon: .175, bajaTimon: .09, inclina: .42, tronco: -.05, piso: .94, vueltas: 3.2, espejo: true });
   M.posa = dt => {
     M.r.forEach(r => r.rotation.x += B.v * dt / .31);
     M.frente.forEach(e => e.rotation.y = B.volante);
@@ -610,7 +647,7 @@ function creaVolqueta() {
   // cabina adelantada
   p.carroceria([[1.22, 1.08, .74, 1.62, 2.60, .98, 0, 0, 0], [1.28, w, .70, 1.64, 2.72, 1.02, 0, 0, 0], [1.50, w, .66, 1.64, 2.77, 1.03, 0, 0, 0], [1.58, w, .66, 1.64, 2.775, 1.03, 1, 0, 0], [2.42, w, .66, 1.62, 2.76, 1.03, 2, 0, 0], [2.50, w, .66, 1.60, 2.755, 1.03, 1, 0, 0], [2.74, w, .66, 1.56, 2.70, 1.02, 1, 1, 0], [3.03, w - .01, .68, 1.46, 1.50, 1.04, 0, 0, 1], [3.09, w - .07, .72, 1.36, 1.38, .96, 0, 0, 0]], true);
   p.caja(0, .66, 3.06, 2.24, .30, .16, GRIS); // parachoques
-  p.caja(0, .66, 3.15, .34, .13, .02, [.55, .43, .04, 2]);
+  placa(p, 0, .66, 3.148, .34, .14, 1, ['TPL 482']);
   for (let i = 0; i < 4; i++) p.caja(0, .98 + i * .085, 3.095, 1.15, .040, .03, NEGRO);
   for (const s of [-1, 1]) {
     p.caja(s * .86, 1.02, 3.075, .36, .20, .06, FAROLA);
@@ -640,7 +677,7 @@ function creaVolqueta() {
   p.tubo([[0, R, zT + .25, .15], [0, R, zT - .25, .15]], 12, CHASIS);
   p.tubo([[0, .80, .9, .04], [0, .56, -1.5, .04]], 8, CHASIS);
   p.caja(0, 1.03, -3.0, 2.1, .16, .06, CHASIS);
-  p.caja(0, .84, -3.04, .34, .13, .02, [.55, .43, .04, 2]);
+  placa(p, 0, .84, -3.038, .34, .14, -1, ['TPL 482']);
   p.tubo([[-.98, .95, 1.10, .050], [-.98, 2.72, 1.10, .050], [-.98, 2.86, 1.02, .048]], 10, METAL); // escape
   malla(p, cuerpo, 40);
 
@@ -711,7 +748,7 @@ function creaVolqueta() {
     }
   }
   M.ojo = [.52, 2.16, 2.02];
-  M.cabina = creaCabina(M, cuerpo, { ancho: 1.06, tablero: 1.66, zTablero: 2.70, zVidrio: 2.98, zTecho: 2.74, zAtras: 1.36, techo: 2.63, anchoTecho: .97, x: .52, ojo: M.ojo, timon: .225, bajaTimon: .03, inclina: .90, vueltas: 4.2, espejo: false });
+  M.cabina = creaCabina(M, cuerpo, { ancho: 1.06, tablero: 1.66, zTablero: 2.70, zVidrio: 2.98, zTecho: 2.74, zAtras: 1.36, techo: 2.63, anchoTecho: .97, x: .52, ojo: M.ojo, timon: .225, bajaTimon: .03, inclina: .90, tronco: .02, piso: 1.02, vueltas: 4.2, espejo: false });
   let carga = -1;
   M.posa = dt => {
     M.r.forEach(r => r.rotation.x += B.v * dt / R);

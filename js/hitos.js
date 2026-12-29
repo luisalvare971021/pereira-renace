@@ -38,7 +38,7 @@ const DESPEJE_HITOS = [
   const GRADO = Math.PI / 180;
   const TIPO = {
     liso: 0, ladrillo: 1, lamina: 2, teja: 3, cortina: 4, ventana: 5, concreto: 6, adoquin: 7,
-    cesped: 8, luz: 9, asientos: 10, panel: 11, placa: 12, plaza: 13, pista: 14, estanque: 15, corrugado: 16
+    cesped: 8, luz: 9, asientos: 10, panel: 11, placa: 12, plaza: 13, pista: 14, estanque: 15, corrugado: 16, puerta: 17
   };
 
   // ---------------------------------------------------------------- constructor de mallas
@@ -479,8 +479,8 @@ const DESPEJE_HITOS = [
   // ---------------------------------------------------------------- material único con acabados por tipo
   const GLSL_COMUN = `
     varying vec4 vHC; varying vec4 vHK; varying vec2 vHU; varying vec3 vHN; varying float vHD;
-    uniform float uNoche, uMojado, uTinteH;
-    vec3 hEmi; float hRug, hMet, hAlt, hViejo; vec3 hGiro;
+    uniform float uNoche, uMojado, uTinteH; uniform sampler2D uRuido, uMapa; uniform vec2 uCaja; varying vec2 vHP;
+    vec3 hEmi; float hRug, hMet, hAlt, hViejo, hVid; vec3 hGiro;
     #ifdef OBRA
       uniform vec4 uObraH; uniform float uDesde; varying float vYo; // uObraH = (base, alto, avance, 1 si se levanta de nuevo)
       float trh(float a, float b){ return clamp((uObraH.z-a)/(b-a),0.,1.); }
@@ -496,24 +496,30 @@ const DESPEJE_HITOS = [
     vec3 acabado(vec3 n){
       int t=int(vHK.x+.5); vec2 u=vHU, w=fwidth(u); float f=max(w.x,w.y), s=vHC.a, br=vHK.w/255.;
       vec3 c=pow(vHC.rgb,vec3(2.2));
-      hRug=vHK.y/255.; hMet=vHK.z/255.; hAlt=0.; hEmi=vec3(0.); hGiro=vec3(0.);
-      float cerca=1.-smoothstep(.02,.12,f), man=hn(u*.23)*.6+hn(u*.9)*.4;
+      hRug=vHK.y/255.; hMet=vHK.z/255.; hAlt=0.; hVid=0.; hEmi=vec3(0.); hGiro=vec3(0.);
+      vec4 g1=texture2D(uRuido,u*.097+s*3.1), g2=texture2D(uRuido,u.yx*.61);
+      float cerca=1.-smoothstep(.02,.12,f), fino=1.-smoothstep(.006,.03,f), man=g1.r*.62+g2.r*.38;
+      bool pared=abs(n.y)<.4&&(t<3||t==6||t==11||t==12);
+      if(pared){ // polvo, escurrimientos y grano del revoque o de la piedra
+        float ch=texture2D(uRuido,vec2(u.x*.31+s,u.y*.017+s*.7)).r*.6+texture2D(uRuido,vec2(u.x*.9,u.y*.05)).a*.4;
+        c*=(1.-.30*smoothstep(.46,.74,ch))*(.93+.14*mix(.5,g2.g,fino)); hAlt+=(g2.r*.0035+g2.g*.0010)*fino;
+      }
       if(t==0){ c*=.93+.14*man; }
       else if(t==1){ // ladrillo a la vista; con semilla alta lleva mechinales
-        float fila=floor(u.y/.09), col=floor(u.x/.28+.5*mod(fila,2.));
-        float junta=max(raya(u.y,.09,.014,w.y),raya(u.x+.14*mod(fila,2.),.28,.014,w.x));
-        c*=mix(1.,.74+.52*h1(vec2(col,fila)),cerca)*(.84+.30*man);
-        c=mix(c,vec3(.40,.35,.29),junta*.42);
+        float fila=floor(u.y/.078), col=floor(u.x/.26+.5*mod(fila,2.)), z=h1(vec2(col,fila));
+        float junta=max(raya(u.y,.078,.012,w.y),raya(u.x+.13*mod(fila,2.),.26,.012,w.x));
+        c*=mix(1.,.76+.44*z,cerca)*(.84+.30*man); c=mix(c,c*vec3(.62,.55,.56),step(.93,z)*cerca*.7);
+        c=mix(c,vec3(.36,.32,.265),junta*.50);
         c*=.93+.1*raya(u.y+.3,.99,.4,w.y);
         if(s>.6){ vec2 q=u/vec2(1.35,.99), g=(fract(q)-.5)*vec2(1.35,.99); float k=step(.45,h1(floor(q)+7.));
           c*=1.-.8*k*tapa1(.075-max(abs(g.x),abs(g.y)),f)*(1.-smoothstep(.1,.35,f)); }
-        hAlt=-junta*.006*cerca; hRug=.92;
+        hAlt+=-junta*.007*fino; hRug=.92;
       }
       else if(t==2){ // lámina con juntas
         float j=max(raya(u.x,.92,.02,w.x),raya(u.y,2.4,.025,w.y)*.8);
         c*=(1.-.22*j)*(.93+.14*man)*(.98+.04*h1(floor(u/vec2(.92,2.4))));
         c*=1.-.10*smoothstep(.55,.95,hn(vec2(u.x*1.1,u.y*.12)));
-        hAlt=-j*.012*cerca;
+        hAlt+=-j*.012*cerca;
       }
       else if(t==3){ // teja de barro
         float cerc=1.-smoothstep(.05,.2,f);
@@ -531,6 +537,13 @@ const DESPEJE_HITOS = [
         float cort=step(.62,h1(id+29.))*step(fract(q.y),.35+.6*h1(id+31.)); if(t==5) c=mix(c,vec3(.30,.28,.25),cort*.55*(1.-smoothstep(.3,1.,f)));
         vec3 mc=t==4?mix(vec3(.02),vec3(.62),s):vec3(.35);
         c=mix(c,mc,m); hMet=mix(hMet,.15,m); hRug=mix(hRug,.5,m);
+        hAlt=m*.02*cerca; hMet*=.45; hRug=mix(.07,.45,m); hVid=(1.-m)*(1.-smoothstep(.12,.5,f));
+        { // de cerca: marco, cortinas con pliegues y penumbra del cuarto
+          vec2 k=fract(q); float vano=1.-m; vec3 fondoC=c*(.35+.5*k.y)+vec3(.012);
+          float corre=step(.45,h1(id+41.)), ab=.18+.30*h1(id+43.), lado=corre*max(step(k.x,ab),step(1.-ab,k.x)), pl=.80+.20*sin(u.x*52.+sin(u.x*11.)*2.);
+          vec3 tela=mix(vec3(.36,.34,.29),vec3(.25,.27,.28),step(.6,h1(id+47.)))*pl;
+          c=mix(c,mix(fondoC,tela*.45,lado*(t==5?.9:.35)),vano*cerca);
+        }
         float on=step(1.-br,r), dl=.55+.45*h1(cuarto+5.); vec3 cl=mix(vec3(1.,.62,.30),vec3(.86,.93,1.),step(.6,h1(cuarto+9.)));
         hEmi=cl*mix(on*dl,br*.72,smoothstep(1.2,4.,f))*(1.-m*.85)*uNoche*.62;
       }
@@ -539,24 +552,33 @@ const DESPEJE_HITOS = [
         float tab=h1(vec2(floor(u.x/.16),floor(u.y/1.5)));
         c*=mix(1.,.93+.14*tab,cerca)*(.84+.3*man)*(1.-.22*j);
         c*=1.-.34*smoothstep(.45,.9,hn(vec2(u.x*.9,u.y*.07+3.)));
-        hAlt=-j*.01*cerca;
+        hAlt+=-j*.01*cerca;
       }
       else if(t==7||t==13){ // adoquín; 13: Plaza de Bolívar, con bandas diagonales y arco alrededor de la estatua
         float fila=floor(u.y/.11), a=h1(vec2(floor(u.x/.22+.5*mod(fila,2.)),fila));
         float junta=max(raya(u.y,.11,.012,w.y),raya(u.x+.11*mod(fila,2.),.22,.012,w.x));
         c*=mix(1.,.78+.44*a,cerca)*(.86+.28*man);
+        vec4 g3=texture2D(uRuido,u*.0137+.31), g4=texture2D(uRuido,u*.041); float charco=0.;
         if(t==13){
+          // barro cocido de varias hornadas, gastado por el paso, con remiendos y polvo gris en los rincones
+          float hor=h1(floor(vec2(u.x/.22+.5*mod(fila,2.),fila)/vec2(9.,14.))+3.);
+          c*=mix(vec3(.92,.80,.66),vec3(.70,.64,.60),smoothstep(.30,.72,g3.r*.6+g4.a*.4));
+          c=mix(c,c*vec3(1.22,1.02,.88),step(.90,hor)*cerca*.8); c=mix(c,vec3(.115,.098,.085),step(.93,a)*cerca*.55);
+          c=mix(c,vec3(.205,.178,.150)*(.8+.4*g2.g),smoothstep(.50,.78,g4.r*.55+g1.a*.45)*.46);
+          c*=mix(1.,.80+.40*g2.r,fino)*(1.-.30*smoothstep(.62,.80,g3.a));
+          vec2 ch=floor(u/.55), pt=(fract(u/.55)-.5)*.55-(vec2(h1(ch+5.),h1(ch+9.))-.5)*.4; c*=1.-.55*step(.74,h1(ch))*tapa1(.016+.018*h1(ch+2.)-length(pt),f)*(1.-smoothstep(.01,.03,f));
+          charco=uMojado*smoothstep(.56,.70,g4.r*.6+g3.a*.4); c=mix(vec3(dot(c,vec3(.35,.5,.15))),c,.80)*.94;
           float R=length(u), g=0.;
           float lad=abs(u.y);
           g=max(g,raya((u.x-lad)*.7071,9.,.75,f)*tapa1(R-15.6,f)*tapa1(u.x+7.,f));
           float arco=tapa1(.8-abs(R-14.8),f);
-          c=mix(c,vec3(.235,.225,.205)*(.85+.3*a*cerca+.15*man),g*.85);
-          c=mix(c,vec3(.44,.42,.38)*(.88+.2*a*cerca+.1*man),arco);
+          float los=max(raya(u.x+u.y,1.27,.02,f),raya(u.x-u.y,1.27,.02,f)); c=mix(c,vec3(.200,.192,.176)*(.72+.42*a*cerca+.30*man)*(1.-.35*los),g*.9);
+          c=mix(c,vec3(.33,.315,.285)*(.70+.24*a*cerca+.34*man),arco);
         }
-        c*=1.-.25*junta; hAlt=-junta*.006*cerca; hRug=mix(.88,.42,uMojado); c*=1.-.3*uMojado;
+        c*=1.-.42*junta; hAlt=(-junta*.007+a*.0025+g2.r*.002)*cerca*(1.-charco); hRug=mix(mix(.90,.72,g1.r),.36,uMojado); hRug=mix(hRug,.05,charco); c*=1.-.34*uMojado;
       }
       else if(t==8){ // césped de la cancha, con franjas de corte
-        float fr=step(.5,fract(u.x/11.)); c*=.9+.16*fr+.12*(man-.5); c*=.92+.16*h1(floor(u*9.))*cerca;
+        float fr=step(.5,fract(u.x/11.)); c*=.9+.16*fr+.12*(man-.5); c*=.92+.16*h1(floor(u*9.))*cerca; hRug=.99;
       }
       else if(t==9){ hEmi=c*br*4.*uNoche; }
       else if(t==10){ // graderías: filas con silletería
@@ -565,11 +587,12 @@ const DESPEJE_HITOS = [
       }
       else if(t==11){ // paneles grandes
         float j=max(raya(u.x,2.4,.035,w.x),raya(u.y,1.2,.035,w.y));
-        c*=(1.-.3*j)*(.94+.1*h1(floor(u/vec2(2.4,1.2))))*(.94+.12*man); hAlt=-j*.01*cerca;
+        c*=(1.-.3*j)*(.92+.14*h1(floor(u/vec2(2.4,1.2))))*(.92+.16*man); hAlt+=-j*.01*cerca;
       }
       else if(t==12){ // placa de piedra
         float j=max(raya(u.x,1.2,.018,w.x),raya(u.y,.6,.018,w.y));
-        c*=(1.-.35*j)*(.86+.2*h1(floor(u/vec2(1.2,.6)))*cerca+.14*man);
+        c*=(1.-.35*j)*(.82+.22*h1(floor(u/vec2(1.2,.6)))*cerca+.20*man); hAlt+=-j*.008*cerca;
+        if(n.y>.5){ hRug=mix(hRug,.35,uMojado); c*=1.-.3*uMojado; }
       }
       else if(t==14){ // pista: u a lo ancho, v a lo largo; la semilla guarda si es cabecera
         float a=abs(u.x), eje=tapa1(.45-a,w.x)*step(fract(u.y/50.),.6), bor=tapa1(.5-abs(a-21.),w.x);
@@ -584,6 +607,13 @@ const DESPEJE_HITOS = [
       else if(t==16){ // lámina corrugada
         float k=1.-smoothstep(.05,.18,f), on=sin(u.x/.2*6.2832)*.5+.5; c*=mix(1.,.72+.4*on,k)*(.88+.22*man)*(1.-.12*raya(u.y,3.,.05,w.y)); hAlt=on*.03*k;
       }
+      else if(t==17){ // portón de madera con tableros y herrajes
+        vec2 e=vec2(.62,.95), k=fract(u/e), wk=w/e; float bor=max(raya(u.x,e.x,.13,w.x),raya(u.y,e.y,.15,w.y)), veta=texture2D(uRuido,vec2(u.x*2.3,u.y*.11)).r;
+        float tab=tapa1(.5-max(abs(k.x-.5),abs(k.y-.5))-.17,max(wk.x,wk.y));
+        c*=(.62+.62*veta)*mix(.62,1.,bor)*(1.+.18*tab*cerca); hAlt=(bor*.018+tab*.012)*cerca;
+        float cl=tapa1(.018-length(vec2(abs(fract(u.x/e.x+.5)-.5)*e.x,abs(fract(u.y/e.y+.5)-.5)*e.y)),f)*cerca; c=mix(c,vec3(.10,.095,.09),cl); hAlt+=cl*.02;
+        c*=1.-.45*raya(u.x,e.x*3.,.02,w.x); hRug=.62;
+      }
       #ifdef OBRA
         float y01=(vYo-uObraH.x)/uObraH.y, hecho=trh(uObraH.w>.5?.58:.18,.93)*1.02;
         if(y01>max(trh(.34,.80)*1.02,uDesde)) discard;
@@ -597,6 +627,7 @@ const DESPEJE_HITOS = [
         hViejo=1.;
       #endif
       if(t!=4&&t!=5&&t!=9) hEmi=c*vec3(1.,.72,.42)*br*uNoche*(.25+.75*exp(-max(u.y,0.)*.05));
+      if(t==7||t==8||t==12||t==13) hEmi+=c*vec3(1.,.80,.55)*texture2D(uMapa,vHP/uCaja*.5+.5).r*uNoche*3.6*(n.y>.5?1.:.55*exp(-max(u.y,0.)*.25)); // pisos, sardineles y bancas reciben la luz de las luminarias
       float tinte=uTinteH*hViejo;
       #ifdef OBRA
         if(alza) tinte=0.;
@@ -617,13 +648,13 @@ const DESPEJE_HITOS = [
     const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     if (obra) m.defines = { ...m.defines, OBRA: '' };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uNoche: U.uNoche, uMojado: U.uMojado, uTinteH: danado ? U.uTinte : { value: 0 } }, obra);
+      Object.assign(s.uniforms, { uNoche: U.uNoche, uMojado: U.uMojado, uTinteH: danado ? U.uTinte : { value: 0 }, uRuido: U.uRuido, uSolH: U.uSol, uMapa: U.uMapa, uCaja: U.uCaja }, obra);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 hc; attribute vec4 hk; attribute vec2 hu; varying vec4 vHC; varying vec4 vHK; varying vec2 vHU; varying vec3 vHN;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHC=hc; vHK=hk; vHU=hu; vHN=normal;' + (obra ? ' vYo=position.y;' : ''))
+        .replace('#include <common>', '#include <common>\nattribute vec4 hc; attribute vec4 hk; attribute vec2 hu; varying vec4 vHC; varying vec4 vHK; varying vec2 vHU, vHP; varying vec3 vHN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHC=hc; vHK=hk; vHU=hu; vHN=normal; vHP=(modelMatrix*vec4(position,1.)).xz;' + (obra ? ' vYo=position.y;' : ''))
         .replace('varying vec4 vHC;', (obra ? 'varying float vYo; ' : '') + 'varying vec4 vHC;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + GLSL_COMUN.replace(' varying float vHD;', ''))
+        .replace('#include <common>', '#include <common>\nuniform vec3 uSolH;\n' + GLSL_COMUN.replace(' varying float vHD;', ''))
         .replace('#include <color_fragment>', 'diffuseColor.rgb=acabado(vHN);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(hRug,.05,1.);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=hMet;')
@@ -631,9 +662,19 @@ const DESPEJE_HITOS = [
           vec3 px=dFdx(-vViewPosition), py=dFdy(-vViewPosition), r1=cross(py,normal), r2=cross(normal,px);
           float det=dot(px,r1)*faceDirection;
           vec3 g=sign(det)*(dFdx(hAlt)*r1+dFdy(hAlt)*r2);
-          normal=normalize(abs(det)*normal-g+1e-9); normal=normalize(normal+hGiro);
+          g/=max(abs(det),1e-9); normal=normalize(normal-g/(1.+dot(g,g)*1.3)+1e-9); normal=normalize(normal+hGiro);
         }`)
-        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=hEmi${obra ? '*mix(1.,.12,hViejo)' : danado ? '*.12' : ''};`);
+        .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+          #if NUM_DIR_LIGHTS > 0
+          if(hVid>.01){ // el vidrio refleja la hilera de edificios de enfrente bajo el horizonte de los tejados
+            vec3 R=inverseTransformDirection(reflect(-geometry.viewDir,normal),viewMatrix); float az=atan(R.z,R.x)*7., H=.10+.34*h1(vec2(floor(az),3.)), w=fwidth(R.y)+.004;
+            float ven=step(abs(fract(az*5.)-.5),.24)*step(abs(fract(R.y*17.)-.5),.24);
+            vec3 casas=mix(vec3(.30,.27,.23),vec3(.46,.42,.37),h1(vec2(floor(az),9.)))*(1.-.55*ven);
+            radiance=mix(radiance,casas*(irradiance*.30+directionalLights[0].color*max(-dot(vHN,uSolH),0.)*.24+vec3(1.,.62,.30)*uNoche*.04),(1.-smoothstep(H-w,H+w,R.y))*hVid);
+          }
+          #endif`)
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=hEmi${obra ? '*mix(1.,.12,hViejo)' : danado ? '*.12' : ''};`)
+        .replace('#include <output_fragment>', '#include <output_fragment>\ngl_FragColor.a=hRug>.98?.99:1.;'); // el césped no refleja cuando llueve (post.js)
     };
     m.customProgramCacheKey = () => 'hito' + !!danado + !!obra;
     return m;
@@ -671,8 +712,8 @@ const DESPEJE_HITOS = [
 
   function catedral(o) {
     const lad = estilo(LAD, TIPO.ladrillo, .92, 0, .3, .9), ladF = estilo(LADO, TIPO.ladrillo, .92, 0, .3, .3);
-    const oliva = estilo(OLIVA, TIPO.lamina, .7, .1, .3), corn = estilo(CORN, 0, .6, .15, .3), negro = estilo(0x16120f, 0, .9);
-    const vit = estilo(0x2b3438, TIPO.ventana, .2, .35, .22, .3), osc = estilo(OSC, 0, .8, 0, .02);
+    const oliva = estilo(OLIVA, TIPO.lamina, .7, .1, .3), corn = estilo(CORN, 0, .6, .15, .3), negro = estilo(0x16120f, 0, .9), porton = estilo(0x5d3a22, TIPO.puerta, .62);
+    const vit = estilo(0x2b3438, TIPO.ventana, .2, .35, .22, .3);
     const W = 29.5, R = W / 2, PB = 5.9;
     const usa = t => { o.t = t; return o; };
     // --- cuerpo: naves y muros laterales (x de -62 a 0)
@@ -684,7 +725,7 @@ const DESPEJE_HITOS = [
         for (let i = 0; i < 9; i++) {
           const x = 4 + i * 6.4, puerta = i % 3 === 1;
           if (x > l - 3) break;
-          if (puerta) v.push({ x, y: .4, w: 2.4, h: 4.6, arco: 1, d: .6, fondo: osc, aro: ladF, anchoAro: .4 });
+          if (puerta) v.push({ x, y: .4, w: 2.4, h: 4.6, arco: 1, d: .6, fondo: porton, aro: ladF, anchoAro: .4 });
           else for (const e of [-.85, .85]) v.push({ x: x + e, y: 3.6, w: 1.1, h: 3.6, arco: 1, d: .4, fondo: vit, aro: ladF, anchoAro: .22 });
         }
         return v;
@@ -761,7 +802,7 @@ const DESPEJE_HITOS = [
       const cen = W - PB * 2;
       usa(ladF).caja(W / 2, -9, -.35, W + .5, 9.7, 1.7);
       // cuerpo central, primer nivel: tres portales
-      const portal = (x, w, h) => ({ x, y: .7, w, h, arco: 1, d: 1.3, fondo: osc, aro: ladF, anchoAro: .55 });
+      const portal = (x, w, h) => ({ x, y: .7, w, h, arco: 1, d: 1.3, fondo: porton, aro: ladF, anchoAro: .55 });
       q.con(PB, 0, 0, 0, t => {
         usa(lad).muro(cen, 7.9, [portal(3.3, 3.1, 5.3), portal(cen / 2, 3.6, 5.9), portal(cen - 3.3, 3.1, 5.3)]);
         usa(ladF).caja(cen / 2, 7.35, .02, cen, .5, .5, false);
@@ -901,7 +942,7 @@ const DESPEJE_HITOS = [
   function plaza(o, suelo) {
     // piso tendido sobre el terreno; coordenadas del dibujo relativas a la estatua y a su rumbo
     const g = (276 - 90) * GRADO, c = Math.cos(g), s = Math.sin(g), n = 34;
-    o.lugar(0, 0, 0).pintar(0x8b665b, TIPO.plaza, .88);
+    o.lugar(0, 0, 0).pintar(0x8a6152, TIPO.plaza, .88);
     const [A, B, C, D] = PLAZA, base = o.n;
     const p = (u, v) => [0, 1].map(k => (A[k] * (1 - u) + B[k] * u) * (1 - v) + (D[k] * (1 - u) + C[k] * u) * v);
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {

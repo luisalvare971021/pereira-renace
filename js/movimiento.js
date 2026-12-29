@@ -2,7 +2,8 @@
 'use strict';
 
 // ---- constructor de piezas: triángulos con color y material por vértice
-// Material (cuarto componente): 0 pintura, 1 vidrio, 2 mate, 3 metal, 4 farola, 5 luz trasera, 6 aviso luminoso, 7 ropa, 8 piel
+// Material (cuarto componente): 0 pintura, 1 vidrio, 2 mate, 3 metal, 4 farola, 5 luz trasera, 6 aviso luminoso, 7 ropa, 8 piel,
+// 20 placa y 21 aviso de taxi (salen del atlas de mobiliario.js)
 class Pieza {
   constructor() { this.P = []; this.C = []; this.E = []; this.extra = [0, 0, 0, 0]; }
   tri(a, b, c, col) {
@@ -55,6 +56,14 @@ class Pieza {
       return [x + rx * Math.sin(t) * Math.sin(g), y + ry * Math.cos(t), z + rz * Math.sin(t) * Math.cos(g)];
     };
     for (let i = 0; i < anillos; i++) for (let j = 0; j < gajos; j++) this.cuad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), col);
+  }
+  // lámina de medio ancho a y medio alto h que mira hacia +z (s = 1) o -z (s = -1); lleva las coordenadas del dibujo
+  lamina(x, y, z, a, h, s, col) {
+    for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+      this.P.push(x + (i * 2 - 1) * a * s, y + (j * 2 - 1) * h, z);
+      this.C.push(col[0], col[1], col[2], col[3]);
+      this.E.push(i, j, 0, 0);
+    }
   }
   // rueda con eje en x: llanta, costado y rin
   rueda(x, y, z, r, ancho, lados, rin) {
@@ -134,8 +143,9 @@ class Pieza {
 
 {
   // Tipos de vehículo
-  const COMPACTO = 0, SEDAN = 1, CAMIONETA = 2, PLATON = 3, FURGON = 4, BUS = 5, ARTICULADO = 6, MOTO = 7, TAXI = 8, REMOLQUE = 9;
-  const LARGO = [3.6, 4.4, 4.4, 5.1, 4.7, 9.4, 17.6, 2, 3.6, 7.4], ANCHO = [1.6, 1.72, 1.84, 1.84, 1.8, 2.44, 2.54, .7, 1.6, 2.54], ALTO = [1.5, 1.46, 1.7, 1.78, 1.95, 3, 3.2, 1.6, 1.5, 3.2];
+  const COMPACTO = 0, SEDAN = 1, CAMIONETA = 2, PLATON = 3, FURGON = 4, BUS = 5, ARTICULADO = 6, MOTO = 7, TAXI = 8, REMOLQUE = 9, MOTOSOLA = 10;
+  const LARGO = [3.6, 4.4, 4.4, 5.1, 4.7, 9.4, 17.6, 2, 3.6, 7.4, 2], ANCHO = [1.6, 1.72, 1.84, 1.84, 1.8, 2.44, 2.54, .7, 1.6, 2.54, .6], ALTO = [1.5, 1.46, 1.7, 1.78, 1.95, 3, 3.2, 1.6, 1.5, 3.2, 1.1];
+  const PLAN = 5; // tramos que cada vehículo lleva decididos por delante
   const NIVEL = 3; // metros de diferencia de altura desde los que se está en otra vía: encima o debajo de un puente
   const NEGRO = [.022, .022, .024, 2], FARO = [.75, .78, .8, 4], COLA = [.34, .012, .012, 5], METAL = [.5, .51, .53, 3], VIDRIO = [.012, .016, .02, 1];
 
@@ -154,7 +164,8 @@ class Pieza {
       if (!Pieza.sinRuedas) p.rueda(s * (w - ancho / 2 + .012), r, z, r, ancho, 16, true);
     }
   }
-  // junta de puertas, manijas, espejos, parrilla y placas
+  // junta de puertas, manijas, espejos, parrilla, exploradoras y placas
+  let deTaxi = 0; // los de servicio público llevan placa blanca
   function detalles(p, w, y, zEsp, zf, zr, puertas, yb = .34) {
     for (const s of [-1, 1]) {
       p.tubo([[s * (w - .06), y + .03, zEsp + .02, .02], [s * (w + .07), y + .06, zEsp, .022]], 4, NEGRO);
@@ -167,9 +178,17 @@ class Pieza {
     }
     p.caja(0, yb + .26, zf - .012, w * .92, .09, .035, NEGRO);
     p.caja(0, yb + .07, zf - .02, w * 1.15, .12, .05, NEGRO);
-    p.caja(0, yb + .15, zf + .006, .33, .11, .02, [.55, .43, .04, 2]);
-    p.caja(0, yb + .36, zr + .004, .33, .11, .02, [.55, .43, .04, 2]);
+    p.caja(0, yb + .15, zf + .002, .35, .175, .016, NEGRO);
+    p.lamina(0, yb + .15, zf + .012, .165, .0825, 1, [deTaxi, 0, 0, 20]);
+    p.caja(0, yb + .36, zr + .006, .35, .175, .016, NEGRO);
+    p.lamina(0, yb + .36, zr - .004, .165, .0825, -1, [deTaxi, 0, 0, 20]);
     p.caja(0, yb + .04, zr + .02, w * 1.3, .1, .06, NEGRO);
+    for (const s of [-1, 1]) {
+      p.caja(s * w * .60, yb + .075, zf - .035, .17, .075, .06, NEGRO);
+      p.caja(s * w * .60, yb + .075, zf - .004, .10, .05, .012, FARO); // exploradora
+      p.caja(s * w * .56, yb + .06, zr + .0, .13, .035, .03, COLA);   // reflectivo
+      p.tubo([[s * w * .5, yb - .06, zr + .12, .028], [s * w * .5, yb - .06, zr - .015, .03]], 7, s > 0 ? METAL : NEGRO);
+    }
   }
   const luzLejana = (p, w, y, zf, zr) => {
     for (const s of [-1, 1]) {
@@ -210,8 +229,11 @@ class Pieza {
   const FORMAS = {
     [COMPACTO]: f => armaAuto(COMPACTA, f, [-1.14, 1.16], .29, [.80, .955, .60, 1.82, -1.80, [-1.05, -.26, .68]], [.58, .70, 1.72, -1.76]),
     [TAXI](f) {
+      deTaxi = 1;
       const p = FORMAS[COMPACTO](f);
-      p.caja(0, 1.585, -.1, .52, .13, .17, [.9, .82, .55, 6], .86);
+      deTaxi = 0;
+      p.caja(0, 1.585, -.1, .52, .15, .17, [.9, .82, .55, 6], .86);
+      if (f) for (const s of [-1, 1]) p.lamina(0, 1.587, -.1 + s * .0825, .225, .062, s, [1, 1, 1, 21]);
       if (f) for (const s of [-1, 1]) p.caja(s * .806, .62, .2, .008, .12, .34, NEGRO);
       return p;
     },
@@ -222,7 +244,8 @@ class Pieza {
     [BUS](f) { return caroBus(4.7, f, 1, 1, 3, [.60, .60, .58, 0]); },
     [ARTICULADO](f) { return caroBus(4.9, f, 1, 0, 3.2); },
     [REMOLQUE](f) { return caroBus(3.7, f, 0, 1, 3.2); },
-    [MOTO](f) {
+    [MOTOSOLA]: () => FORMAS[MOTO](true, true),
+    [MOTO](f, sola) {
       const p = new Pieza(), ropa = [1, 1, 1, 7], jean = [.045, .06, .11, 2], piel = [.36, .20, .12, 2], pint = [1, 1, 1, 0], n = 6;
       if (!f) { // silueta mínima para distancia
         for (const z of [-.62, .66]) p.caja(0, .3, z, .1, .56, .56, NEGRO);
@@ -255,6 +278,8 @@ class Pieza {
         p.tubo([[.13, .32, -.05, .035], [.15, .36, -.75, .045]], 6, METAL);
         p.tubo([[0, .56, .92, .055, .012], [0, .645, .74, .06, .014], [0, .645, .58, .055, .014], [0, .56, .42, .045, .01]], 6, pint);
       }
+      if (f) { p.caja(0, .60, -.925, .19, .13, .012, NEGRO); p.lamina(0, .60, -.933, .088, .058, -1, [0, 0, 0, 20]); }
+      if (sola) { p.tubo([[-.10, .30, .02, .014], [-.27, .015, -.03, .016]], 5, METAL); return p; } // parqueada, en su pata
       // motociclista
       p.tubo([[0, .84, -.24, .16, .13], [0, 1.08, -.18, .15, .12], [0, 1.34, -.06, .2, .12], [0, 1.44, -.02, .09, .08]], f ? 8 : 5, ropa);
       for (const s of [-1, 1]) {
@@ -290,11 +315,12 @@ class Pieza {
         if (f) p.caja(s * (w + .14), 2.2, medio - .1, .14, .38, .1, NEGRO);
       }
       p.caja(0, .55, medio + .01, w * 1.55, .16, .06, NEGRO);
-      p.caja(0, .62, medio + .045, .34, .11, .02, [.55, .43, .04, 2]);
+      if (f) p.lamina(0, .62, medio + .056, .165, .0825, 1, [1, 0, 0, 20]);
     }
     if (cola) {
       p.caja(0, 2.05, -medio + .0, w * 1.45, .8, .05, VIDRIO);
       for (const s of [-1, 1]) p.caja(s * (w - .36), .95, -medio, .18, .34, .06, COLA);
+      if (f) p.lamina(0, .80, -medio - .03, .165, .0825, -1, [1, 0, 0, 20]);
     }
     if (h > 3.1 && !frente) p.caja(0, 1.72, medio + .45, w * 1.8, h - .75, 1.0, [.03, .03, .032, 2]);
     if (f) {
@@ -332,31 +358,38 @@ class Pieza {
   }
 
   const GLSL_MATERIAL = `
-    float cod=vC.a; vec3 emi=vec3(0.); float rug=.8, met=0.;
-    if(cod<.5){ diffuseColor.rgb=vC.rgb*vTi; rug=uPin; }
+    float cod=vC.a; vec3 emi=vec3(0.); float rug=.8, met=0.; vec2 qx=dFdx(vQ), qy=dFdy(vQ);
+    float lado=vEs.w*-sign(vLo.x), guino=step(.5,abs(vEs.w))*step(.5,lado)*step(.46,fract(uT*1.45));  // direccional: 1 derecha (-x), -1 izquierda
+    if(cod<.5){ diffuseColor.rgb=vC.rgb*vTi; rug=uPin;
+      // polvo y salpicadura en la parte baja, distinto en cada vehículo
+      float mugre=smoothstep(.95,.30,vLo.y+.18*sin(vLo.z*5.3+vEs.z*40.)*sin(vLo.z*2.1+1.7))*(.10+.42*fract(vEs.z*5.77));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.150,.125,.098),mugre); rug=mix(rug,.75,mugre); }
     else if(cod<1.5){ diffuseColor.rgb=vC.rgb; rug=.07; }
     else if(cod<2.5){ diffuseColor.rgb=vC.rgb; }
     else if(cod<3.5){ diffuseColor.rgb=vC.rgb; rug=.32; met=.75; }
-    else if(cod<4.5){ diffuseColor.rgb=vC.rgb; rug=.12; emi=vec3(1.,.86,.62)*uNoche*7.*vLe; }
-    else if(cod<5.5){ diffuseColor.rgb=vC.rgb; rug=.2; emi=vec3(1.,.035,.02)*(uNoche*1.5*vLe+vEs.x*(1.2+1.8*uNoche)); }
+    else if(cod<4.5){ diffuseColor.rgb=vC.rgb; rug=.12; emi=vec3(1.,.86,.62)*uNoche*7.*vLe+vec3(1.,.40,.02)*guino*4.5; }
+    else if(cod<5.5){ diffuseColor.rgb=vC.rgb; rug=.2; emi=vec3(1.,.035,.02)*(uNoche*1.5*vLe+vEs.x*(1.2+1.8*uNoche))+vec3(1.,.36,.02)*guino*3.6; }
     else if(cod<6.5){ diffuseColor.rgb=vC.rgb; emi=vC.rgb*uNoche*2.2; }
     else if(cod<7.5) diffuseColor.rgb=vPa;
-    else { diffuseColor.rgb=vPi; rug=.6; }`;
+    else if(cod<19.5){ diffuseColor.rgb=vPi; rug=.6; }
+    else if(cod<20.5){ float k=vC.r>.5?13.+floor(fract(vEs.z*31.)*2.99):floor(fract(vEs.z*31.)*12.99); // una de dieciséis placas
+      diffuseColor.rgb=texture2DGradEXT(uSenales,vec2((floor(k*.5)+vQ.x)*.125,.25-(mod(k,2.)+1.-vQ.y)*.125),qx*.125,qy*.125).rgb*.8; rug=.45; emi=diffuseColor.rgb*uNoche*.35; }
+    else { diffuseColor.rgb=texture2DGradEXT(uSenales,vec2(.875+vQ.x*.125,.375+vQ.y*.125),qx*.125,qy*.125).rgb; emi=diffuseColor.rgb*uNoche*1.7; }`;
 
   // Material común. inst: con color por instancia. gente: anima extremidades.
   const materialPiezas = (U, inst, gente, pintura = .3) => {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
     m.userData.freno = { value: 0 }; // luz de freno de los materiales sin instancias
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uNoche: U.uNoche, uT: U.uT, uPin: { value: pintura }, uMapa: U.uMapa || { value: null }, uCaja: U.uCaja || { value: new THREE.Vector2(1, 1) }, uTinta: { value: new THREE.Color(1, 1, 1) }, uFreno: m.userData.freno });
+      Object.assign(s.uniforms, { uNoche: U.uNoche, uT: U.uT, uPin: { value: pintura }, uMapa: U.uMapa || { value: null }, uCaja: U.uCaja || { value: new THREE.Vector2(1, 1) }, uTinta: { value: new THREE.Color(1, 1, 1) }, uFreno: m.userData.freno, uSenales: U.uSenales || { value: null } });
       m.userData.s = s;
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec4 aC; ${inst ? 'attribute vec3 iTi; attribute vec4 iEs;' : 'uniform vec3 uTinta; uniform float uFreno;'} ${gente ? 'attribute vec4 aE;' : ''}
-        varying vec4 vC, vEs; varying vec3 vTi, vPa, vPi, vMu, vNm; varying float vLe; uniform float uT;
+        attribute vec4 aC; ${inst ? 'attribute vec3 iTi; attribute vec4 iEs;' : 'uniform vec3 uTinta; uniform float uFreno;'} attribute vec4 aE;
+        varying vec2 vQ; varying vec3 vLo; varying vec4 vC, vEs; varying vec3 vTi, vPa, vPi, vMu, vNm; varying float vLe; uniform float uT;
         vec3 paleta(float k){ k=fract(k)*8.; return k<2.?vec3(.028,.04,.085):k<3.?vec3(.05,.075,.13):k<4.?vec3(.02,.02,.024):k<5.?vec3(.16,.12,.08):k<6.?vec3(.09,.095,.1):k<7.?vec3(.045,.05,.035):vec3(.32,.30,.27); }
         vec3 tez(float k){ k=fract(k)*6.; return k<1.?vec3(.52,.32,.21):k<3.?vec3(.40,.225,.135):k<4.?vec3(.29,.15,.085):k<5.?vec3(.17,.082,.046):vec3(.085,.042,.026); }
         vec3 gira(vec3 p,float y,float a){ float c=cos(a), n=sin(a); p.y-=y; p=vec3(p.x,p.y*c-p.z*n,p.y*n+p.z*c); p.y+=y; return p; }`)
-        .replace('#include <beginnormal_vertex>', `vec3 objectNormal=normal; vC=aC; ${inst ? 'vTi=iTi; vEs=iEs;' : 'vTi=uTinta; vEs=vec4(uFreno,0.,0.,0.);'} vPa=paleta(vEs.y); vPi=tez(vEs.z);
+        .replace('#include <beginnormal_vertex>', `vec3 objectNormal=normal; vC=aC; ${inst ? 'vTi=iTi; vEs=iEs;' : 'vTi=uTinta; vEs=vec4(uFreno,0.,0.,0.);'} vPa=paleta(vEs.y); vPi=tez(vEs.z); vQ=aE.xy; vLo=position;
           ${gente ? `float fz=vEs.x, a1=0., a2=0.; vec3 pq=position;
           if(aE.x>.5&&aE.x<2.5){ a1=-sin(fz)*.46*aE.z; a2=aE.x>1.5?(.12+.62*max(0.,cos(fz)*aE.z)):0.; }
           else if(aE.x>2.5&&aE.x<4.5){ a1=-sin(fz)*.40*aE.z; a2=aE.x>3.5?-.32:0.; }
@@ -368,10 +401,11 @@ class Pieza {
         .replace('#include <begin_vertex>', gente ? 'vec3 transformed=pq;' : 'vec3 transformed=position;')
         .replace('#include <project_vertex>', `#include <project_vertex>\nvLe=clamp(length(mvPosition.xyz)/170.,1.,7.);
           mat4 aMu=modelMatrix${inst ? '*instanceMatrix' : ''}; vMu=(aMu*vec4(transformed,1.)).xyz; vNm=mat3(aMu)*objectNormal;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vC, vEs; varying vec3 vTi, vPa, vPi, vMu, vNm; varying float vLe; uniform float uNoche, uPin; uniform sampler2D uMapa; uniform vec2 uCaja;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ; varying vec3 vLo; varying vec4 vC, vEs; varying vec3 vTi, vPa, vPi, vMu, vNm; varying float vLe; uniform float uNoche, uPin, uT; uniform sampler2D uMapa, uSenales; uniform vec2 uCaja;')
         .replace('#include <map_fragment>', GLSL_MATERIAL)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rug;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
+        .replace('#include <output_fragment>', '#include <output_fragment>\nif(cod>.5&&cod<1.5) gl_FragColor.a=.40;') // el vidrio deja anotado cuánto tapa: personas.js pinta a quien va detrás
         .replace('#include <emissivemap_fragment>', `
           // luz del alumbrado público: el mismo mapa que ilumina la calzada, más fuerte en lo que mira hacia arriba
           float lz=max(texture2D(uMapa,vMu.xz/uCaja*.5+.5).r,.07)*(.42+.58*normalize(vNm).y);
@@ -431,7 +465,8 @@ class Pieza {
         const k = clave(p[0], p[p.length - 1]);
         cuenta.set(k, (cuenta.get(k) || 0) + 1);
       }
-      const G = this.red = { ini: [], n: [], L: [], w: [], cl: [], uni: [], mega: [], br: [], a: [], b: [], nm: [], x: [], y: [], z: [], s: [], tx: [], tz: [], p: [], sal: [], carr: [] }, nodos = new Map();
+      for (const k of this.medios || []) { const z = k % 65536, c = (k - z) / 65536 - 32768 + '_' + (z - 32768); if (cuenta.has(c)) cuenta.set(c, 2); } // cruces peatonales a mitad de cuadra
+      const nodos = new Map(), G = this.red = { llave: nodos, ini: [], n: [], L: [], w: [], cl: [], uni: [], mega: [], br: [], a: [], b: [], nm: [], x: [], y: [], z: [], s: [], tx: [], tz: [], p: [], sal: [], carr: [] };
       const nodo = (x, z) => {
         const k = clave(x, z);
         let i = nodos.get(k);
@@ -473,21 +508,23 @@ class Pieza {
       for (const k of ['L', 'w', 'x', 'y', 'z', 's', 'tx', 'tz', 'p']) G[k] = Float32Array.from(G[k]);
       G.libre = new Uint8Array(G.ini.length); // 0 sin revisar, 1 libre, 2 cruza un edificio
       G.anden = new Uint8Array(G.ini.length * 2);
+      G.desde = new Float32Array(G.ini.length * 2);
+      G.hasta = new Float32Array(G.ini.length * 2);
       G.grado = G.sal.map(() => 0);
       for (let e = 0; e < G.ini.length; e++) { G.grado[G.a[e]]++; G.grado[G.b[e]]++; }
       // línea de pare: donde dos calles llegan en ángulo cerrado se espera más atrás, antes de que se junten
       G.pare = new Float32Array(G.ini.length * 2).fill(4.5);
-      const llegan = G.sal.map(() => []);
+      const juntas = G.sal.map(() => []);
       for (let e = 0; e < G.ini.length; e++) {
         const k = G.ini[e], q = k + G.n[e] - 1;
-        llegan[G.b[e]].push([e, 1, G.tx[q], G.tz[q]]);
-        if (!G.uni[e]) llegan[G.a[e]].push([e, 0, -G.tx[k], -G.tz[k]]);
+        juntas[G.b[e]].push([e, 1, G.tx[q], G.tz[q], true]);
+        juntas[G.a[e]].push([e, 0, -G.tx[k], -G.tz[k], !G.uni[e]]);
       }
-      for (const l of llegan) for (const [e, d, tx, tz] of l) for (const [f, , ux, uz] of l) {
+      for (const l of juntas) for (const [e, d, tx, tz, llega] of l) for (const [f, , ux, uz] of l) {
         const cos = tx * ux + tz * uz;
-        if (f === e || cos < .5) continue;
-        const i = e * 2 + d, D = (G.w[e] + G.w[f]) * .42 / Math.max(.2, Math.sqrt(2 - 2 * cos));
-        G.pare[i] = Math.max(G.pare[i], Math.min(D, 15, G.L[e] * .4));
+        if (!llega || f === e || cos < .5) continue;
+        const i = e * 2 + d, D = (G.w[e] + G.w[f]) * .42 / Math.max(.2, Math.sqrt(Math.max(0, 2 - 2 * cos))); // en paralelo, el redondeo da un coseno mayor que 1
+        G.pare[i] = Math.max(G.pare[i], Math.min(D, 15, G.L[e] * .4), this.dondeSeSeparan(e, d, f, l.find(q => q[0] === f)[1]));
       }
       // rejilla para buscar la vía más cercana
       G.rej = new Map();
@@ -497,6 +534,20 @@ class Pieza {
         if (!l) G.rej.set(c, l = []);
         l.push(e, k);
       }
+    }
+    // Dos calzadas que se juntan casi en paralelo ya se montan antes del nodo: metros del nodo hacia atrás, por el tramo e,
+    // hasta donde quien espera queda por fuera del recorrido de la otra
+    dondeSeSeparan(e, d, f, df) {
+      const G = this.red, junto = (G.w[e] + G.w[f]) * .47, tope = Math.min(36, G.L[e] * .8), a = { x: 0, y: 0, z: 0, tx: 0, tz: 0, p: 0 }, b = { ...a };
+      let D = 0;
+      for (let s = 6; s <= tope; s += 2) {
+        this.punto(e, d ? 1 : -1, G.L[e] - s, 0, a);
+        let m = 1e9;
+        for (let q = Math.max(0, s - 10); q <= Math.min(G.L[f], s + 10); q += 2) { this.punto(f, df ? 1 : -1, G.L[f] - q, 0, b); m = Math.min(m, Math.hypot(a.x - b.x, a.z - b.z)); }
+        if (m >= junto) break;
+        D = s + 2;
+      }
+      return Math.min(D, tope);
     }
     // Punto de la red más cercano a (x,z): {d, e, x, y, z, tx, tz, w, uni, br, lado}
     viaMasCercana(x, z, alcance = 1, conMega = false, menos = -1) {
@@ -531,21 +582,37 @@ class Pieza {
       }
       return G.libre[e] === 1;
     }
+    // ¿Se puede caminar por ese costado? Deja en G.desde y G.hasta el trecho sin calzadas encima (metros desde el inicio)
     andenLibre(e, lado) {
-      const G = this.red, i = e * 2 + (lado > 0 ? 1 : 0);
+      const G = this.red, i = e * 2 + (lado > 0 ? 1 : 0), L = G.L[e];
       if (!G.anden[i]) {
-        G.anden[i] = 1;
-        if (G.cl[e] === 2 && !this.tramoLibre(e)) G.anden[i] = 2;
-        for (let s = 1; s < G.L[e] && G.anden[i] === 1; s += 3) {
-          this.punto(e, 1, s, lado * (G.w[e] / 2 + .95), PO);
-          if (this.edificioEn(PO.x, PO.z) >= 0) G.anden[i] = 2;
-          if (s > 8 && s < G.L[e] - 8) { // el andén no puede caer sobre otra calzada
-            const v = this.viaMasCercana(PO.x, PO.z, 1, true, e);
-            if (v && v.d < v.w / 2 + .3) G.anden[i] = 2;
+        G.anden[i] = 2;
+        if (G.cl[e] === 2 && !this.tramoLibre(e)) return false;
+        let a = 0, m0 = 0, m1 = 0;
+        const n = Math.ceil(L), paso = L / n;
+        for (let k = 0; k <= n + 1; k++) {
+          const s = k * paso;
+          let libre = k <= n;
+          for (const o of [.95, 1.35]) if (libre) {
+            this.punto(e, 1, s, lado * (G.w[e] / 2 + o), PO);
+            if (this.edificioEn(PO.x, PO.z) >= 0 && o < 1 && k % 3 === 1) libre = false;
+            for (const puente of [false, true]) { // una calzada encima, salvo que pase por arriba o por debajo
+              const q = libre && this.enCalzada?.(PO.x, PO.z, null, puente, .12);
+              if (q && (!puente && !G.br[e] || Math.abs(q.s.t.Y[q.s.i - 1] + (q.s.t.Y[q.s.i] - q.s.t.Y[q.s.i - 1]) * q.t - PO.y) < NIVEL)) libre = false;
+            }
           }
+          if (libre) continue;
+          if (s - paso - a > m1 - m0) { m0 = a; m1 = s - paso; }
+          a = s + paso;
         }
+        if (m1 - m0 > Math.min(6, L * .8)) { G.anden[i] = 1; G.desde[i] = m0; G.hasta[i] = m1; }
       }
       return G.anden[i] === 1;
+    }
+    // Metros que no se pueden caminar al final del tramo e para quien va en el sentido d por su lado l
+    finAnden(e, d, l) {
+      const G = this.red, i = e * 2 + (l * d > 0 ? 1 : 0);
+      return this.andenLibre(e, l * d) ? d > 0 ? G.L[e] - G.hasta[i] : G.desde[i] : G.L[e];
     }
     // Pose en el tramo e, sentido d, a s metros de recorrido y corrida lat metros a la derecha
     punto(e, d, s, lat, r) {
@@ -568,7 +635,7 @@ class Pieza {
     }
     lateral(e, c, tiembla) {
       const G = this.red, n = G.carr[e], w = G.w[e], k = Math.min(c, n - 1);
-      return (G.uni[e] ? (k + .5) / n * w - w / 2 : (k + .5) / n * w / 2) + tiembla;
+      return (G.uni[e] ? (k + .5 + (G.quita ? G.quita[e] : 0)) / (G.pintados ? G.pintados[e] : n) * w - w / 2 : (k + .5) / n * w / 2) + (G.corre ? G.corre[e] : 0) + tiembla;
     }
     // Curva suave al pasar de un tramo a otro
     empalme(e, d, la, e2, d2, lb, s, r) {
@@ -576,16 +643,24 @@ class Pieza {
       if (u <= 0 || u >= 1) return false;
       this.punto(e, d, G.L[e] - a, la, PA);
       this.punto(e2, d2, b, lb, PB);
-      // punto de control: cruce de las dos tangentes, o el medio si van casi derecho
-      const det = PA.tx * PB.tz - PA.tz * PB.tx, dx = PB.x - PA.x, dz = PB.z - PA.z;
-      let cx = (PA.x + PB.x) / 2, cz = (PA.z + PB.z) / 2;
-      if (Math.abs(det) > .12) {
-        const k = (dx * PB.tz - dz * PB.tx) / det;
-        if (k > 0 && k < (a + b) * 1.6) { cx = PA.x + PA.tx * k; cz = PA.z + PA.tz * k; }
+      // punto de control: cruce de las dos tangentes, si queda entre los dos extremos; si no, una curva en S
+      const det = PA.tx * PB.tz - PA.tz * PB.tx, dx = PB.x - PA.x, dz = PB.z - PA.z, v = 1 - u;
+      const k = Math.abs(det) > .12 ? (dx * PB.tz - dz * PB.tx) / det : 0, k2 = Math.abs(det) > .12 ? (dz * PA.tx - dx * PA.tz) / det : 0;
+      let tx, tz;
+      if (k > .4 && k2 > .4) {
+        const cx = PA.x + PA.tx * k, cz = PA.z + PA.tz * k;
+        tx = v * (cx - PA.x) + u * (PB.x - cx);
+        tz = v * (cz - PA.z) + u * (PB.z - cz);
+        r.x = v * v * PA.x + 2 * u * v * cx + u * u * PB.x;
+        r.z = v * v * PA.z + 2 * u * v * cz + u * u * PB.z;
+      } else {
+        const q = Math.hypot(dx, dz) * .38, ax = PA.x + PA.tx * q, az = PA.z + PA.tz * q, bx = PB.x - PB.tx * q, bz = PB.z - PB.tz * q;
+        tx = v * v * (ax - PA.x) + 2 * u * v * (bx - ax) + u * u * (PB.x - bx);
+        tz = v * v * (az - PA.z) + 2 * u * v * (bz - az) + u * u * (PB.z - bz);
+        r.x = v * v * v * PA.x + 3 * u * v * v * ax + 3 * u * u * v * bx + u * u * u * PB.x;
+        r.z = v * v * v * PA.z + 3 * u * v * v * az + 3 * u * u * v * bz + u * u * u * PB.z;
       }
-      const v = 1 - u, tx = v * (cx - PA.x) + u * (PB.x - cx), tz = v * (cz - PA.z) + u * (PB.z - cz), l = Math.hypot(tx, tz) || 1;
-      r.x = v * v * PA.x + 2 * u * v * cx + u * u * PB.x;
-      r.z = v * v * PA.z + 2 * u * v * cz + u * u * PB.z;
+      const l = Math.hypot(tx, tz) || 1;
       r.y = PA.y * v + PB.y * u;
       if (!G.br[e] && !G.br[e2]) r.y = Math.max(this.suelo(r.x, r.z), r.y - .5);
       r.tx = tx / l;
@@ -596,6 +671,8 @@ class Pieza {
 
     trafico() {
       this.redVial();
+      this.amuebla?.(); // semáforos, señales y parqueados: mobiliario.js
+      this.rutas = [];
       const baja = est.cal === 'baja', U = this.U;
       const mat = materialPiezas(U, true, false), matG = materialPiezas(U, true, true, .85);
       const gV = this.capa('trafico', new THREE.Group()), gP = this.capa('peatones', new THREE.Group());
@@ -605,7 +682,7 @@ class Pieza {
         gV.add(f.im);
         return f;
       };
-      const topes = [140, 90, 90, 50, 40, 30, 12, 240, 120, 12];
+      const topes = [140, 90, 90, 50, 40, 30, 12, 240, 120, 12, 90];
       this.flotaCerca = topes.map((t, k) => crea(k, true, t));
       const lej = { [COMPACTO]: 700, [FURGON]: 200, [BUS]: 80, [ARTICULADO]: 40, [REMOLQUE]: 40, [MOTO]: 600 }, comp = {};
       for (const k in lej) comp[k] = crea(+k, false, lej[k]);
@@ -616,17 +693,24 @@ class Pieza {
       gP.add(this.genteCerca.im, this.genteLejos.im);
       const N = this.nCarro = baja ? 320 : 1000, M = this.nGente = baja ? 220 : 850;
       const F = n => new Float32Array(n), I = n => new Int32Array(n).fill(-1);
-      this.car = { t: new Uint8Array(N), e: I(N), d: new Int8Array(N), s: F(N), c: new Uint8Array(N), v: F(N), vm: F(N), j: F(N), j0: F(N), cede: F(N), pe: I(N), pd: new Int8Array(N), pc: new Uint8Array(N), ne: I(N), nd: new Int8Array(N), nc: new Uint8Array(N), nodo: I(N), esp: F(N), quieto: F(N), ve: new Uint8Array(N), fr: F(N), col: F(N * 3), sem: F(N), px: F(N), py: F(N), pz: F(N), h: F(N).fill(99) };
-      this.gen = { e: I(M), d: new Int8Array(M), s: F(M), l: new Int8Array(M), v: F(M), j: F(M), f: F(M), pe: I(M), pd: new Int8Array(M), ne: I(M), nd: new Int8Array(M), col: F(M * 3), a: F(M), b: F(M), c: F(M), al: F(M), x: F(M), y: F(M), z: F(M), ox: F(M), oz: F(M), hx: F(M), hz: F(M), esp: F(M) };
+      this.reloj = 0;
+      this.car = { t: new Uint8Array(N), e: I(N), d: new Int8Array(N), s: F(N), c: new Uint8Array(N), v: F(N), vm: F(N), j: F(N), j0: F(N), cede: F(N), pe: I(N), pd: new Int8Array(N), pc: new Uint8Array(N), ne: I(N), nd: new Int8Array(N), nc: new Uint8Array(N), sg: I(N * PLAN), sc: new Uint8Array(N * PLAN), odo: F(N), para: F(N), esp: F(N), quieto: F(N), ve: new Uint8Array(N), fr: F(N), col: F(N * 3), sem: F(N), px: F(N), py: F(N), pz: F(N), h: F(N).fill(99) };
+      this.gen = { e: I(M), d: new Int8Array(M), s: F(M), l: new Int8Array(M), v: F(M), j: F(M), f: F(M), pe: I(M), pd: new Int8Array(M), ne: I(M), nd: new Int8Array(M), col: F(M * 3), a: F(M), b: F(M), c: F(M), al: F(M), x: F(M), y: F(M), z: F(M), ox: F(M), oz: F(M), hx: F(M), hz: F(M), esp: F(M), la: F(M), lv: F(M), fr: F(M).fill(1), fm: F(M).fill(1), em: F(M) };
       this.sitioG = new Map();
       this.orden = new Float64Array(N);
       this.ocupa = new Float32Array(this.red.ini.length * 2); // metros de vehículo por tramo y sentido
+      this.carga = new Float32Array(this.red.ini.length * 2);
+      this.turnoCarga = 0;
       this.primero = new Map();
-      this.cruce = { n: new Int16Array(this.red.sal.length), eje: new Float64Array(this.red.sal.length), pide: new Float32Array(this.red.sal.length), de: new Int32Array(this.red.sal.length) };
+      this.cruce = { dentro: this.red.sal.map(() => null), pide: new Float32Array(this.red.sal.length) }; // quiénes tienen paso en cada cruce y quién lleva rato pidiéndolo
+      this.pasos = Array.from({ length: N }, () => []); // cruces apartados por cada vehículo: { nodo, en: odómetro al llegar, sale: carril por el que sigue }
+      this.trazos = new Array(N).fill(null);            // recorrido por el cruce: { x, z, en }
+      this.enPaso = [];                                 // personas que van por la calzada
       this.zonaV = { x: 1e9, z: 0, r: 0 };
       this.zonaP = { x: 1e9, z: 0, r: 0 };
       this.manchas = this.creaManchas(gV);
       this.haces = this.creaHaces(gV);
+      this.pinturas = PINTURAS;
       // app.js apaga los peatones desde lejos a través de mov[2].im
       this.mov = [{ im: gV }, { im: gV }, { im: gP }];
     }
@@ -637,17 +721,26 @@ class Pieza {
       g.rotateX(-Math.PI / 2);
       const m = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
-        uniforms: { uSol: this.U.uSol, uNoche: this.U.uNoche },
-        vertexShader: `attribute vec4 iEs; attribute vec3 iTi; varying vec2 vP, vS; varying vec3 vM; uniform vec3 uSol;
-          void main(){ vM=iTi; vec3 lx=instanceMatrix[0].xyz, lz=instanceMatrix[2].xyz, ly=instanceMatrix[1].xyz;
+        uniforms: { uSol: this.U.uSol, uNoche: this.U.uNoche, uGris: this.U.uGris }, // uGris: cielo cubierto, sin sombra marcada
+        vertexShader: `attribute vec4 iEs; attribute vec3 iTi; varying vec2 vP, vQ; flat varying vec2 vS, vB; flat varying vec4 vM; uniform vec3 uSol; uniform float uNoche;
+          // iEs: en un zapato, fuerza del núcleo y hacia dónde se alarga de noche (x, z del mundo). En lo demás, cero
+          void main(){ vM=vec4(iTi,iEs.x); vec3 lx=instanceMatrix[0].xyz, lz=instanceMatrix[2].xyz, ly=instanceMatrix[1].xyz;
             float ys=max(dot(uSol,ly),.16); vS=-vec2(dot(uSol,lx),dot(uSol,lz))/ys*iTi.z*.8;
-            vec2 q=position.xz*(iTi.xy+.45)+vS*.5+position.xz*abs(vS)*.5; vP=q;
-            gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(q.x,0.,q.y,1.); }`,
-        fragmentShader: `varying vec2 vP, vS; varying vec3 vM; uniform float uNoche;
+            if(iEs.x>0.) vS=vec2(dot(vec3(iEs.y,0.,iEs.z),lx),dot(vec3(iEs.y,0.,iEs.z),lz))*uNoche;
+            vB=iTi.xy+(iEs.x>0.?.17:.45)+abs(vS)*.5; vQ=position.xz*vB; vP=vQ+vS*.5;
+            gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(vP.x,0.,vP.y,1.); }`,
+        fragmentShader: `varying vec2 vP, vQ; flat varying vec2 vS, vB; flat varying vec4 vM; uniform float uNoche, uGris;
           float caja(vec2 p,vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
-          void main(){ float a=.72*(1.-smoothstep(-.22,.34,caja(vP,vM.xy-.05))), k=0.;
-            for(int i=0;i<4;i++){ float f=float(i)/3.; k=max(k,1.-smoothstep(-.08,.10+.1*f,caja(vP-vS*f,vM.xy*(1.-.16*f)))); }
-            a=1.-(1.-a)*(1.-k*.45*(1.-uNoche)); if(a<.01) discard; gl_FragColor=vec4(0.,0.,0.,a); }`,
+          void main(){ vec2 b=vM.xy, o=vB-abs(vQ); float ll=dot(vS,vS), f=clamp(dot(vP,vS)/max(ll,1e-5),0.,1.), a, orilla=min(o.x,o.y); // f: en qué punto entre el pie y el final de la sombra
+            if(vM.w>0.){ vec2 p=vP-vS*f; float d=length(vec2(p.x,max(abs(p.y)-b.y+b.x,0.)))-b.x; // suela
+              a=vM.w*(1.-.75*f)*(1.-smoothstep(-.03,.05+.09*f,d))*smoothstep(0.,.05,orilla); }
+            else { bool alguien=b.x<.3&&b.y<.3; float d;
+              a=(alguien?.72+.08*uNoche:.72)*(1.-smoothstep(-.22,.34,caja(vP,b-.05)));
+              if(alguien&&vM.z>.5) d=length(vP-vS*f)-mix(.11,.21,smoothstep(.08,.5,f))*(1.-.5*smoothstep(.76,1.,f)); // piernas, hombros y cabeza
+              else { vec2 h=b*(1.-.16*f), n=vec2(-vS.y,vS.x)/sqrt(max(ll,1e-5)); d=caja(vP-vS*.5,h+abs(vS)*.5); if(ll>1e-4) d=max(d,abs(dot(vP,n))-dot(h,abs(n))); } // caja arrastrada a lo largo del sol
+              float k=1.-smoothstep(-.08,.10+.1*f,d);
+              a=(1.-(1.-a)*(1.-k*.45*(1.-uNoche)*(1.-.85*uGris)))*smoothstep(0.,.12,orilla); }
+            if(a<.01) discard; gl_FragColor=vec4(0.,0.,0.,a); }`,
       });
       const f = new Flota(g, m, 2300);
       f.im.renderOrder = 2;
@@ -709,11 +802,25 @@ class Pieza {
         let w = Math.pow(1.05 + cos, 2) * [3, 3, 1, 1][G.cl[q]] * (G.nm[q] === G.nm[e] && G.nm[e] ? 3 : 1);
         if (bus && G.mega[q]) w *= 200;
         if (tipo === BUS && G.cl[q] > 1) w *= .05;
-        w *= Math.max(.02, 1 - 1.5 * this.ocupa[q * 2 + (dq > 0 ? 1 : 0)] / ((G.L[q] + 15) * G.carr[q])) ** 2; // evita las calles llenas
+        w *= Math.max(.02, 1 - 1.5 * Math.max(this.ocupa[q * 2 + (dq > 0 ? 1 : 0)] / ((G.L[q] + 15) * G.carr[q]), this.carga[q * 2 + (dq > 0 ? 1 : 0)])) ** 2; // evita las calles llenas y las que llevan a una
         suma += w;
         if (Math.random() * suma < w) ele = s;
       }
       return ele;
+    }
+
+    // Qué tan llena va cada calle de la zona y lo que sigue después de ella (0 libre, 1 llena). Avanza por partes, sin tirones
+    revisaCarga() {
+      const G = this.red, E = this.candV.E, A = this.carga, O = this.ocupa, n = E.length;
+      for (let k = Math.ceil(n / 24); k > 0; k--) {
+        const e = E[this.turnoCarga = (this.turnoCarga + 1) % n];
+        for (let f = G.uni[e] ? 1 : 0; f < 2; f++) {
+          const l = G.sal[f ? G.b[e] : G.a[e]];
+          let sigue = 1;
+          for (const [q, d] of l) if (q !== e && !G.mega[q]) sigue = Math.min(sigue, A[q * 2 + (d > 0 ? 1 : 0)]);
+          A[e * 2 + f] = Math.max(O[e * 2 + f] / ((G.L[e] + 15) * G.carr[e]), l.length > 1 || G.uni[e] && l.length ? sigue * .8 : 0);
+        }
+      }
     }
 
     // Coloca el vehículo i en un sitio libre de la zona
@@ -725,10 +832,12 @@ class Pieza {
       for (let k = 0; k < 9; k++) {
         const e = this.sortea(cand);
         if (!this.tramoLibre(e)) continue;
-        const d = G.uni[e] || Math.random() < .5 ? 1 : -1, s = Math.random() * G.L[e], c = Math.random() * G.carr[e] | 0, r = Math.random();
+        const d = G.uni[e] || Math.random() < .5 ? 1 : -1, c = Math.random() * G.carr[e] | 0, r = Math.random();
         let t = r < .37 ? MOTO : r < .51 ? TAXI : r < .69 ? COMPACTO : r < .80 ? SEDAN : r < .91 ? CAMIONETA : r < .95 ? PLATON : r < .98 ? FURGON : BUS;
         if (G.mega[e]) t = ARTICULADO;
         if (t === BUS && G.cl[e] > 1) t = COMPACTO;
+        const s0 = Math.min(LARGO[t] / 2 + 4, G.L[e] * .4), s1 = G.L[e] - G.pare[e * 2 + (d > 0 ? 1 : 0)] - LARGO[t] / 2 - 1, s = s0 + Math.random() * (s1 - s0); // nunca encima del cruce
+        if (!(s1 >= s0)) continue;
         this.punto(e, d, s, 0, PO);
         if (!inicial && Math.hypot(PO.x - Z.x, PO.z - Z.z) < Z.r * .6) continue;
         if (est.bici && Math.hypot(PO.x - B.x, PO.z - B.z) < 16) continue;
@@ -739,7 +848,7 @@ class Pieza {
           if (C.e[j] === e ? C.d[j] === d && C.c[j] === c && Math.abs(C.s[j] - s) < m : Math.abs(C.px[j] - PO.x) < m && Math.abs(C.pz[j] - PO.z) < m && (s < m || s > G.L[e] - m)) choca = true;
         }
         if (choca || !inicial && lleno > LARGO[t] + 6 && lleno > G.L[e] * .5) continue; // el carril ya va lleno
-        C.t[i] = t; C.e[i] = e; C.d[i] = d; C.s[i] = s; C.c[i] = c; C.pe[i] = -1; C.nodo[i] = -1; C.esp[i] = C.quieto[i] = 0; C.fr[i] = 0; C.h[i] = 99; C.px[i] = PO.x; C.py[i] = PO.y; C.pz[i] = PO.z;
+        C.t[i] = t; C.e[i] = e; C.d[i] = d; C.s[i] = s; C.c[i] = c; C.pe[i] = -1; C.esp[i] = C.quieto[i] = 0; C.fr[i] = 0; C.h[i] = 99; C.px[i] = PO.x; C.py[i] = PO.y; C.pz[i] = PO.z;
         C.vm[i] = [15, 11.5, 8, 10][G.cl[e]] * (.82 + Math.random() * .34);
         C.v[i] = C.vm[i] * .7;
         C.j[i] = t === MOTO ? (Math.random() - .5) * 1.5 : (Math.random() - .5) * .3;
@@ -748,20 +857,116 @@ class Pieza {
         C.sem[i] = Math.random();
         const p = t === TAXI ? [.72, .44, .012] : t === ARTICULADO ? [.055, .30, .075] : t === BUS ? [[.62, .62, .6], [.08, .22, .40], [.42, .045, .04], [.10, .30, .16]][Math.random() * 4 | 0] : PINTURAS[Math.random() * PINTURAS.length | 0], v = .92 + Math.random() * .16;
         C.col[i * 3] = p[0] * v; C.col[i * 3 + 1] = p[1] * v; C.col[i * 3 + 2] = p[2] * v;
-        this.pideSalida(i);
+        this.planea(i);
         return;
       }
     }
-    pideSalida(i) {
-      const C = this.car, G = this.red, e = C.e[i], d = C.d[i], s = this.eligeSalida(d > 0 ? G.b[e] : G.a[e], e, d, C.t[i]);
-      if (!s) { C.ne[i] = -1; return; }
-      C.ne[i] = s[0];
-      C.nd[i] = s[1];
-      C.nc[i] = Math.min(C.c[i], G.carr[s[0]] - 1);
+    // Decide por dónde sigue: conserva los primeros tramos ya elegidos y completa hasta unos 60 m por delante
+    planea(i, conserva = 0) {
+      const C = this.car, G = this.red, k = i * PLAN;
+      let e = C.e[i], d = C.d[i], c = C.c[i], largo = 0, m = 0;
+      for (; m < PLAN; m++) {
+        if (m >= conserva || C.sg[k + m] < 0) {
+          const s = largo < 60 ? this.eligeSalida(d > 0 ? G.b[e] : G.a[e], e, d, C.t[i]) : null;
+          if (!s) break;
+          C.sg[k + m] = s[0] * 2 + (s[1] > 0 ? 1 : 0);
+          const n = G.carr[s[0]], q = c + (G.quita && d > 0 ? G.quita[e] - G.quita[s[0]] : 0); // conserva el carril pintado; si la calle se ensancha, el de la orilla se reparte
+          C.sc[k + m] = clamp(c === G.carr[e] - 1 && n > q + 1 ? q + Math.random() * (n - q) | 0 : q, 0, n - 1);
+        }
+        e = C.sg[k + m] >> 1;
+        d = C.sg[k + m] & 1 ? 1 : -1;
+        c = C.sc[k + m];
+        largo += G.L[e];
+      }
+      C.sg.fill(-1, k + m, k + PLAN);
+      C.ne[i] = C.sg[k] < 0 ? -1 : C.sg[k] >> 1;
+      C.nd[i] = C.sg[k] & 1 ? 1 : -1;
+      C.nc[i] = C.sc[k];
     }
-    sueltaCruce(i) {
-      const n = this.car.nodo[i];
-      if (n >= 0) { this.cruce.n[n] = Math.max(0, this.cruce.n[n] - 1); this.car.nodo[i] = -1; }
+    // Devuelve los cruces apartados por el vehículo i: todos, o los que quedan de ese punto de su recorrido en adelante.
+    // Quien ya pasó la línea de un cruce conserva ese paso aunque la luz siguiente cambie: si no, quedaría varado adentro
+    sueltaCruce(i, desde = -1e9) {
+      const l = this.pasos[i], D = this.cruce.dentro;
+      for (let q = l.length - 1; q >= 0; q--) if (l[q].en > desde) {
+        const n = D[l[q].nodo], k = n.indexOf(i);
+        if (k >= 0) n.splice(k, 1);
+        l.splice(q, 1);
+      }
+    }
+    // Recorrido del vehículo por el cruce, en puntos cada 1,2 m hasta que su cola queda libre
+    trazaPaso(i, hasta) {
+      const x = [], z = [], en = [], o = this.car.odo[i];
+      for (let a = 0; a <= hasta + 1.19; a += 1.2) {
+        this.poseEn(i, a, PC);
+        x.push(PC.x);
+        z.push(PC.z);
+        en.push(o + a);
+      }
+      return { x, z, en, desde: 0 };
+    }
+    // ¿El recorrido p del vehículo i toca lo que le falta por recorrer al vehículo j?
+    seCruzan(i, p, j) {
+      const q = this.trazos[j], C = this.car, cola = C.odo[j] - LARGO[C.t[j]] / 2 - .6, r = (ANCHO[C.t[i]] + ANCHO[C.t[j]]) / 2 + .45;
+      if (!q) return false;
+      while (q.desde < q.en.length && q.en[q.desde] < cola) q.desde++;
+      for (let b = q.desde; b < q.x.length; b++) for (let a = 0; a < p.x.length; a++) {
+        const x = p.x[a] - q.x[b], z = p.z[a] - q.z[b];
+        if (x * x + z * z < r * r) return true;
+      }
+      return false;
+    }
+    // Si el vehículo j toma el mismo carril a la salida del cruce w: metros que le lleva de ventaja al vehículo i. Si no, 0
+    vaPrimero(j, w, i) {
+      if (w.sale < 0) return 0;
+      const C = this.car, q = this.pasos[j].find(p => p.nodo === w.nodo);
+      return q && q.sale === w.sale ? Math.max(.01, w.en - C.odo[i] - q.en + C.odo[j]) : 0;
+    }
+    // Pide paso para el cruce que está a acc metros, al final del tramo m del plan (-1: el actual). Aparta de una vez
+    // todos los cruces seguidos donde no cabría detenerse, y solo si a la salida hay cupo. 1 pasa, 0 espera, -1 salida llena
+    pideCruce(i, nodo, acc, m, paciente) {
+      const C = this.car, G = this.red, K = this.cruce, k = i * PLAN, largo = LARGO[C.t[i]], L = [{ nodo, en: C.odo[i] + acc, sale: -1 }];
+      if (K.pide[nodo] > 0 && !paciente) return 0;
+      let u = acc, junto = acc, q = m + 1, gente = false;
+      const ya = this.reloj;
+      while (q < PLAN && C.sg[k + q] >= 0) {
+        const g = C.sg[k + q], e = g >> 1, fin = g, n = g & 1 ? G.b[e] : G.a[e], ultimo = L[L.length - 1];
+        if (ultimo.sale < 0) {
+          ultimo.sale = g * 4 + C.sc[k + q];
+          const o = G.brazo?.[g ^ 1];
+          if (o && ya - o.pasan < .3) gente = true;
+        }
+        u += G.L[e];
+        q++;
+        if (u - junto >= G.pare[fin] + largo + 2.5 || u - junto > 40) break; // aquí ya cabe detenerse
+        if (G.grado[n] > 2) { L.push({ nodo: n, en: C.odo[i] + u, sale: -1 }); junto = u; }
+      }
+      if (gente && !paciente) return 0;
+      // cupo a la salida: hasta el primer vehículo de ese carril, menos los que ya van para allá
+      const F = L[L.length - 1];
+      if (F.sale >= 0) {
+        const o = G.brazo?.[(F.sale >> 2) ^ 1];
+        let falta = largo + 2 + (o?.zona === 1 ? o.d + 4.2 : 3), a = 0, hay = 1e3;
+        for (const j of K.dentro[F.nodo] || []) if (j !== i) for (const p of this.pasos[j]) if (p.nodo === F.nodo && p.sale === F.sale && p.en > C.odo[j]) falta += LARGO[C.t[j]] + 2;
+        for (let p = m + 1; p < PLAN && C.sg[k + p] >= 0 && a < falta; p++) {
+          const g = C.sg[k + p];
+          if (a === 0 && g * 4 + C.sc[k + p] !== F.sale) continue;
+          const j = this.primero.get(g * 4 + C.sc[k + p]);
+          if (j !== undefined && j !== i) { hay = a + C.s[j] - LARGO[C.t[j]] / 2 + Math.min(C.v[j] * 1.3, 8); break; }
+          a += G.L[g >> 1];
+        }
+        if (hay < falta) return -1;
+      }
+      const p = this.trazaPaso(i, junto + largo / 2 + 2.5), de = (C.e[i] * 2 + (C.d[i] > 0 ? 1 : 0)) * 4 + C.c[i];
+      for (const w of L) for (const j of K.dentro[w.nodo] || []) {
+        if (j === i || this.trazos[j]?.de === de) continue;
+        const a = this.vaPrimero(j, w, i);
+        if (a > 0) { if (a < (largo + LARGO[C.t[j]]) / 2 + 1.5) return 0; } // van al mismo carril: basta con quedar detrás
+        else if (this.seCruzan(i, p, j)) return 0;
+      }
+      p.de = de;
+      this.trazos[i] = p;
+      for (const w of L) { this.pasos[i].push(w); (K.dentro[w.nodo] ||= []).push(i); }
+      return 1;
     }
 
     // ¿Viene el vehículo de quien juega detrás de este, en la misma calle?
@@ -769,12 +974,6 @@ class Pieza {
       const C = this.car, hx = Math.sin(C.h[i]), hz = Math.cos(C.h[i]), dx = j.x - C.px[i], dz = j.z - C.pz[i], ad = dx * hx + dz * hz;
       return ad < 0 && ad > -45 && Math.abs(dx * hz - dz * hx) < 7 && hx * j.s + hz * j.c > .5 && Math.abs(j.y - C.py[i]) < NIVEL;
     }
-    // Espacio libre a la entrada del carril por el que va a salir del cruce
-    cabeAlSalir(i) {
-      const C = this.car, j = this.primero.get((C.ne[i] * 2 + (C.nd[i] > 0 ? 1 : 0)) * 4 + C.nc[i]);
-      return C.ne[i] < 0 || j === undefined || j === i || C.v[j] > 2 || C.s[j] - LARGO[C.t[j]] / 2 > LARGO[C.t[i]] + 4;
-    }
-
     mueveCarros(dt, cam) {
       const C = this.car, G = this.red, Z = this.zonaV, N = this.nCarro, K = this.cruce;
       if (this.renovar || !this.candV) {
@@ -786,7 +985,7 @@ class Pieza {
       for (let i = 0; i < N; i++) {
         const fuera = C.e[i] < 0 || Math.hypot(C.px[i] - Z.x, C.pz[i] - Z.z) > Z.r * 1.18;
         if (i >= meta) { if (fuera && C.e[i] >= 0) { this.sueltaCruce(i); C.e[i] = -1; } continue; }
-        const varado = C.quieto[i] > 13 && !C.ve[i]; // lleva mucho detenido y nadie lo mira: se retira y sale en otra parte
+        const varado = C.quieto[i] > (C.e[i] >= 0 && G.sem && G.sem[C.e[i] * 2 + (C.d[i] > 0 ? 1 : 0)] >= 0 ? 48 : 13) && !C.ve[i]; // lleva mucho detenido y nadie lo mira: se retira y sale en otra parte
         if ((fuera || varado) && nuevos > 0) { nuevos--; this.siembraCarro(i, this.candV, this.renovar === 2); }
       }
       // orden por carril: cada vehículo conoce al que lleva adelante
@@ -798,58 +997,97 @@ class Pieza {
       const o = O.subarray(0, n).sort();
       P.clear();
       for (let k = n - 1; k >= 0; k--) P.set(Math.floor(o[k] / 33554432), o[k] % 1024);
-      const jug = this.jugador();
+      if (this.candV.E.length) this.revisaCarga();
+      const jug = this.jugador(), S = this.sem, ya = this.reloj;
       for (let q = 0; q < K.pide.length; q++) if (K.pide[q] > 0) K.pide[q] -= dt;
       for (let k = n - 1; k >= 0; k--) {
-        const i = o[k] % 1024, carril = Math.floor(o[k] / 33554432), e = C.e[i], L = G.L[e], t = C.t[i], v = C.v[i], resta = L - C.s[i], ne = C.ne[i];
+        const i = o[k] % 1024, carril = Math.floor(o[k] / 33554432), e = C.e[i], L = G.L[e], t = C.t[i], v = C.v[i], resta = L - C.s[i], ne = C.ne[i], fin0 = e * 2 + (C.d[i] > 0 ? 1 : 0);
         let hueco = 1e3, vl = 99, v0 = Math.min(C.vm[i], [17, 13, 9, 11][G.cl[e]]);
         if (k < n - 1 && Math.floor(o[k + 1] / 33554432) === carril) {
           const j = o[k + 1] % 1024;
           hueco = C.s[j] - C.s[i] - (LARGO[t] + LARGO[C.t[j]]) / 2;
           vl = C.v[j];
-        } else if (ne >= 0 && resta < 45) {
-          const j = P.get((ne * 2 + (C.nd[i] > 0 ? 1 : 0)) * 4 + C.nc[i]);
+        } else for (let m = 0, a = resta; m < PLAN && a < 48; m++) { // el último de la fila por la que va a seguir
+          const g = C.sg[i * PLAN + m];
+          if (g < 0) break;
+          const j = P.get(g * 4 + C.sc[i * PLAN + m]);
           if (j !== undefined && j !== i) {
-            hueco = resta + C.s[j] - (LARGO[t] + LARGO[C.t[j]]) / 2;
+            hueco = a + C.s[j] - (LARGO[t] + LARGO[C.t[j]]) / 2;
             vl = C.v[j];
+            break;
           }
+          a += G.L[g >> 1];
         }
-        // cruce: baja la velocidad y pide paso
-        const nodo = C.d[i] > 0 ? G.b[e] : G.a[e];
-        if (resta < 40 && G.grado[nodo] > 2) {
-          let giro = 0;
-          if (ne >= 0) {
-            const a = G.ini[e] + (C.d[i] > 0 ? G.n[e] - 1 : 0), b = G.ini[ne] + (C.nd[i] > 0 ? 0 : G.n[ne] - 1);
-            giro = 1 - (G.tx[a] * G.tx[b] + G.tz[a] * G.tz[b]) * C.d[i] * C.nd[i];
+        let para = 1e3; // metros hasta donde piensa detenerse: lo mira quien espera para cruzar a pie
+        const detiene = h => { if (h < para) para = h; if (h < hueco) { hueco = h; vl = 0; } };
+        // cebra a h metros: cede el paso a quien ya cruza y avisa en cuánto llega
+        const cebra = (q, h, va) => {
+          if (!q || h > 40 || h < -5 - LARGO[t]) return;
+          if (h < -.3) { q.tapa = ya; return; } // está encima
+          if (ya - q.pasan < .3 && h > v * v / 9) detiene(Math.max(h, .2));
+          if (va && v > .6 && para > h) {
+            const s = h / v;
+            if (q.cuadro !== ya) { q.cuadro = ya; q.llega = s; } else if (s < q.llega) q.llega = s;
           }
-          const vg = giro > .25 ? 3.6 : G.cl[e] > 1 ? 5.5 : 9.5;
-          v0 = Math.min(v0, Math.sqrt(vg * vg + 2 * 1.6 * Math.max(0, resta - 4)));
-          if (C.nodo[i] < 0 && resta < G.pare[e * 2 + (C.d[i] > 0 ? 1 : 0)] + 1.5 + LARGO[t] / 2 + v * v / 5) {
-            const eje = Math.min(e, ne) * 65536 + Math.max(e, ne);
-            // la fila en la que va quien juega avanza primero
-            const sigue = jug && est.andar !== 'pie' && this.vaDetras(jug, i);
-            // pasan seguidos los de una misma calle o un mismo eje, hasta que alguien lleve rato esperando; a los 9 s entra de a uno
-            const de = e * 2 + (C.d[i] > 0 ? 1 : 0), turno = !K.n[nodo] || (K.de[nodo] === de || K.eje[nodo] === eje && giro < .25) && (K.pide[nodo] <= 0 || C.esp[i] > 5 || sigue) || C.esp[i] > 9 && K.n[nodo] < 2;
-            if (turno && this.cabeAlSalir(i)) {
-              K.de[nodo] = K.n[nodo] && K.de[nodo] !== de ? -1 : de; // -1: vienen de varias calles
-              K.eje[nodo] = K.n[nodo] && K.eje[nodo] !== eje ? -1 : eje;
-              K.n[nodo]++;
-              C.nodo[i] = nodo;
-              C.esp[i] = 0;
-            } else {
-              const h = resta - G.pare[de] - LARGO[t] / 2;
-              if (h < hueco) { hueco = h; vl = 0; }
-              if (v < .5 || sigue) C.esp[i] += sigue ? dt * 4 : dt;
-              if (C.esp[i] > 5 && !(k < n - 1 && Math.floor(o[k + 1] / 33554432) === carril)) {
-                if (this.cabeAlSalir(i)) K.pide[nodo] = .5;
-                else if (C.esp[i] > 7) { // la salida sigue llena: prueba otra
-                  C.esp[i] = 4;
-                  this.pideSalida(i);
-                }
-              }
+        };
+        const frena2 = v * v / 5, primeroFila = !(k < n - 1 && Math.floor(o[k + 1] / 33554432) === carril), pasos = this.pasos[i];
+        if (G.brazo && C.s[i] < 5 + LARGO[t] + 16) { const q = G.brazo[fin0 ^ 1]; if (q) cebra(q, q.d - C.s[i] - .4 - LARGO[t] / 2, true); }
+        // lo que viene por su recorrido: semáforos, cebras y cruces
+        for (let m = -1, a = resta, g = fin0; ;) {
+          const q = g >> 1, nodo = g & 1 ? G.b[q] : G.a[q], frente = a - G.pare[g] - LARGO[t] / 2, sigue = m + 1 < PLAN ? C.sg[i * PLAN + m + 1] : -1;
+          if (frente > 75) break;
+          const luz = S ? G.sem[g] : -1;
+          let alto = false;
+          if (luz >= 0 && frente > -1.3) { // se detiene en la línea; con el verde, cada quien tarda un poco en arrancar
+            const l = S.luz[luz];
+            if (l === 2 || l === 1 && frente > v * v / 5.5 || l === 0 && v < .3 && S.lleva[luz] < .4 + C.sem[i] * .9 && frente < 1.5) {
+              detiene(Math.max(frente, .2));
+              if (pasos.length) this.sueltaCruce(i, C.odo[i] + a - .5);
+              alto = true;
             }
           }
+          if (G.brazo) cebra(G.brazo[g], frente, !alto);
+          if (alto) break;
+          if (G.grado[nodo] > 2) {
+            let giro = 0;
+            if (sigue >= 0) {
+              const p = G.ini[q] + (g & 1 ? G.n[q] - 1 : 0), s = sigue >> 1, r = G.ini[s] + (sigue & 1 ? 0 : G.n[s] - 1);
+              giro = 1 - (G.tx[p] * G.tx[r] + G.tz[p] * G.tz[r]) * ((g ^ sigue) & 1 ? -1 : 1);
+            }
+            const vg = giro > .25 ? 3.6 : G.cl[q] > 1 ? 5.5 : 9.5;
+            v0 = Math.min(v0, Math.sqrt(vg * vg + 2 * 1.6 * Math.max(0, a - 4)));
+            if (!pasos.some(p => p.nodo === nodo && p.en > C.odo[i])) {
+              if (frente > 1.5 + frena2) break; // todavía no le toca pedir paso
+              // la fila en la que va quien juega avanza primero
+              const urge = jug && est.andar !== 'pie' && this.vaDetras(jug, i), r = this.pideCruce(i, nodo, a, m, C.esp[i] > 5 || urge);
+              if (r < 1) {
+                detiene(Math.max(frente, 0));
+                if (v < .5 || urge) C.esp[i] += urge ? dt * 4 : dt;
+                if (C.esp[i] > 5 && primeroFila) {
+                  if (!r) K.pide[nodo] = .5;
+                  else if (C.esp[i] > 7) { C.esp[i] = 4; this.planea(i, m + 1); } // la salida sigue llena: prueba otra
+                }
+                break;
+              }
+              C.esp[i] = 0;
+            }
+            for (const p of pasos) if (p.nodo === nodo && p.sale >= 0) for (const j of K.dentro[nodo]) if (j !== i) { // sigue a quien se le mete por delante en el mismo carril de salida
+              const h = this.vaPrimero(j, p, i);
+              if (h > .02 && h - (LARGO[t] + LARGO[C.t[j]]) / 2 < hueco) { hueco = h - (LARGO[t] + LARGO[C.t[j]]) / 2; vl = C.v[j]; }
+            }
+          }
+          if (sigue < 0) break;
+          if (G.brazo) { const o = G.brazo[sigue ^ 1]; if (o) cebra(o, a + o.d - .4 - LARGO[t] / 2, true); }
+          m++;
+          g = sigue;
+          a += G.L[g >> 1];
         }
+        // si alguien está en la calzada por donde va a pasar, frena aunque no sea en una cebra
+        if (v > .1 && this.enPaso.length) {
+          const h = this.genteEnfrente(i, v);
+          if (h < 90) detiene(Math.max(h, 0));
+        }
+        C.para[i] = para;
         let porJug = false, tapado = 0; // lado hacia el que puede abrirse si quien recorre le cierra el paso
         if (jug) { // frena detrás de quien recorre la calle, vaya a pie o en vehículo
           const dx = jug.x - C.px[i], dz = jug.z - C.pz[i];
@@ -875,38 +1113,82 @@ class Pieza {
         C.quieto[i] = Math.max(0, C.quieto[i] + (C.v[i] < .5 && !porJug ? dt : -dt * .7)); // demora acumulada en la fila
         C.fr[i] += ((a < -.9 || C.v[i] < .25 ? 1 : 0) - C.fr[i]) * Math.min(1, dt * 9);
         C.s[i] += C.v[i] * dt;
-        if (C.nodo[i] >= 0 && C.pe[i] >= 0 && C.s[i] > 2 + LARGO[t] / 2 && C.nodo[i] === (C.d[i] > 0 ? G.a[e] : G.b[e])) this.sueltaCruce(i);
+        C.odo[i] += C.v[i] * dt;
+        while (pasos.length && C.odo[i] > pasos[0].en + 2 + LARGO[t] / 2) { // ya salió: deja libre el cruce
+          const l = K.dentro[pasos.shift().nodo], q = l.indexOf(i);
+          if (q >= 0) l.splice(q, 1);
+        }
         if (C.s[i] >= L) {
-          // un tramo más corto que el vehículo se acaba antes de que suelte el cruce anterior
-          if (C.nodo[i] >= 0 && (ne < 0 || C.nodo[i] !== nodo)) this.sueltaCruce(i);
           if (ne < 0) { // calle sin salida: vuelve si es de doble sentido
-            if (G.uni[e] || t === ARTICULADO || t === BUS) { this.sueltaCruce(i); C.e[i] = -1; C.px[i] = 1e9; continue; }
+            this.sueltaCruce(i);
+            if (G.uni[e] || t === ARTICULADO || t === BUS) { C.e[i] = -1; C.px[i] = 1e9; continue; }
             C.pe[i] = -1;
             C.s[i] = 0;
             C.d[i] = -C.d[i];
+            this.planea(i);
           } else {
             C.pe[i] = e; C.pd[i] = C.d[i]; C.pc[i] = C.c[i];
             C.s[i] -= L;
             C.e[i] = ne; C.d[i] = C.nd[i]; C.c[i] = C.nc[i];
             C.vm[i] = [15, 11.5, 8, 10][G.cl[ne]] * (.82 + C.sem[i] * .34);
+            const q = i * PLAN;
+            C.sg.copyWithin(q, q + 1, q + PLAN);
+            C.sc.copyWithin(q, q + 1, q + PLAN);
+            C.sg[q + PLAN - 1] = -1;
+            this.planea(i, PLAN);
           }
-          this.pideSalida(i);
         }
       }
       this.pintaCarros(dt, cam);
     }
 
-    poseCarro(i, r) {
-      const C = this.car, G = this.red, e = C.e[i], s = C.s[i], la = this.lateral(e, C.c[i], C.j[i]);
-      if (s > G.L[e] * .6 && C.ne[i] >= 0 && this.empalme(e, C.d[i], la, C.ne[i], C.nd[i], this.lateral(C.ne[i], C.nc[i], C.j[i]), s - G.L[e], r)) return r;
-      if (s < G.L[e] * .4 && C.pe[i] >= 0 && this.empalme(C.pe[i], C.pd[i], this.lateral(C.pe[i], C.pc[i], C.j[i]), e, C.d[i], la, s, r)) return r;
-      return this.punto(e, C.d[i], s, la, r);
+    poseCarro(i, r) { return this.poseEn(i, 0, r); }
+    // Pose que tendrá el vehículo i cuando haya avanzado a metros por su recorrido
+    poseEn(i, a, r) {
+      const C = this.car, G = this.red;
+      let e = C.e[i], d = C.d[i], c = C.c[i], s = C.s[i] + a, pe = C.pe[i], pd = C.pd[i], pc = C.pc[i], k = i * PLAN;
+      const fin = k + PLAN, j = C.j[i];
+      while (s >= G.L[e] && k < fin && C.sg[k] >= 0) {
+        s -= G.L[e];
+        pe = e; pd = d; pc = c;
+        e = C.sg[k] >> 1;
+        d = C.sg[k] & 1 ? 1 : -1;
+        c = C.sc[k++];
+      }
+      const la = this.lateral(e, c, j), g = k < fin ? C.sg[k] : -1;
+      if (s > G.L[e] * .6 && g >= 0 && this.empalme(e, d, la, g >> 1, g & 1 ? 1 : -1, this.lateral(g >> 1, C.sc[k], j), s - G.L[e], r)) return r;
+      if (s < G.L[e] * .4 && pe >= 0 && this.empalme(pe, pd, this.lateral(pe, pc, j), e, d, la, s, r)) return r;
+      return this.punto(e, d, s, la, r);
+    }
+    // Metros libres hasta la primera persona que va por la calzada delante del vehículo i, o 99
+    genteEnfrente(i, v) {
+      const C = this.car, Q = this.gen, t = C.t[i], tope = v * v / 5 + 3 + v * .4, medio = LARGO[t] / 2;
+      let l = null;
+      for (const j of this.enPaso) {
+        const x = Q.x[j] - C.px[i], z = Q.z[j] - C.pz[i], R = tope + medio + 2;
+        if (x * x + z * z < R * R && Math.abs(Q.y[j] - C.py[i]) < NIVEL) (l ||= []).push(j);
+      }
+      if (!l) return 99;
+      for (let a = medio + .2; a < medio + tope; a += .8) {
+        this.poseEn(i, a, PC);
+        for (const j of l) {
+          const x = Q.x[j] - PC.x, z = Q.z[j] - PC.z, ad = x * PC.tx + z * PC.tz, la = x * PC.tz - z * PC.tx, va = (Q.hx[j] * PC.tz - Q.hz[j] * PC.tx) * Math.sign(-la || 1); // va > 0: camina hacia el recorrido
+          if (Math.abs(ad) < .6 && Math.abs(la) < ANCHO[t] / 2 + .35 + (va > .3 ? Math.min(1.2, .25 * (a - medio)) : 0)) return a - medio - 1;
+        }
+      }
+      return 99;
     }
 
     pintaCarros(dt, cam) {
-      const C = this.car, c = cam.position, m = cam.matrixWorld.elements, fx = -m[8], fy = -m[9], fz = -m[10], baja = est.cal === 'baja', cerca = baja ? 45 : 120, noche = this.U.uNoche.value > .05, gira = 1 - Math.exp(-dt * 11), dy = this.alzaCalzada(), abre = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .05));
+      const C = this.car, c = cam.position, m = cam.matrixWorld.elements, fx = -m[8], fy = -m[9], fz = -m[10], baja = est.cal === 'baja', cerca = baja ? 30 : 120, noche = this.U.uNoche.value > .05, gira = 1 - Math.exp(-dt * 11), dy = this.alzaCalzada(), abre = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .05));
+      this.pintaParqueados(cam, baja, dy, abre);
+      const turno = this.turnoPose = (this.turnoPose || 0) + 1 & 1;
       for (let i = 0; i < this.nCarro; i++) {
         if (C.e[i] < 0) continue;
+        if ((i & 1) === turno && C.h[i] < 90) { // lejos y por fuera de la vista: su sitio se calcula cuadro por medio
+          const x = C.px[i] - c.x, y = C.py[i] - c.y, z = C.pz[i] - c.z, d = Math.sqrt(x * x + y * y + z * z);
+          if (d > 90 && x * fx + y * fy + z * fz < d * abre - 12) continue;
+        }
         const r = this.poseCarro(i, PO), t = C.t[i];
         C.px[i] = r.x;
         C.py[i] = r.y;
@@ -920,11 +1202,12 @@ class Pieza {
         const x = r.x - c.x, y = r.y - c.y, z = r.z - c.z, d = Math.sqrt(x * x + y * y + z * z);
         C.ve[i] = d < (est.bici ? 170 : 600) && (d < 24 || x * fx + y * fy + z * fz >= d * abre) ? 1 : 0;
         if (d > 24 && x * fx + y * fy + z * fz < d * abre) continue;
-        const k = C.col, j = i * 3, tx = Math.sin(h), tz = Math.cos(h), Y = r.y + dy, fino = d < cerca * (t === MOTO ? .75 : 1), f = fino ? this.flotaCerca[t] : this.flotaLejos[t];
+        const k = C.col, j = i * 3, tx = Math.sin(h), tz = Math.cos(h), Y = r.y + dy, fino = d < cerca * (t === MOTO ? .75 : 1), montada = t === MOTO && fino && this.gentio?.monta(C.sem[i], r.x, Y, r.z, tx, tz, r.p, d, C.v[i]), f = fino ? this.flotaCerca[montada ? MOTOSOLA : t] : this.flotaLejos[t];
+        if (t !== MOTO && d < 45) this.gentio?.maneja(C.sem[i], t, r.x, Y, r.z, tx, tz, r.p, d);
         const esc = fino ? 1 : t === TAXI || t === COMPACTO ? 1 : t === SEDAN ? 1.2 : t === CAMIONETA ? .95 : t === PLATON ? 1.08 : 1;
         if (t === ARTICULADO) { this.pintaArticulado(i, f, fino, r, Y, tx, tz, d); continue; }
-        f.pon(r.x, Y, r.z, tx, tz, r.p, 1, fino ? 1 : t === CAMIONETA || t === PLATON ? .9 : 1, esc, k[j], k[j + 1], k[j + 2], C.fr[i], C.sem[i] * 7.7, C.sem[i], C.sem[i]);
-        if (t === MOTO && fino) { // chaqueta del motociclista
+        f.pon(r.x, Y, r.z, tx, tz, r.p, 1, fino ? 1 : t === CAMIONETA || t === PLATON ? .9 : 1, esc, k[j], k[j + 1], k[j + 2], C.fr[i], C.sem[i] * 7.7, C.sem[i], this.guino(i));
+        if (t === MOTO && fino && !montada) { // chaqueta del motociclista
           const e = f.es.array, q = (f.n - 1) * 4;
           e[q + 1] = C.sem[i] * 13.1;
         }
@@ -932,9 +1215,31 @@ class Pieza {
         if (noche && d < 420) this.haces.pon(r.x + tx * (LARGO[t] / 2 + 6.2), Y + .09 + r.p * (LARGO[t] / 2 + 6.2), r.z + tz * (LARGO[t] / 2 + 6.2), tx, tz, r.p, t === MOTO ? 2.6 : 5, 1, 13, 1, 1, 1, 0, 0, 0, 0);
       }
     }
+    // Direccional encendida: 1 derecha, -1 izquierda, 0 ninguna. Se prende al acercarse al cruce y se apaga al salir de él
+    guino(i) {
+      const C = this.car, G = this.red, e = C.e[i], s = C.s[i], cruz = (a, da, b, db) => {
+        const p = G.ini[a] + (da > 0 ? G.n[a] - 1 : 0), q = G.ini[b] + (db > 0 ? 0 : G.n[b] - 1), k = (G.tx[p] * G.tz[q] - G.tz[p] * G.tx[q]) * da * db;
+        return k > .45 ? 1 : k < -.45 ? -1 : 0;
+      };
+      if (C.ne[i] >= 0 && G.L[e] - s < 34) return cruz(e, C.d[i], C.ne[i], C.nd[i]);
+      return C.pe[i] >= 0 && s < 7 ? cruz(C.pe[i], C.pd[i], e, C.d[i]) : 0;
+    }
+    // Carros y motos parqueados (mobiliario.js decide dónde): usan las mismas formas del tráfico
+    pintaParqueados(cam, baja, dy, abre) {
+      const c = cam.position, m = cam.matrixWorld.elements, R = baja ? 70 : 260;
+      if (!this.parqueadosCerca || c.y - this.suelo(c.x, c.z) > 260) return;
+      this.parqueadosCerca(c.x, c.z, R, q => {
+        const x = q[0] - c.x, y = q[1] - c.y, z = q[2] - c.z, d = Math.sqrt(x * x + y * y + z * z), t = q[6];
+        if (d > R || d > 12 && -x * m[8] - y * m[9] - z * m[10] < d * abre || t === MOTOSOLA && d > 120) return;
+        const fino = t === MOTOSOLA || d < (baja ? 18 : 80), f = fino ? this.flotaCerca[t] : this.flotaLejos[t], p = t === TAXI ? [.72, .44, .012] : PINTURAS[q[7] * PINTURAS.length | 0];
+        const esc = fino || t === TAXI || t === COMPACTO ? 1 : t === SEDAN ? 1.2 : t === CAMIONETA ? .95 : t === PLATON ? 1.08 : 1;
+        f.pon(q[0], q[1] + dy, q[2], q[3], q[4], q[5], 1, fino ? 1 : t === CAMIONETA || t === PLATON ? .9 : 1, esc, p[0], p[1], p[2], 0, 0, q[7], 0);
+        if (d < 200) this.manchas.pon(q[0], q[1] + dy + .025, q[2], q[3], q[4], q[5], 1, 1, 1, ANCHO[t] / 2, LARGO[t] / 2, ALTO[t], 0, 0, 0, 0);
+      });
+    }
     pintaArticulado(i, f, fino, r, Y, tx, tz, d) {
       const C = this.car, G = this.red, k = C.col, j = i * 3, x = r.x, z = r.z, p = r.p;
-      f.pon(x + tx * 3.8, Y + p * 3.8, z + tz * 3.8, tx, tz, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, 0, 0);
+      f.pon(x + tx * 3.8, Y + p * 3.8, z + tz * 3.8, tx, tz, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, C.sem[i], this.guino(i));
       this.manchas.pon(x + tx * 3.8, Y + p * 3.8 + .025, z + tz * 3.8, tx, tz, p, 1, 1, 1, 1.27, 4.9, 3.2, 0, 0, 0, 0);
       // el remolque sigue la vía por detrás de la articulación
       const jx = x - tx * 1.9, jz = z - tz * 1.9, jy = Y - p * 1.9, s = C.s[i] - 6.6;
@@ -946,7 +1251,7 @@ class Pieza {
       ax /= l;
       az /= l;
       const cx = jx - ax * 3.9, cz = jz - az * 3.9;
-      (fino ? this.flotaCerca : this.flotaLejos)[REMOLQUE].pon(cx, jy - p * 3.9, cz, ax, az, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, 0, 0);
+      (fino ? this.flotaCerca : this.flotaLejos)[REMOLQUE].pon(cx, jy - p * 3.9, cz, ax, az, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, C.sem[i], this.guino(i));
       this.manchas.pon(cx, jy - p * 3.9 + .025, cz, ax, az, p, 1, 1, 1, 1.27, 3.7, 3.2, 0, 0, 0, 0);
     }
 
@@ -956,14 +1261,16 @@ class Pieza {
       Q.e[i] = -1;
       if (!cand.E.length) return;
       for (let k = 0; k < 7; k++) {
-        const e = this.sortea(cand), l = Math.random() < .5 ? 1 : -1, s = Math.random() * G.L[e];
+        const e = this.sortea(cand), l = Math.random() < .5 ? 1 : -1;
         if (!this.andenLibre(e, l)) continue;
+        const b = e * 2 + (l > 0 ? 1 : 0), s = G.desde[b] + Math.random() * (G.hasta[b] - G.desde[b]);
         this.punto(e, 1, s, 0, PO);
         if (!inicial && Math.hypot(PO.x - Z.x, PO.z - Z.z) < Z.r * .55) continue;
         const d = Math.random() < .5 ? 1 : -1, c = CAMISAS[Math.random() * CAMISAS.length | 0];
-        Q.e[i] = e; Q.d[i] = d; Q.s[i] = d > 0 ? s : G.L[e] - s; Q.l[i] = l * d; Q.v[i] = 1 + Math.random() * .55; Q.j[i] = Q.l[i] * (.2 + Math.random() * .3); Q.f[i] = Math.random() * 6.28; Q.pe[i] = -1; Q.ox[i] = Q.oz[i] = Q.hx[i] = Q.hz[i] = Q.esp[i] = 0;
+        Q.e[i] = e; Q.d[i] = d; Q.s[i] = d > 0 ? s : G.L[e] - s; Q.l[i] = l * d; Q.v[i] = 1 + Math.random() * .55; Q.j[i] = Q.l[i] * (.2 + Math.random() * .3); Q.f[i] = Math.random() * 6.28; Q.pe[i] = -1; Q.ox[i] = Q.oz[i] = Q.hx[i] = Q.hz[i] = Q.esp[i] = Q.la[i] = Q.lv[i] = 0; Q.fr[i] = 1;
         Q.col.set(c, i * 3);
         Q.a[i] = Math.random(); Q.b[i] = Math.random(); Q.c[i] = Math.random(); Q.al[i] = (Q.c[i] > .5 ? .93 : 1) * (.94 + Math.random() * .12);
+        this.gentio?.nace(i);
         this.salidaGente(i);
         return;
       }
@@ -971,10 +1278,11 @@ class Pieza {
     salidaGente(i) {
       const Q = this.gen, G = this.red, e = Q.e[i], d = Q.d[i], nodo = d > 0 ? G.b[e] : G.a[e], ops = [];
       Q.ne[i] = -1;
+      if (this.finAnden(e, d, Q.l[i]) > .1) return; // el andén se acaba antes del cruce
       for (const [q] of G.sal[nodo]) if (q !== e && !G.mega[q]) ops.push([q, G.a[q] === nodo ? 1 : -1]);
       if (!ops.length) return;
       const [q, dq] = ops[Math.random() * ops.length | 0];
-      if (this.andenLibre(q, Q.l[i] * dq)) { Q.ne[i] = q; Q.nd[i] = dq; }
+      if (this.finAnden(q, -dq, -Q.l[i]) < .1) { Q.ne[i] = q; Q.nd[i] = dq; }
     }
     // ¿Va pegada a otra persona que camina delante en el mismo sentido?
     sigueA(i) {
@@ -987,6 +1295,75 @@ class Pieza {
       }
       return false;
     }
+    // Postes, canecas, bolardos y troncos cerca de la cámara, por casillas de 4 m: [x, z, radio, ...]
+    estorbos(c, R) {
+      const Z = this.fijos || (this.fijos = { x: 1e9, z: 0, n: -1, m: new Map() }), F = this.faroles || [], S = this.semaforos || [], n = F.length + S.length;
+      if (Math.abs(c.x - Z.x) < 14 && Math.abs(c.z - Z.z) < 14 && n === Z.n) return Z.m;
+      Object.assign(Z, { x: c.x, z: c.z, n });
+      Z.m.clear();
+      const D = R + 19, pon = (x, z, y, r) => {
+        if (Math.abs(x - c.x) > D || Math.abs(z - c.z) > D) return;
+        const k = Math.floor(x / 4) * 8192 + Math.floor(z / 4), l = Z.m.get(k);
+        if (l) l.push(x, z, r); else Z.m.set(k, [x, z, r]);
+      };
+      for (const f of F) pon(f[0], f[2], 0, .13);
+      for (const f of S) pon(f[0], f[2], 0, .19);
+      for (const f of this.pilas || []) pon(f[0], f[2], 0, .85);
+      if (typeof Marcha !== 'undefined') Marcha.entorno?.arboles?.(pon, c.x - D, c.x + D, c.z - D, c.z + D);
+      return Z.m;
+    }
+    // Cerca de la cámara nadie atraviesa a nadie ni al mobiliario: cada quien prevé el encuentro y se corre un poco (Q.la, metros hacia la fachada); si no cabe, frena el de atrás (Q.fr)
+    separa(dt, c) {
+      const Q = this.gen, R = est.cal === 'baja' ? 28 : 72, l = this.juntos || (this.juntos = []), CERCA = Math.min(R, 45), fijos = this.estorbos(c, CERCA), quietos = typeof controlJuego === 'undefined' ? [] : controlJuego.solidos, X = Q.x, Z = Q.z, HX = Q.hx, HZ = Q.hz, AIRE = .66;
+      l.length = 0;
+      for (let i = 0; i < this.metaP; i++) {
+        if (Q.e[i] < 0 || !(HX[i] || HZ[i])) continue;
+        if (Math.abs(X[i] - c.x) < R && Math.abs(Z[i] - c.z) < R && Math.abs(Q.y[i] - c.y) < 40) { l.push(i); Q.em[i] = 0; Q.fm[i] = 1; } else { Q.lv[i] = 0; Q.fr[i] = 1; Q.la[i] -= Q.la[i] * Math.min(1, dt * .3); }
+      }
+      // en: empuje sobre el eje derecho de cada quien; el que se cruza de frente se corre hacia el lado contrario y los dos quedan separados
+      for (let a = 0; a < l.length; a++) {
+        const i = l[a], hx = HX[i], hz = HZ[i], vi = Q.esp[i] ? 0 : Q.v[i], x = X[i], z = Z[i];
+        let freno = 1;
+        for (let b = a + 1; b < l.length; b++) {
+          const j = l[b], dx = X[j] - x, dz = Z[j] - z;
+          if (dx > 5 || dx < -5 || dz > 5 || dz < -5 || Math.abs(Q.y[j] - Q.y[i]) > 1.5) continue;
+          const kx = HX[j], kz = HZ[j], vj = Q.esp[j] ? 0 : Q.v[j], wx = kx * vj - hx * vi, wz = kz * vj - hz * vi, w = wx * wx + wz * wz, t = w > .01 ? clamp(-(dx * wx + dz * wz) / w, 0, 2.6) : 0, mx = dx + wx * t, mz = dz + wz * t, m = Math.hypot(mx, mz);
+          if (m > AIRE) continue;
+          const f = .3 + (1 - m / AIRE) * (1.1 - t * .3), mismo = hx * kx + hz * kz, d = Math.hypot(dx, dz);
+          let p = mz * hx - mx * hz, q = mx * kz - mz * kx;
+          if (Math.abs(p) < .05 && Math.abs(q) < .05) { p = 1; q = mismo > 0 ? -1 : 1; }
+          Q.em[i] -= Math.sign(p) * f;
+          Q.em[j] -= Math.sign(q) * f;
+          if (d < .74 && mismo > .1) { // van juntos: el de atrás afloja el paso hasta que haya sitio
+            const ad = dx * hx + dz * hz;
+            if (ad > .08) freno = Math.min(freno, d < .5 ? .12 : .5); else Q.fm[j] = Math.min(Q.fm[j], d < .5 ? .12 : .5);
+          } else if (d < .56) { freno = Math.min(freno, .45); Q.fm[j] = Math.min(Q.fm[j], .45); }
+        }
+        // lo que no se mueve
+        const fijo = (sx, sz, r) => {
+          const dx = sx - x, dz = sz - z, ad = dx * hx + dz * hz;
+          if (ad > 3.6 || ad < -.5) return;
+          const p = dz * hx - dx * hz, aire = r + .33;
+          if (Math.abs(p) > aire) return;
+          Q.em[i] -= (Math.abs(p) < .04 ? -Q.l[i] : Math.sign(p)) * (.5 + 1.6 * (1 - Math.abs(p) / aire));
+          if (ad > 0 && ad < r + .3 && Math.abs(p) < r + .2) freno = Math.min(freno, .3);
+        };
+        if (Math.abs(x - c.x) > CERCA || Math.abs(z - c.z) > CERCA) { Q.fm[i] = Math.min(Q.fm[i], freno); continue; }
+        const a0 = Math.floor(x / 4), b0 = Math.floor(z / 4);
+        for (let u = a0 - 1; u <= a0 + 1; u++) for (let v = b0 - 1; v <= b0 + 1; v++) { const s = fijos.get(u * 8192 + v); if (s) for (let k = 0; k < s.length; k += 3) fijo(s[k], s[k + 1], s[k + 2]); }
+        for (const s of quietos) fijo(s.x, s.z, s.r);
+        Q.fm[i] = Math.min(Q.fm[i], freno);
+      }
+      for (const i of l) {
+        Q.fr[i] += (Q.fm[i] - Q.fr[i]) * Math.min(1, dt * 8);
+        const E = Q.em[i] * Q.l[i], la = Q.la[i], meta = E ? clamp(E, -1, 1) * .42 + clamp(E, -1.6, 1.6) * .06 : Math.abs(la) > .02 ? clamp(-la * .7, -.2, .2) : 0;
+        Q.lv[i] += (meta - Q.lv[i]) * Math.min(1, dt * 6);
+        let n = la + Q.lv[i] * dt;
+        if (n > .8 || n < -.62) { n = clamp(n, -.62, .8); Q.lv[i] = 0; } // ni contra la fachada ni a la calzada
+        else if (n > la && n > .12) { const k = Q.l[i] * .34; if (this.edificioEn(X[i] - HZ[i] * k, Z[i] + HX[i] * k) >= 0) { n = la; Q.lv[i] = 0; } }
+        Q.la[i] = n;
+      }
+    }
     mueveGente(dt, cam) {
       const Q = this.gen, G = this.red, Z = this.zonaP, M = this.nGente;
       if (this.renovarP || !this.candP) {
@@ -997,6 +1374,7 @@ class Pieza {
       const c = cam.position, m = cam.matrixWorld.elements, fx = -m[8], fy = -m[9], fz = -m[10], cerca = est.cal === 'baja' ? 25 : 55, dy = this.alzaAnden(), abre = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .05));
       const jug = this.jugador();
       this.genteDelante = 1e3;
+      this.enPaso.length = 0;
       // ante alguien quieto basta con haberse hecho a un lado para seguir; si se mueve, se le espera
       const suelta = jug && Math.abs(jug.v) < .3 ? 0 : 1, S = this.sitioG;
       S.clear();
@@ -1004,40 +1382,201 @@ class Pieza {
         const k = Math.floor(Q.x[i]) * 8192 + Math.floor(Q.z[i]), l = S.get(k);
         if (l) l.push(i); else S.set(k, [i]);
       }
+      this.separa(dt, c);
       for (let i = 0; i < M; i++) {
         if (i >= this.metaP) { Q.e[i] = -1; continue; }
         if (Q.e[i] < 0) { if (nuevos-- > 0) this.siembraGente(i, this.candP, this.renovarP === 2); continue; }
-        const e = Q.e[i], L = G.L[e], espera = jug && Math.abs(jug.y - Q.y[i]) < NIVEL && this.estorba(jug, Q.x[i] - Q.ox[i] * suelta, Q.z[i] - Q.oz[i] * suelta, suelta ? .4 : .2) || this.sigueA(i), paso = espera ? 0 : Q.v[i] * dt;
-        Q.s[i] += paso;
+        const e = Q.e[i], L = G.L[e], espera = jug && Math.abs(jug.y - Q.y[i]) < NIVEL && this.estorba(jug, Q.x[i] - Q.ox[i] * suelta, Q.z[i] - Q.oz[i] * suelta, suelta ? .4 : .2) || this.sigueA(i) || this.esperaCruce(i), paso = espera ? 0 : Q.v[i] * dt * Q.fr[i];
+        Q.s[i] += paso * this.ritmoCruce(i);
         Q.esp[i] = espera ? Q.esp[i] + dt : 0;
         if (espera) Q.f[i] += (Math.round(Q.f[i] / Math.PI) * Math.PI - Q.f[i]) * Math.min(1, dt * 6); // junta los pies
         else Q.f[i] = (Q.f[i] + paso * 4.35) % 6.28319;
-        if (Q.esp[i] > 4 && Q.s[i] > 1 && Q.s[i] < L - 1) { // no hay por dónde pasar: se devuelve
+        if (Q.esp[i] > 4 && !this.rutas[i] && Q.s[i] > 1 && Q.s[i] < L - 1) { // no hay por dónde pasar: se devuelve
           Q.d[i] = -Q.d[i]; Q.l[i] = -Q.l[i]; Q.s[i] = L - Q.s[i]; Q.pe[i] = -1; Q.esp[i] = 0;
           this.salidaGente(i);
         }
-        if (Q.s[i] >= L) {
-          if (Q.ne[i] < 0) { Q.d[i] = -Q.d[i]; Q.l[i] = -Q.l[i]; Q.s[i] = 0; Q.pe[i] = -1; }
+        const fin = this.rutas[i] || Q.ne[i] >= 0 ? 0 : this.finAnden(e, Q.d[i], Q.l[i]);
+        if (Q.s[i] >= L - fin) {
+          if (Q.ne[i] < 0) { Q.d[i] = -Q.d[i]; Q.l[i] = -Q.l[i]; Q.s[i] = fin; Q.pe[i] = -1; }
           else { Q.pe[i] = e; Q.pd[i] = Q.d[i]; Q.s[i] -= L; Q.e[i] = Q.ne[i]; Q.d[i] = Q.nd[i]; }
           this.salidaGente(i);
         }
         const E = Q.e[i], lat = q => Q.l[i] * (G.w[q] / 2 + .95 + Q.j[i] * .55), s = Q.s[i], r = PO;
-        if (!(s > G.L[E] * .6 && Q.ne[i] >= 0 && this.empalme(E, Q.d[i], lat(E), Q.ne[i], Q.nd[i], lat(Q.ne[i]), s - G.L[E], r)) && !(s < G.L[E] * .4 && Q.pe[i] >= 0 && this.empalme(Q.pe[i], Q.pd[i], lat(Q.pe[i]), E, Q.d[i], lat(E), s, r))) this.punto(E, Q.d[i], s, lat(E), r);
+        if (!this.poseCruce(i, E, lat, r) && !(s > G.L[E] * .6 && Q.ne[i] >= 0 && this.empalme(E, Q.d[i], lat(E), Q.ne[i], Q.nd[i], lat(Q.ne[i]), s - G.L[E], r)) && !(s < G.L[E] * .4 && Q.pe[i] >= 0 && this.empalme(Q.pe[i], Q.pd[i], lat(Q.pe[i]), E, Q.d[i], lat(E), s, r))) this.punto(E, Q.d[i], s, lat(E), r);
         if (Math.hypot(r.x - Z.x, r.z - Z.z) > Z.r * 1.2) { Q.e[i] = -1; continue; }
+        const hx = r.tx, hz = r.tz;
+        if (Math.abs(Q.la[i]) > .004 || Q.lv[i]) { // corrimiento de separa(): el cuerpo gira un poco hacia donde se corre
+          const k = Q.l[i] * Q.la[i], x = r.x - hz * k, z = r.z + hx * k, u = Q.l[i] * Q.lv[i] / Math.max(.7, Q.v[i]) * .8, n = Math.hypot(1, u);
+          if (!G.br[E]) r.y += this.suelo(x, z) - this.suelo(r.x, r.z);
+          r.x = x;
+          r.z = z;
+          r.tx = (hx - hz * u) / n;
+          r.tz = (hz + hx * u) / n;
+        }
         if (jug && Math.abs(jug.y - r.y) < NIVEL) this.aparta(i, jug, r, dt);
         r.x += Q.ox[i];
         r.z += Q.oz[i];
         Q.x[i] = r.x;
         Q.y[i] = r.y;
         Q.z[i] = r.z;
-        Q.hx[i] = r.tx;
-        Q.hz[i] = r.tz;
+        Q.hx[i] = hx;
+        Q.hz[i] = hz;
         const x = r.x - c.x, y = r.y - c.y, z = r.z - c.z, d = Math.sqrt(x * x + y * y + z * z);
         if (d > 8 && x * fx + y * fy + z * fz < d * abre) continue;
         const k = Q.col, j = i * 3, a = Q.al[i], Y = r.y + dy;
+        if (this.gentio?.peaton(i, r, Y, d, dt)) continue; // personas.js
         (d < cerca ? this.genteCerca : this.genteLejos).pon(r.x, Y, r.z, r.tx, r.tz, 0, a, a, a, k[j], k[j + 1], k[j + 2], Q.f[i], Q.a[i], Q.b[i], Q.c[i]);
         if (d < 260) this.manchas.pon(r.x, Y + .02, r.z, r.tx, r.tz, r.p, 1, 1, 1, .22, .16, 1.7, 0, 0, 0, 0);
       }
+    }
+
+    // ---- paso de los peatones por las esquinas: de un andén a otro por la rampa y la cebra
+    // Distancia del cruce a la que empieza la esquina del brazo b, del lado de quien llega (1 derecha, -1 izquierda); -1 si no cabe
+    esquinaDe(b, lado) {
+      if (!b || !b.red || !b.n.real) return -1;
+      const c = Math.max(1, (b.e ? b.t.fin : b.t.ini)[lado > 0 === !!b.e ? 1 : 0]) + .3;
+      return c < this.red.L[b.red[0]] * .48 ? c : -1;
+    }
+    // Traza el recorrido de la persona i desde el brazo b hasta el andén por el que sigue. null: no hay por dónde
+    trazaCruce(i, b, c0, lat) {
+      const ops = this.opcionesCruce(i, b);
+      while (ops.length) {
+        const r = this.armaCruce(i, b, c0, lat, ops.splice(Math.random() * ops.length | 0, 1)[0]);
+        if (r) return r;
+      }
+      return null;
+    }
+    opcionesCruce(i, b) {
+      const Q = this.gen, lado = Q.l[i], B4 = b.n.brazos, m = B4.length, k0 = B4.indexOf(b), paso = lado > 0 ? -1 : 1, ops = [];
+      for (let k = 1; k < m && k < 4; k++) {
+        const q = B4[(k0 + paso * k + m * 4) % m], c1 = this.esquinaDe(q, -lado);
+        if (c1 < 0 || q.cl > 2 || q.t.r.br) continue;
+        const dq = q.red[1] ? -1 : 1;
+        if (!this.andenLibre(q.red[0], lado * dq)) continue;
+        if (k < 3 || !ops.length) ops.push([k, q, c1, dq]);
+      }
+      return ops;
+    }
+    armaCruce(i, b, c0, lat, [k, q, c1, dq]) {
+      const Q = this.gen, G = this.red, lado = Q.l[i], B4 = b.n.brazos, m = B4.length, k0 = B4.indexOf(b), paso = lado > 0 ? -1 : 1, X = [], Z = [], cruces = [], e = Q.e[i];
+      const curva = (ax, az, atx, atz, bx, bz, btx, btz) => { // esquina redondeada entre dos rumbos
+        const det = atx * btz - atz * btx;
+        let cx = (ax + bx) / 2, cz = (az + bz) / 2;
+        if (Math.abs(det) > .15) { const g = ((bx - ax) * btz - (bz - az) * btx) / det; if (g > 0 && g < 14) { cx = ax + atx * g; cz = az + atz * g; } }
+        for (let j = X.length ? 1 : 0; j <= 5; j++) { const t = j / 5, v = 1 - t; X.push(v * v * ax + 2 * t * v * cx + t * t * bx); Z.push(v * v * az + 2 * t * v * cz + t * t * bz); }
+      };
+      this.punto(e, Q.d[i], G.L[e] - c0, lat(e), PA);
+      let x = PA.x, z = PA.z, tx = PA.tx, tz = PA.tz;
+      for (let j = 1; j < k; j++) {
+        const w = B4[(k0 + paso * j + m * 4) % m];
+        if (!w.red && (w.cl < 3 || w.t.r.mega)) return null; // por ahí pasan vehículos que no lo verían
+        const D = Math.min(w.zona === 1 ? w.d + 1.1 + Math.abs(Q.j[i]) * 3.6 : w.corte + .8 + Math.abs(Q.j[i]) * 2, w.t.L * .45), h = w.t.r.w / 2 + .32;
+        const n = this.puntoBrazo(w, D, -lado * h), f = this.puntoBrazo(w, D, lado * h), dx = f[0] - n[0], dz = f[1] - n[1], l = Math.hypot(dx, dz) || 1;
+        curva(x, z, tx, tz, n[0], n[1], dx / l, dz / l);
+        cruces.push({ b: w, i0: X.length - 1, i1: X.length, listo: false });
+        X.push(f[0]); Z.push(f[1]);
+        x = f[0]; z = f[1]; tx = dx / l; tz = dz / l;
+      }
+      this.punto(q.red[0], dq, c1, lat(q.red[0]), PB);
+      curva(x, z, tx, tz, PB.x, PB.z, PB.tx, PB.tz);
+      const U = [0];
+      for (let j = 1; j < X.length; j++) {
+        const l = Math.hypot(X[j] - X[j - 1], Z[j] - Z[j - 1]), p = Math.ceil(l / .7), cebra = cruces.some(c => c.i1 === j);
+        U.push(U[j - 1] + l);
+        if (!cebra) for (let h = 0; h < p; h++) if (this.enCalzada(X[j - 1] + (X[j] - X[j - 1]) * h / p, Z[j - 1] + (Z[j] - Z[j - 1]) * h / p, null, false, -.35)) return null; // la esquina se mete en otra calzada
+      }
+      return { e, d: Q.d[i], q: q.red[0], dq, c0, c1, X, Z, U, L: Math.max(.1, U[U.length - 1]), cruces, atras: Q.b[i] * 1.1, h: null };
+    }
+    avanceRuta(i, r) { const Q = this.gen, G = this.red; return clamp((Q.e[i] === r.e && Q.d[i] === r.d && Q.pe[i] !== r.e ? Q.s[i] - G.L[r.e] + r.c0 : r.c0 + Q.s[i]) / (r.c0 + r.c1), 0, 1) * r.L; }
+    // ¿Debe esperar en el sardinel? También arma el recorrido al llegar a la esquina
+    esperaCruce(i) {
+      const Q = this.gen, G = this.red;
+      if (!G.brazo) return false;
+      const e = Q.e[i], d = Q.d[i], L = G.L[e];
+      let r = this.rutas[i];
+      if (r && !(r.e === e && r.d === d && Q.s[i] >= L - r.c0 - .01 || r.q === e && r.dq === d && Q.pe[i] === r.e && Q.s[i] <= r.c1)) r = this.rutas[i] = null;
+      if (!r) {
+        if (Q.s[i] < L * .52) return false; // la esquina nunca empieza antes de media cuadra
+        const b = G.brazo[e * 2 + (d > 0 ? 1 : 0)], c0 = this.esquinaDe(b, Q.l[i]);
+        if (c0 < 0 || Q.s[i] < L - c0) return false;
+        Q.s[i] = L - c0;
+        const lat = q => Q.l[i] * (G.w[q] / 2 + .95 + Q.j[i] * .55);
+        r = this.trazaCruce(i, b, c0, lat);
+        if (!r) { Q.d[i] = -d; Q.l[i] = -Q.l[i]; Q.s[i] = c0; Q.pe[i] = -1; this.salidaGente(i); return false; } // se devuelve
+        this.rutas[i] = r;
+        Q.ne[i] = r.q;
+        Q.nd[i] = r.dq;
+      }
+      const u = this.avanceRuta(i, r);
+      for (const c of r.cruces) {
+        if (u > r.U[c.i1]) continue;
+        if (!c.listo) {
+          if (u < r.U[c.i0] - r.atras) break;
+          if (!this.puedeCruzar(c.b)) { Q.esp[i] = -.1; return true; }
+          c.listo = true;
+        }
+        c.b.pasan = this.reloj;
+        if (u > r.U[c.i0] - .3 && u < r.U[c.i1] + .3) {
+          this.enPaso.push(i);
+          return this.tapado(i);
+        }
+        break;
+      }
+      return false;
+    }
+    // ¿Tiene un vehículo cerrándole el paso a medio cruzar?
+    tapado(i) {
+      const C = this.car, Q = this.gen, x = Q.x[i], z = Q.z[i], hx = Q.hx[i], hz = Q.hz[i];
+      for (let j = 0; j < this.nCarro; j++) {
+        if (C.e[j] < 0 || Math.abs(C.px[j] - x) > 10 || Math.abs(C.pz[j] - z) > 10 || Math.abs(C.py[j] - Q.y[i]) > NIVEL) continue;
+        const s = Math.sin(C.h[j]), c = Math.cos(C.h[j]), l = LARGO[C.t[j]] / 2 + .3, a = ANCHO[C.t[j]] / 2 + .3, dentro = (X, Z) => Math.abs(X * s + Z * c) < l && Math.abs(X * c - Z * s) < a, dx = x - C.px[j], dz = z - C.pz[j];
+        if (dentro(dx + hx * .35, dz + hz * .35) && !dentro(dx, dz)) return true;
+      }
+      return false;
+    }
+    // Con semáforo cruza con su luz; sin él, por turnos: junta a quienes esperan y deja pasar vehículos entre un grupo y otro
+    puedeCruzar(b) {
+      if (b.cl > 2 && !b.t.r.mega) return true;
+      const ya = this.reloj;
+      if (ya - b.tapa < .2) return false; // hay un vehículo encima de la cebra
+      const llega = b.cuadro !== undefined && ya - b.cuadro < .2 ? b.llega : 99;
+      if (b.grupo !== undefined && this.sem) return this.sem.pie[b.grupo] === 1 && llega > 1.1;
+      if (ya < b.abre) return true;
+      if (ya < (b.cierra || 0)) return false;
+      if (!b.pide || ya - b.visto > 1) b.pide = ya;
+      b.visto = ya;
+      const lleva = ya - b.pide;
+      if (lleva > 2) b.pasan = ya; // los que alcanzan a frenar, ceden
+      if (llega > 3.4 || lleva > 2.6 && llega > 1.6) { b.abre = ya + 2.6; b.cierra = ya + 15; b.pide = 0; return true; }
+      return false;
+    }
+    ritmoCruce(i) { const r = this.rutas[i]; return r ? (r.c0 + r.c1) / r.L : 1; }
+    poseCruce(i, e, lat, r) {
+      const Q = this.gen, G = this.red, d = Q.d[i];
+      let R = this.rutas[i];
+      if (R && R.q === e && Q.pe[i] === R.e && Q.s[i] > R.c1) { R = this.rutas[i] = null; Q.pe[i] = -1; } // terminó la esquina: sigue por el andén
+      if (!R || !(R.e === e && R.d === d || R.q === e && R.dq === d && Q.pe[i] === R.e && Q.s[i] <= R.c1)) {
+        // con una esquina armada adelante no se corta camino por la calzada
+        if (Q.s[i] < G.L[e] * .4 && Q.pe[i] >= 0 || !G.brazo || this.esquinaDe(G.brazo[e * 2 + (d > 0 ? 1 : 0)], Q.l[i]) < 0) return false;
+        this.punto(e, d, Q.s[i], lat(e), r);
+        return true;
+      }
+      const u = this.avanceRuta(i, R), U = R.U;
+      let a = 0, b = U.length - 1;
+      while (b - a > 1) { const m = a + b >> 1; if (U[m] <= u) a = m; else b = m; }
+      const t = clamp((u - U[a]) / (U[b] - U[a] || 1), 0, 1), dx = R.X[b] - R.X[a], dz = R.Z[b] - R.Z[a], l = Math.hypot(dx, dz) || 1;
+      r.x = R.X[a] + dx * t;
+      r.z = R.Z[a] + dz * t;
+      r.y = this.suelo(r.x, r.z);
+      for (const c of R.cruces) r.y -= .14 * clamp(Math.min(u - U[c.i0] + .5, U[c.i1] + .5 - u) / .8, 0, 1); // baja la rampa
+      const H = R.h || (R.h = [dx / l, dz / l]), k = .14;
+      H[0] += (dx / l - H[0]) * k;
+      H[1] += (dz / l - H[1]) * k;
+      const n = Math.hypot(H[0], H[1]) || 1;
+      r.tx = H[0] / n;
+      r.tz = H[1] / n;
+      r.p = 0;
+      return true;
     }
 
     // Zona alrededor de lo que se mira: 0 igual, 1 se corrió, 2 salto
@@ -1061,8 +1600,11 @@ class Pieza {
       const px = c.x - m[8] / nz * h * .8, pz = c.z - m[10] / nz * h * .8;
       const vT = this.capas.trafico[0].visible && alt < 2600, vP = this.capas.peatones[0].visible && est.peatones !== false && alt < 500;
       dt = Math.min(dt, .06);
+      this.reloj = (this.reloj || 0) + dt;
+      this.avanzaSemaforos?.(dt);
+      if (est.bici && this.sem) this.miraRojo();
       if (vT) {
-        this.renovar = this.ajustaZona(this.zonaV, px, pz, clamp(av * 1.15 + 260, 420, 1700));
+        this.renovar = this.ajustaZona(this.zonaV, px, pz, est.cal === 'baja' ? clamp(av * 1.15 + 180, 340, 1700) : clamp(av * 1.15 + 260, 420, 1700));
         this.mueveCarros(dt, cam);
       }
       if (vP) {
@@ -1071,6 +1613,7 @@ class Pieza {
       } else this.genteDelante = 1e3;
       if (est.bici && B.o) this.pintaJugador();
       for (const f of this.flotas) f.cierra();
+      this.gentio?.cierra();
       this.genteCerca.cierra();
       this.genteLejos.cierra();
       this.manchas.cierra();
@@ -1130,6 +1673,7 @@ class Pieza {
     vehiculosCerca(x, z, R, fn) {
       const C = this.car;
       if (!C || !this.capas.trafico[0].visible) return;
+      this.parqueadosCerca?.(x, z, R + 4, q => { if (Math.abs(q[1] - B.y) < NIVEL) fn(q[0], q[2], q[3], q[4], LARGO[q[6]] / 2, ANCHO[q[6]] / 2, -1); });
       for (let i = 0; i < this.nCarro; i++) {
         if (C.e[i] < 0 || C.h[i] > 90 || Math.abs(C.py[i] - B.y) > NIVEL || Math.abs(C.px[i] - x) > R + 9 || Math.abs(C.pz[i] - z) > R + 9) continue;
         const t = C.t[i], s = Math.sin(C.h[i]), c = Math.cos(C.h[i]);
@@ -1142,6 +1686,7 @@ class Pieza {
     // Retira los vehículos que ocupan el lugar donde alguien va a aparecer
     despejaTrafico(x, z, r) {
       const C = this.car;
+      this.parqueadosCerca?.(x, z, r + 4, q => { if (Math.hypot(q[0] - x, q[2] - z) < r + LARGO[q[6]] / 2) q.fuera = true; });
       for (let i = 0; i < this.nCarro; i++) if (C.e[i] >= 0 && Math.hypot(C.px[i] - x, C.pz[i] - z) < r + LARGO[C.t[i]] / 2) {
         this.sueltaCruce(i);
         C.e[i] = -1;
@@ -1152,7 +1697,7 @@ class Pieza {
     pintaJugador() {
       const o = B.o.position, g = B.g * Math.PI / 180, tx = Math.sin(g), tz = Math.cos(g), p = Math.tan(B.cabeceo || 0), [a, l, alto, luz] = B.medio;
       const pie = est.andar === 'pie';
-      this.manchas.pon(o.x, o.y + .03, o.z, tx, tz, pie ? 0 : p, 1, 1, 1, a < .5 ? .17 : a, l * (pie ? .45 : 1), alto, 0, 0, 0, 0);
+      if (!pie || !this.gentio?.J.tipo) this.manchas.pon(o.x, o.y + .03, o.z, tx, tz, p, 1, 1, 1, a < .5 ? .17 : a, l * (pie ? .45 : 1), alto, 0, 0, 0, 0); // a pie la pone personas.js
       if (luz && this.U.uNoche.value > .05) {
         const d = l + 6.2;
         this.haces.pon(o.x + tx * d, o.y + .1 + p * d, o.z + tz * d, tx, tz, p, a < .5 ? 2.8 : 5.4, 1, 13, 1, 1, 1, 0, 0, 0, 0);
@@ -1179,7 +1724,7 @@ class Pieza {
       im.instanceMatrix.needsUpdate = true;
     }
   });
-  const pose = () => ({ x: 0, y: 0, z: 0, tx: 0, tz: 1, p: 0 }), PO = pose(), PA = pose(), PB = pose();
+  const pose = () => ({ x: 0, y: 0, z: 0, tx: 0, tz: 1, p: 0 }), PO = pose(), PA = pose(), PB = pose(), PC = pose();
   Pieza.material = materialPiezas;
   Pieza.persona = persona;
   // carrocería de un vehículo del tráfico sin las ruedas, para armarlas aparte y que giren

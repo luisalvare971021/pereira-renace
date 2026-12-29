@@ -3,7 +3,7 @@
 const ico = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const todos = (s, o = document) => [...o.querySelectorAll(s)];
 const nor = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const angosta = () => innerWidth <= 640;
+const angosta = () => innerWidth / tacto.k <= 640;
 const enlace = k => `<a href="${esc(FUENTES[k][1])}" target="_blank" rel="noopener">${esc(FUENTES[k][0])}</a>`;
 const enlaces = l => [...new Set(l)].map(enlace).join('');
 
@@ -150,7 +150,7 @@ function abreFicha(html) {
   $('ficha').hidden = false;
   document.body.classList.add('con-ficha');
   $('aviso').hidden = true;
-  if (innerWidth <= 700) { // en el celular la ficha y el recorrido ocupan el mismo sitio
+  if (innerWidth / tacto.k <= 700) { // en el celular la ficha y el recorrido ocupan el mismo sitio
     cierraPop();
     cierraRecorrido();
   }
@@ -383,6 +383,19 @@ function pintaEtq() {
 
 // ---- estado que se refleja en la interfaz un par de veces por segundo
 let horaVista = -1;
+// Una sola vez: acostado se ve más calle
+let tGiro = 0;
+function sugiereGiro() {
+  if (tGiro < 0 || !est.bici || !tacto.deMano || !tacto.on || !$('aviso').hidden || document.body.classList.contains('en-modal') || mapaJuego.abierto) return;
+  if (innerWidth > innerHeight || Math.min(screen.width, screen.height) > 600) return;
+  if (++tGiro < 26) return; // unos 12 s de juego
+  tGiro = -1;
+  try {
+    if (localStorage.getItem('pereira-renace.giro')) return;
+    localStorage.setItem('pereira-renace.giro', '1');
+  } catch (e) { /* sin almacenamiento */ }
+  avisa('Si gira el teléfono, verá más calle.', 5000);
+}
 function pulso() {
   const b = document.body;
   b.classList.toggle('noche', ciudad.U.uNoche.value > .5);
@@ -391,6 +404,7 @@ function pulso() {
   $('n2d').setAttribute('aria-pressed', !est.bici && V.i > 80);
   $('bBiciB').setAttribute('aria-pressed', est.bici);
   $('tirador').setAttribute('aria-valuetext', `Antes ocupa el ${Math.round(est.corte * 100)} %`);
+  sugiereGiro();
   if (est.bici && !$('gira').hidden) cierraRecorrido();
   if (est.bici) cierraPop();
   if (horaVista !== est.hora) {
@@ -462,8 +476,10 @@ function ponHora(h) { // recorre la luz hasta la hora pedida
 
 // ---- avisos
 let av;
-function avisa(t, ms = 3500) {
+function avisa(t, ms = 3500, ayuda = false) { // ayuda: explica los controles y se reescribe si cambian
   $('aviso').textContent = t;
+  if (ayuda) $('aviso').dataset.ayuda = 1;
+  else delete $('aviso').dataset.ayuda;
   $('aviso').hidden = false;
   clearTimeout(av);
   av = setTimeout(() => $('aviso').hidden = true, ms);
@@ -652,10 +668,12 @@ function cierraRecorrido() {
 
 // ---- cuadro comparativo
 let foco = null;
-const FONDO = ['#lienzo', '#cab', '#riel', '#nav', '#pie', '#base', '#ficha', '#gira', '#cortina', '.pop', '#inicio', '#objetivo', '#vehiculos', '#miniC', '#dialogo', '#tarjeta', '#pausa', '#mapa'];
+const FONDO = ['#lienzo', '#cab', '#riel', '#nav', '#pie', '#base', '#ficha', '#gira', '#cortina', '.pop', '#inicio', '#objetivo', '#vehiculos', '#miniC', '#dialogo', '#tarjeta', '#pausa', '#mapa', '#mando', '#caida'];
 function cuadro(on, seccion) {
   if (on && !$('hoja').firstChild) armaCuadro();
   $('cuadro').hidden = !on;
+  document.body.classList.toggle('leyendo', on); // el cuadro sí se puede ampliar y seleccionar
+  if (!on) sinAmpliar();
   todos(FONDO.join()).forEach(e => e.inert = on);
   if (on) {
     foco = document.activeElement;
@@ -740,14 +758,16 @@ function armaCuadro() {
   };
 }
 // Si la vista 3D falla, el cuadro se puede leer igual
-$('cargaCuadro').onclick = () => {
+$('cargaCuadro').onclick = leeSin3d;
+function leeSin3d() {
+  if (document.body.classList.contains('sin3d')) return cuadro(true);
   document.body.classList.add('sin3d');
   todos('[data-cierra=cuadro]').forEach(b => b.onclick = () => cuadro(false));
   addEventListener('keydown', e => { // sin 3D no se registra el teclado de camara.js
     if (e.key === 'Escape' && !$('cuadro').hidden) cuadro(false);
   });
   cuadro(true);
-};
+}
 
 // ---- interfaz limpia y pantalla completa
 function limpia(on = !document.body.classList.contains('limpia')) {
@@ -758,9 +778,97 @@ function limpia(on = !document.body.classList.contains('limpia')) {
     cierraFicha();
   }
 }
+// Safari de iPad usa el nombre antiguo; en iPhone no existe y se explica otra manera
+const RAIZ = document.documentElement;
+const hayPlena = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const enPlena = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function pantalla() {
-  const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-  p?.catch?.(() => avisa('Este marco no permite la pantalla completa.'));
+  const no = () => avisa('Este marco no permite la pantalla completa.');
+  try {
+    let p;
+    if (enPlena()) p = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+    else p = RAIZ.requestFullscreen ? RAIZ.requestFullscreen({ navigationUI: 'hide' }) : RAIZ.webkitRequestFullscreen();
+    p?.catch?.(no);
+  } catch (e) { no(); }
+}
+function pintaPlena() {
+  const on = enPlena();
+  const t = on ? 'Salir de pantalla completa' : 'Pantalla completa';
+  $('bPlena').innerHTML = ico(on ? 'reduce' : 'completa');
+  $('bPlena').title = t;
+  $('bPlena').dataset.r = on ? 'Reducir' : 'Ampliar'; // rótulo de la barra del teléfono
+  $('bPlena').setAttribute('aria-label', t);
+  $('bPlena2').textContent = $('pPlena').textContent = t;
+}
+
+// ---- pantalla táctil: ajustes de los botones, escala y ampliación del navegador
+function pintaAjustes() {
+  todos('#pBotones [data-ajuste]').forEach(g => todos('button', g).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(tacto.ajustes[g.dataset.ajuste]))));
+}
+// Si el lector amplió la página, vuelve a su tamaño: en la calle los dos dedos sirven para otra cosa
+function sinAmpliar() {
+  if (!(window.visualViewport?.scale > 1.01)) return;
+  const m = document.querySelector('meta[name=viewport]');
+  const previo = m.content;
+  m.content = previo + ',maximum-scale=1';
+  setTimeout(() => m.content = previo, 400);
+}
+// En «sitio de escritorio» el teléfono dibuja la página ancha y la encoge. Aquí se agranda la interfaz en la misma medida
+const REGLAS = [];
+function ajustaEscala() {
+  const lados = [screen.width, screen.height].sort((a, b) => a - b);
+  const natural = innerWidth > innerHeight ? lados[1] : lados[0];
+  const k = tacto.deMano && natural > 200 && innerWidth / natural > 1.15 ? innerWidth / natural : 1;
+  if (Math.abs(k - tacto.k) < .02) return;
+  tacto.k = k;
+  if (!REGLAS.length) for (const h of document.styleSheets) try {
+    for (const r of h.cssRules) if (/\d+px/.test(r.media?.mediaText)) REGLAS.push([r, r.media.mediaText]);
+  } catch (e) { /* hoja de otro sitio: las letras */ }
+  for (const [r, t] of REGLAS) r.media.mediaText = t.replace(/([\d.]+)px/g, (_, n) => `${(n * k).toFixed(1)}px`);
+  RAIZ.style.setProperty('--k', k.toFixed(3));
+  RAIZ.classList.toggle('agranda', k !== 1);
+}
+let medida = '';
+function remide() { // giro del teléfono o barra del navegador que aparece y desaparece
+  const m = `${innerWidth}x${innerHeight}`;
+  if (m === medida) return;
+  medida = m;
+  ajustaEscala();
+  acomoda();
+  tam();
+}
+
+// ---- si el equipo suelta la vista 3D (falta de memoria, otra aplicación), se explica y se vuelve a abrir donde iba
+const VUELVE = (() => {
+  try {
+    const r = JSON.parse(sessionStorage.getItem('pereira-renace.vuelve'));
+    sessionStorage.removeItem('pereira-renace.vuelve');
+    return r && Date.now() - r.t < 9e5 ? r : null;
+  } catch (e) { return null; }
+})();
+$('lienzo').addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  est.caida = true;
+  const lista = !!window.pereira?.listo;
+  try {
+    const r = { t: Date.now(), n: (VUELVE?.n || 0) + 1 };
+    if (lista && $('inicio').hidden) Object.assign(r, { entrada: juego.entrada, modo: est.andar, x: B.x, z: B.z, g: B.g });
+    sessionStorage.setItem('pereira-renace.vuelve', JSON.stringify(r));
+  } catch (x) { /* sin almacenamiento: se vuelve a la portada */ }
+  let guardado = false;
+  try { guardado = lista && est.juego && !!localStorage.getItem('pereira-renace'); } catch (x) { /* sin almacenamiento */ }
+  $('caidaT').textContent = tacto.deMano ? 'Su equipo detuvo la vista 3D' : 'El navegador detuvo la vista 3D';
+  $('caidaP').textContent = `Suele pasar cuando falta memoria.${guardado ? ' Su avance quedó guardado.' : ''} Vuelva a abrirla para seguir donde iba.${VUELVE ? ' Antes, cierre otras aplicaciones o pestañas.' : ''}`;
+  $('caida').hidden = false;
+  $('caidaB').focus({ preventScroll: true });
+});
+$('caidaB').onclick = () => location.reload();
+$('caidaC').onclick = leeSin3d;
+function vuelveDondeIba() { // la llama app.js cuando la ciudad ya está lista
+  if (!VUELVE?.entrada) return;
+  const { entrada, modo: m, x, z, g } = VUELVE;
+  if (m) andar(m, { x, z, g });
+  juego.entra(entrada, m || undefined);
 }
 function escapa() {
   if (!$('cuadro').hidden) return cuadro(false);
@@ -784,6 +892,18 @@ function acomoda() {
 }
 function eventos() {
   todos('#modo button').forEach(b => b.onclick = () => modo(b.dataset.m));
+  // en el teléfono, dentro de la pausa
+  const pintaMomento = () => todos('#pMomento button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === est.modo));
+  todos('#pMomento button').forEach(b => b.onclick = () => {
+    modo(b.dataset.m);
+    pintaMomento();
+  });
+  new MutationObserver(pintaMomento).observe($('pausa'), { attributeFilter: ['hidden'] });
+  // el aviso se acomoda debajo del objetivo, que ocupa una, dos o tres líneas
+  new ResizeObserver(() => {
+    const h = $('objetivo').getBoundingClientRect().height / tacto.k;
+    RAIZ.style.setProperty('--obj', h ? `${Math.ceil(h + 6)}px` : '0px');
+  }).observe($('objetivo'));
   todos('#riel button').forEach(b => b.onclick = () => alternaPop(b));
   $('bCuadro').onclick = () => cuadro(true);
   $('bCred').onclick = $('bMetodo').onclick = () => cuadro(true, 's-metodo');
@@ -818,17 +938,32 @@ function eventos() {
     ambiente();
   };
   $('calidad').value = est.cal;
+  if (tacto.deMano) $('calidad').querySelector('[value=alta]').remove(); // no cabe en la memoria de un teléfono
   $('calidad').onchange = e => {
     est.cal = e.target.value;
     avisa('Ajustando la calidad de imagen');
-    requestAnimationFrame(() => requestAnimationFrame(calidad)); // deja pintar el aviso antes de la pausa
+    requestAnimationFrame(() => requestAnimationFrame(ponCalidad)); // deja pintar el aviso antes de la pausa
   };
   $('bLimpia').onclick = $('bLimpia2').onclick = () => limpia(true);
   $('bMostrar').onclick = () => limpia(false);
-  if (document.fullscreenEnabled) {
-    $('bPlena').hidden = $('bPlena2').hidden = false;
-    $('bPlena').onclick = $('bPlena2').onclick = pantalla;
-  }
+  if (hayPlena) {
+    for (const k of ['bPlena', 'bPlena2', 'pPlena']) {
+      $(k).hidden = false;
+      $(k).onclick = pantalla;
+    }
+    for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, pintaPlena);
+    pintaPlena();
+  } else $('pIphone').hidden = !(tacto.deMano && 'standalone' in navigator && !navigator.standalone);
+  $('pBotones').onclick = e => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    const v = b.dataset.v;
+    tacto.ajusta(b.parentNode.dataset.ajuste, v === 'true' ? true : v === 'false' ? false : v);
+    pintaAjustes();
+    tacto.vibra(12);
+  };
+  $('pVibra').hidden = !navigator.vibrate;
+  pintaAjustes();
   const t = $('tirador');
   t.onpointerdown = e => t.setPointerCapture(e.pointerId);
   t.onpointermove = e => {
@@ -840,26 +975,39 @@ function eventos() {
     e.preventDefault();
     corte(d);
   };
-  const tacto = matchMedia('(pointer:coarse)').matches;
-  const AYUDA = tacto
+  const ayudaMapa = () => tacto.on
     ? [['Un dedo', 'mover el mapa'], ['Pellizcar', 'acercar o alejar'], ['Torcer dos dedos', 'girar'], ['Dos dedos arriba o abajo', 'inclinar'], ['Tocar', 'abrir la ficha de un edificio']]
     : [['Arrastrar', 'mover el mapa'], ['Clic derecho o Mayús', 'girar e inclinar'], ['Rueda', 'acercar hacia el cursor'], ['Clic', 'abrir la ficha de un edificio'], ['W A S D', 'desplazarse'], ['Q E, R F', 'girar, inclinar'], ['N, V', 'norte, vista desde arriba'], ['B', 'recorrer en bicicleta'], ['H', 'ocultar la interfaz'], ['/', 'buscar']];
-  $('ayuda').innerHTML = AYUDA.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  const pintaAyuda = () => $('ayuda').innerHTML = ayudaMapa().map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  pintaAyuda();
+  addEventListener('mando', () => {
+    pintaAyuda();
+    pintaAjustes();
+    if (est.andar && !$('aviso').hidden && $('aviso').dataset.ayuda) avisa(ayudaDe(est.andar), 6000, true); // la ayuda visible cambia con el modo
+  });
   addEventListener('resize', () => {
-    tam();
-    acomoda();
+    medida = '';
+    remide();
   });
+  window.visualViewport?.addEventListener('resize', () => visualViewport.scale < 1.01 && remide());
+  addEventListener('orientationchange', () => { // Safari informa el tamaño nuevo un poco después
+    for (const t of [120, 420, 900]) setTimeout(remide, t);
+  });
+  medida = `${innerWidth}x${innerHeight}`;
+  ajustaEscala();
   acomoda();
-  $('lienzo').addEventListener('webglcontextlost', e => {
-    e.preventDefault();
-    avisa('El navegador detuvo la vista 3D. Recargue la página para volver a abrirla.', 60000);
+  // al jugar, el navegador no amplía, no selecciona ni abre su menú
+  for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, e => $('cuadro').hidden && e.preventDefault(), { passive: false });
+  document.addEventListener('contextmenu', e => {
+    if (est.bici && tacto.on && $('cuadro').hidden && !e.target.closest?.('a,input')) e.preventDefault();
   });
+  addEventListener('andar', e => e.detail.modo && sinAmpliar());
   let nuevo = true;
   try {
     nuevo = !localStorage.getItem('pereira-renace.visto');
     localStorage.setItem('pereira-renace.visto', '1');
   } catch (e) { /* marco sin almacenamiento */ }
   if (nuevo) setTimeout(() => {
-    if (!est.bici && $('gira').hidden && $('inicio').hidden) avisa(tacto ? 'Mueva el mapa con un dedo. Con dos, acerque, gire e incline.' : 'Arrastre para mover el mapa. Con clic derecho, gire e incline.', 6500);
+    if (!est.bici && $('gira').hidden && $('inicio').hidden) avisa(tacto.on ? 'Mueva el mapa con un dedo. Con dos, acerque, gire e incline.' : 'Arrastre para mover el mapa. Con clic derecho, gire e incline.', 6500);
   }, 1800);
 }

@@ -286,6 +286,24 @@
 
     async relieve() {
       const { nx, nz, hx, hz, fn, fr } = this.m;
+      const carga = async src => {
+        const img = await src; // app.js entrega el suelo ya reducido en el teléfono
+        if (typeof img !== 'string') return textura(img);
+        const o = new Image();
+        o.src = img;
+        await o.decode();
+        return textura(o);
+      };
+      const textura = img => {
+        const t = new THREE.Texture(img);
+        t.encoding = THREE.sRGBEncoding;
+        t.anisotropy = 8;
+        t.flipY = false;
+        t.needsUpdate = true;
+        if (img.close) t.onUpdate = () => { t.onUpdate = null; img.close(); }; // ya está en la tarjeta
+        return t;
+      };
+      const fotos = Promise.all([carga(this.d.suelo), carga(this.d.lejos)]); // se abren en otro hilo mientras aquí se calcula el terreno
       this.H = Float32Array.from(dec(this.d.terreno.h, Int16Array), v => (v + 10000) / 10 - Y0);
       this.leeVias();
       this.quitaLomaViaducto();
@@ -294,18 +312,7 @@
       this.asientaPista();
       this.asientaRios();
 
-      const carga = async src => {
-        const img = new Image();
-        img.src = src;
-        await img.decode();
-        const t = new THREE.Texture(img);
-        t.encoding = THREE.sRGBEncoding;
-        t.anisotropy = 8;
-        t.flipY = false;
-        t.needsUpdate = true;
-        return t;
-      };
-      const [tex, lejos] = await Promise.all([carga(this.d.suelo), carga(this.d.lejos)]);
+      const [tex, lejos] = await fotos;
       const nada = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
       nada.needsUpdate = true;
       // uniformes compartidos con vías; uMapa: R = luz de luminarias, G = lecho de río
@@ -354,6 +361,19 @@
           duro*=1.-.30*smoothstep(.56,.74,nA.a*.5+nB.b*.5)*cerca;
           float mv=smoothstep(.25,.65,v+(nA.r-.5)*.5*cerca);
           c=mix(duro,pasto,mv);
+          // a pocos metros: briznas en el prado; losas con juntas o recebo con piedra en el piso duro
+          float pie=1.-smoothstep(10.,42.,vD); vec2 gPie=vec2(0.);
+          if(pie>.01){
+            vec2 q1=mat2(.9,.44,-.44,.9)*p/1.61, q2=mat2(.6,-.8,.8,.6)*p/.57; vec4 f1=texture2D(uRuido,q1), f2=texture2D(uRuido,q2);
+            float grano=clamp((f1.g*.5+f2.g*.5-.5)*1.9+.5,0.,1.), mancha=nA.r*.6+nA.a*.4; // el grano fino no repite dibujo; las manchas vienen de escalas mayores
+            vec3 llano=pasto/max(mix(1.,.58+.84*nA.r,cerca)*mix(1.,.62+.76*nA.g,muyCerca),.3); // sin las manchas pensadas para verse de lejos
+            vec3 brizna=mix(llano,vec3(dot(llano,vec3(.35,.5,.15)))*vec3(.84,1.14,.44),.55)*(.34+.86*grano+.30*mancha)*mix(vec3(.90,1.04,.82),vec3(1.14,1.04,.92),f1.a*.4+nA.a*.6);
+            vec2 lq=floor(p/2.4); float tono=fract(sin(dot(lq,vec2(12.9898,78.233)))*43758.5), px=max(fwidth(p.x),fwidth(p.y)), jd=(.5-max(losa.x,losa.y))*2.4, raja=1.-smoothstep(.010,.014+px*1.4,jd);
+            float gris=dot(duro,vec3(.33,.45,.22)); vec3 loza=mix(vec3(gris),duro,.45)*vec3(1.03,1.,.95)*(.84+.22*tono)*(.74+.36*grano+.12*mancha); loza=mix(loza,vec3(.055,.058,.040),raja*.72);
+            vec3 recebo=duro*(.44+.60*grano+.42*mancha); recebo=mix(recebo,vec3(gris)*1.3,smoothstep(.60,.70,f2.r*.7+f1.b*.3)*.40); recebo=mix(recebo,recebo*.6,smoothstep(.60,.70,f2.b*.6+f1.r*.4)*.5);
+            c=mix(c,mix(mix(recebo,loza,zona),brizna,mv),pie);
+            gPie=(vec2(texture2D(uRuido,q1+vec2(.02,0.)).r,texture2D(uRuido,q1+vec2(0.,.02)).r)-f1.r)*mix(.9,1.6,mv)*mix(1.-.7*zona,1.,mv)*pie;
+          }
           // lecho de los ríos: grava y piedra
           gMapa=texture2D(uMapa,p/uCaja*.5+.5).rg;
           float grava=smoothstep(.35,.62,gMapa.g+(nA.r-.5)*.35)*smoothstep(20.,320.,borde+(nC.r-.5)*60.);
@@ -362,14 +382,15 @@
           vec2 r8=mat2(.6,-.8,.8,.6)*p/8.3; float n8=texture2D(uRuido,r8).r;
           gBache=(vec2(texture2D(uRuido,r8+vec2(.036,-.048)).r,texture2D(uRuido,r8+vec2(.048,.036)).r)-n8)*mix(.7,1.9,mv)*cerca;
           vec2 q9=vec2(texture2D(uRuido,mat2(.8,.6,-.6,.8)*(p+vec2(3.,0.))/29.).r,texture2D(uRuido,mat2(.8,.6,-.6,.8)*(p+vec2(0.,3.))/29.).r)-nB.r;
-          gBache+=q9*1.1*mv*(1.-smoothstep(500.,1500.,vD));
+          gBache+=q9*1.1*mv*(1.-smoothstep(500.,1500.,vD))+gPie;
           float charco=uMojado*(1.-mv)*smoothstep(.42,.62,nB.r);
           c*=1.-uMojado*mix(.34,.20,mv);
           gRug=mix(mix(.93,.99,mv),mix(.42,.72,mv),uMojado); gRug=mix(gRug,.08,charco*.85); gBache*=1.-charco;
           diffuseColor.rgb=c;`)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRug;')
           .replace('#include <normal_fragment_maps>', 'normal=normalize(normal-(viewMatrix*vec4(gBache.x,0.,gBache.y,0.)).xyz);')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*gMapa.r*uNoche*3.6;');
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*gMapa.r*uNoche*3.6;')
+          .replace('#include <output_fragment>', '#include <output_fragment>\ngl_FragColor.a=1.-.01*mv;'); // el prado no refleja cuando llueve (post.js)
       };
       const paso = 100, dx = 2 * hx / (nx - 1), dz = 2 * hz / (nz - 1), H = this.H;
       const normal = (a, b) => {
@@ -392,6 +413,8 @@
         g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
         g.setAttribute('uv', new THREE.BufferAttribute(T, 2));
         g.setIndex(I);
+        g.computeBoundingSphere();
+        for (const a of [...Object.values(g.attributes), g.index]) a.onUpload(function () { this.array = null; }); // las alturas se consultan en H
         const m = new THREE.Mesh(g, mat);
         m.receiveShadow = true;
         m.renderOrder = 1; // después de edificios y vías: evita pintar dos veces el mismo píxel

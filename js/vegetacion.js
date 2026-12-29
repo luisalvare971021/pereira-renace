@@ -179,7 +179,7 @@
       this.I.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
     // copa: lista de lóbulos {c, r:[x,y,z]}
-    copa(lobulos, tarjetas, lado, celdas, raraCelda, rara = 0) {
+    copa(lobulos, tarjetas, lado, celdas, raraCelda, rara = 0, rel = this.det ? 5 : 2) {
       const r = this.r, n = this.det ? tarjetas : Math.ceil(tarjetas * .30), L = lado * (this.det ? 1 : 1.72);
       const centro = new THREE.Vector3(); let y0 = 1e9, y1 = -1e9, peso = 0;
       for (const l of lobulos) {
@@ -216,7 +216,6 @@
           this.tarjeta(p, m, L * (.8 + r() * .45), flor ? raraCelda : celdas[r() * celdas.length | 0], nn, luz, .4 + alto * .6);
         }
         // relleno oscuro interior: evita que se vea el cielo a través de la copa
-        const rel = this.det ? 5 : 2;
         for (let i = 0; i < rel; i++) {
           m.set(r() - .5, r() - .5, r() - .5).normalize();
           p.copy(l.c).addScaledVector(m, l.r[1] * .25);
@@ -260,42 +259,56 @@
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   // Medidas en metros a escala 1. centro y radio definen el cuadro del impostor.
   const ESPECIES = [];
+  // Ramas que se abren y se vuelven a abrir; cada punta lleva un racimo de hojas de tamaño desigual y entre racimos queda aire.
+  // El azar es propio y no depende del nivel de detalle: la silueta es la misma de cerca y a media distancia.
+  function ramaje(m, semilla, o) {
+    const q = azar(semilla), racimos = [], pasos = 3;
+    const rama = (origen, rumbo, sube, largo, grueso, hijas) => {
+      const pts = [origen], rad = [grueso], p = origen.clone();
+      let r = rumbo, s = sube;
+      for (let i = 1; i <= pasos; i++) {
+        r += (q() - .5) * .55;
+        s += (q() - .5) * .30 + o.curva;
+        p.add(V3(Math.cos(r) * Math.cos(s), Math.sin(s), Math.sin(r) * Math.cos(s)).multiplyScalar(largo / pasos));
+        pts.push(p.clone());
+        rad.push(grueso * (1 - .60 * i / pasos));
+      }
+      if (m.det || hijas) m.tubo(pts, rad, m.det ? (hijas ? 6 : 4) : 3, CORTEZA, .82, .35);
+      for (let k = 0; k < hijas; k++) {
+        const de = pts[k % 2 ? pasos : pasos - 1];
+        rama(de, r + (k - (hijas - 1) / 2) * o.abre + (q() - .5) * .7, s + (q() - .5) * .55, largo * (.45 + q() * .32), grueso * .36, 0);
+      }
+      if (!hijas || q() < .35) {
+        const t = o.racimo * (.70 + q() * .62);
+        racimos.push({ c: p.clone(), r: [t, t * o.chato * (.85 + q() * .3), t * (.8 + q() * .4)] });
+      }
+    };
+    // fuste con raíz ensanchada y leve inclinación; de él salen las ramas a alturas distintas
+    const dx = (q() - .5) * .35, dz = (q() - .5) * .35, g = o.grueso, h = o.fuste, cima = o.cima || h;
+    const eje = [V3(0, -.6, 0), V3(0, .12, 0), V3(dx * .2, .55, dz * .2), V3(dx * .7, h * .6, dz * .5), V3(dx, h, dz)], rad = [g * 1.6, g * 1.32, g * 1.02, g * .86, g * .74];
+    if (cima > h) { eje.push(V3(dx * 1.6, (h + cima) / 2, dz * .6), V3(dx * .8, cima, dz * 1.4)); rad.push(g * .46, g * .16); }
+    m.tubo(eje, rad, m.det ? 9 : 5, CORTEZA, .9);
+    const giro = q() * 6.28;
+    for (let k = 0; k < o.ramas; k++) {
+      const t = k / Math.max(1, o.ramas - 1), y = h * (.86 + .14 * t) + (cima - h) * t * .72, d = cima > h ? 1 - t * .35 : 1;
+      rama(V3(dx * y / h, y, dz * y / h), giro + k * 2.39996 + (q() - .5) * .5, o.sube + (q() - .5) * .32 + t * .15, o.largo * d * (.82 + q() * .34), g * .46 * d, o.hijas);
+    }
+    if (cima > h) racimos.push({ c: V3(dx * .8, cima + .2, dz * 1.4), r: [o.racimo * .9, o.racimo * .9, o.racimo * .9] });
+    else rama(V3(dx, h - .05, dz), giro, 1.35, o.largo * .85, g * .42, o.hijas);
+    m.copa(racimos, o.hojas, o.lado, o.celdas, o.flor, o.flores || 0, m.det ? 2 : 1);
+  }
+
   ESPECIES[REDONDO] = {
-    centro: 4.7, radio: 5, copa: 3.7, arma: m => {
-      m.tubo([V3(0, -.6, 0), V3(.05, 1.2, 0), V3(.12, 2.6, .05), V3(.1, 4.2, .1)], [.34, .24, .19, .09], m.det ? 7 : 4, CORTEZA);
-      const l = [{ c: V3(0, 5.9, 0), r: [2.5, 2.1, 2.5] }, { c: V3(1.9, 4.9, .7), r: [1.75, 1.45, 1.7] }, { c: V3(-1.6, 5, 1.2), r: [1.8, 1.5, 1.75] }, { c: V3(-.9, 4.6, -1.8), r: [1.75, 1.4, 1.7] }, { c: V3(1.1, 5.3, -1.6), r: [1.5, 1.3, 1.5] }];
-      if (m.det) for (const q of l.slice(1)) m.tubo([V3(.1, 2.4, .05), V3(q.c.x * .5, 3.5, q.c.z * .5), q.c], [.13, .09, .03], 4, CORTEZA, .8);
-      m.copa(l, 185, 1.75, [HOJA_A, HOJA_A, HOJA_B]);
-    },
+    centro: 4.5, radio: 5, copa: 3.7, arma: m => ramaje(m, 31, { fuste: 2.3, grueso: .24, ramas: 5, hijas: 3, sube: .78, curva: .05, abre: 1.0, largo: 2.7, racimo: 1.25, chato: .72, hojas: 235, lado: 1.42, celdas: [HOJA_A, HOJA_A, HOJA_B] }),
   };
   ESPECIES[ALTO] = {
-    centro: 6.4, radio: 6.7, copa: 3.3, arma: m => {
-      m.tubo([V3(0, -.6, 0), V3(-.05, 2, .05), V3(.1, 4.6, .1), V3(.05, 8.6, 0)], [.36, .25, .19, .07], m.det ? 7 : 4, CORTEZA, 1.05);
-      const l = [{ c: V3(0, 9.6, 0), r: [1.9, 2.3, 1.9] }, { c: V3(.9, 7.6, .8), r: [2.1, 1.8, 2] }, { c: V3(-1.1, 7.1, -.6), r: [2.1, 1.8, 2.1] }, { c: V3(.4, 5.5, -1.1), r: [1.9, 1.4, 1.8] }, { c: V3(-.8, 5.3, 1.2), r: [1.7, 1.3, 1.7] }];
-      if (m.det) for (const q of l.slice(1)) m.tubo([V3(.05, q.c.y - 1.9, .05), q.c], [.1, .03], 4, CORTEZA, .8);
-      m.copa(l, 200, 1.7, [HOJA_B, HOJA_A]);
-    },
+    centro: 6.2, radio: 6.7, copa: 3.3, arma: m => ramaje(m, 57, { fuste: 3.3, cima: 9.4, grueso: .27, ramas: 8, hijas: 2, sube: .72, curva: .08, abre: 1.2, largo: 2.5, racimo: 1.25, chato: .80, hojas: 245, lado: 1.42, celdas: [HOJA_B, HOJA_A] }),
   };
   ESPECIES[SAMAN] = {
-    centro: 5.2, radio: 8.6, copa: 7.6, arma: m => {
-      m.tubo([V3(0, -.6, 0), V3(.05, 1.2, 0), V3(0, 2.7, 0)], [.62, .44, .40], m.det ? 8 : 5, CORTEZA, .85);
-      const l = [{ c: V3(0, 8.2, 0), r: [3.6, 1.5, 3.6] }];
-      for (let k = 0; k < 7; k++) {
-        const a = k * .8976 + .2 * Math.sin(k * 7), d = 4.5 + .6 * Math.sin(k * 3.1);
-        l.push({ c: V3(Math.cos(a) * d, 7.1 + .5 * Math.sin(k * 5), Math.sin(a) * d), r: [2.75, 1.15, 2.75] });
-      }
-      l.slice(1).forEach((q, k) => {
-        if (m.det || k % 2) m.tubo([V3(0, 2.4, 0), V3(q.c.x * .45, 4.9, q.c.z * .45), V3(q.c.x * .95, q.c.y - .2, q.c.z * .95)], [.27, .17, .05], m.det ? 5 : 3, CORTEZA, .8);
-      });
-      m.copa(l, 270, 2.15, [HOJA_FINA, HOJA_FINA, HOJA_A]);
-    },
+    centro: 5.0, radio: 8.6, copa: 7.6, arma: m => ramaje(m, 83, { fuste: 2.5, grueso: .44, ramas: 6, hijas: 4, sube: .66, curva: -.07, abre: .82, largo: 5.0, racimo: 1.95, chato: .40, hojas: 330, lado: 1.85, celdas: [HOJA_FINA, HOJA_FINA, HOJA_A] }),
   };
   ESPECIES[TULIPAN] = {
-    centro: 5.3, radio: 5.7, copa: 3.2, arma: m => {
-      m.tubo([V3(0, -.6, 0), V3(0, 2, .05), V3(.08, 6, 0)], [.32, .22, .08], m.det ? 7 : 4, CORTEZA, 1.1);
-      const l = [{ c: V3(0, 7.9, 0), r: [2.1, 2.1, 2.1] }, { c: V3(1.2, 6, .6), r: [1.9, 1.6, 1.8] }, { c: V3(-1.2, 5.8, .6), r: [1.8, 1.6, 1.8] }, { c: V3(0, 5.4, -1.4), r: [1.8, 1.5, 1.7] }];
-      m.copa(l, 170, 1.65, [HOJA_B], HOJA_FLOR, .34);
-    },
+    centro: 5.1, radio: 5.7, copa: 3.2, arma: m => ramaje(m, 119, { fuste: 2.7, cima: 7.6, grueso: .23, ramas: 7, hijas: 2, sube: .92, curva: .06, abre: 1.1, largo: 2.2, racimo: 1.12, chato: .86, hojas: 210, lado: 1.38, celdas: [HOJA_B], flor: HOJA_FLOR, flores: .30 }),
   };
   ESPECIES[PALMA_REAL] = {
     centro: 7.6, radio: 8.2, copa: 3, arma: m => {
@@ -335,14 +348,11 @@
     },
   };
   ESPECIES[ORNAMENTAL] = {
-    centro: 2.7, radio: 2.9, copa: 1.6, arma: m => {
-      m.tubo([V3(0, -.4, 0), V3(.03, 1.2, 0), V3(0, 2.6, 0)], [.11, .08, .05], m.det ? 6 : 3, CORTEZA, 1.1);
-      m.copa([{ c: V3(0, 3.55, 0), r: [1.5, 1.35, 1.5] }, { c: V3(.55, 3.05, .4), r: [1.05, .9, 1] }, { c: V3(-.6, 3.1, -.35), r: [1.05, .9, 1] }], 96, 1.02, [HOJA_CHICA]);
-    },
+    centro: 2.6, radio: 2.9, copa: 1.6, arma: m => ramaje(m, 149, { fuste: 1.35, grueso: .085, ramas: 4, hijas: 3, sube: .98, curva: .04, abre: .95, largo: 1.25, racimo: .62, chato: .80, hojas: 130, lado: .74, celdas: [HOJA_CHICA] }),
   };
   ESPECIES[ARBUSTO] = {
     centro: .8, radio: 1.7, copa: 1.3, arma: m => {
-      m.copa([{ c: V3(0, .75, 0), r: [1.05, .85, 1.05] }, { c: V3(.6, .55, .3), r: [.75, .65, .7] }, { c: V3(-.5, .5, -.4), r: [.75, .6, .75] }], 56, .85, [HOJA_CHICA, HOJA_A]);
+      m.copa([{ c: V3(.1, .80, -.05), r: [.62, .58, .66] }, { c: V3(.68, .50, .3), r: [.55, .46, .50] }, { c: V3(-.55, .52, -.42), r: [.60, .48, .52] }, { c: V3(-.38, .60, .52), r: [.46, .50, .44] }, { c: V3(.35, .42, -.68), r: [.48, .38, .50] }], 74, .66, [HOJA_CHICA, HOJA_A], null, 0, m.det ? 3 : 1);
     },
   };
 
@@ -629,7 +639,7 @@
             float lo=nivel(); vec4 ta=mix(textureLod(tCol,vA,lo),textureLod(tCol,vB,lo),vM);
             aFin=recorta(ta.a*(1.+lo*.22))*vVe; if(aFin<mix(.02,.5,uDuro)) discard;
             ta.rgb/=max(ta.a,.04); // el fondo del atlas es negro: se deshace la mezcla del borde
-            diffuseColor.rgb=ta.rgb*ta.rgb*vTi;`)
+            diffuseColor.rgb=ta.rgb*ta.rgb*vTi*vec3(.80,.86,.82);`)
           .replace('#include <normal_fragment_begin>', `
             float faceDirection=1.; vec4 tq=mix(textureLod(tNor,vA,lo),textureLod(tNor,vB,lo),vM); vec3 tn=tq.xyz/max(tq.a,.04)*2.-1.;
             vec3 normal=normalize(vR*tn.x+vU*tn.y+vF*tn.z);
@@ -678,7 +688,7 @@
           .replace('#include <map_fragment>', `
             vec4 tx=texture2D(map,vUv); vec2 px=vUv*vec2(textureSize(map,0)); float lo=max(0.,.5*log2(max(dot(dFdx(px),dFdx(px)),dot(dFdy(px),dFdy(px)))));
             aFin=mix(1.,recorta(tx.a*(1.+min(lo,6.)*.17)),vHo)*vVe; if(aFin<mix(.02,.5,uDuro)) discard;
-            diffuseColor.rgb=tx.rgb*vTi;`)
+            diffuseColor.rgb=tx.rgb*vTi*vec3(.80,.86,.82);`)
           .replace('#include <normal_fragment_begin>', `
             float faceDirection=1.; vec3 normal=normalize(vNormal);
             #if NUM_DIR_LIGHTS > 0

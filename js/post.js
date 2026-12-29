@@ -10,7 +10,7 @@ class Post {
     this.esc = new THREE.Scene(); this.esc.add(this.tri);
     // valores que ajusta ambiente()
     this.bruma = { color: new THREE.Color(), sol: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0), densidad: 3.5e-5, altura: 420 };
-    this.exposicion = 1; this.fuerzaBrillo = .06; this.fuerzaAO = 1; this.saturacion = 1.1; this.calidez = 0;
+    this.exposicion = 1; this.fuerzaBrillo = .06; this.fuerzaAO = 1; this.saturacion = 1.1; this.calidez = 0; this.mojado = 0;
     const comun = `precision highp float; varying vec2 uv; uniform sampler2D tProf; uniform vec4 uProy; uniform vec2 uCam;
       float lin(float z){ return uCam.x*uCam.y/(uCam.y-z*(uCam.y-uCam.x)); }              // distancia positiva al plano de cámara
       vec3 pos(vec2 u){ float d=lin(texture2D(tProf,u).x); return vec3((u*2.-1.)*uProy.xy*d,-d); }`;
@@ -30,9 +30,10 @@ class Post {
         vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b, abs(c.z)<abs(d.z)?c:d));
         float R=clamp(-p.z*.03,.7,14.), giro=az(gl_FragCoord.xy)*6.2831, s=0.;
         for(int i=0;i<12;i++){
-          float f=(float(i)+.5)/12., g=giro+float(i)*2.39996; vec2 o=vec2(cos(g),sin(g))*sqrt(f)*R/(-p.z)/uProy.xy*.5;
+          float f=(float(i)+.5)/12., g=giro+float(i)*2.39996; float q=mod(float(i),3.)<.5?max(.30,-p.z*.010):R; // una de cada tres muestras busca el contacto: pies, llantas, zócalos
+          vec2 o=vec2(cos(g),sin(g))*sqrt(f)*q/(-p.z)/uProy.xy*.5;
           o=clamp(o,-.12,.12); vec3 v=pos(uv+o)-p; float l=length(v)+1e-4;
-          s+=max(0.,dot(v/l,n)-.06)*(1.-smoothstep(R*.6,R*1.6,l));
+          s+=max(0.,dot(v/l,n)-.06)*(1.-smoothstep(q*.6,q*1.6,l))*(q<R?1.35:1.);
         }
         gl_FragColor=vec4(clamp(1.-s/12.*2.1,0.,1.),0.,0.,1.);
       }`, { ...this.uP, ...u({ uPx: new THREE.Vector2() }) });
@@ -47,15 +48,43 @@ class Post {
     this.mSube = mat(`uniform sampler2D tA,tB; uniform vec2 uPx;
       void main(){ vec3 c=vec3(0.); for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++) c+=texture2D(tA,uv+vec2(float(i),float(j))*uPx).rgb*(i==0?2.:1.)*(j==0?2.:1.);
         gl_FragColor=vec4(c/16.+texture2D(tB,uv).rgb,1.); }`, u({ tA: null, tB: null, uPx: new THREE.Vector2() }));
-    this.mFin = mat(`uniform sampler2D tCol,tAO,tBri; uniform float uAO,uBri,uExp,uSat,uCal,uDen,uAlt,uCy,uSuelo; uniform vec3 uBru,uBruSol,uSol; uniform mat4 uInv;
+    this.mFin = mat(`uniform sampler2D tCol,tAO,tBri; uniform float uAO,uBri,uExp,uSat,uCal,uDen,uAlt,uCy,uSuelo,uMoj; uniform vec3 uBru,uBruSol,uSol; uniform mat4 uInv;
       vec3 aces(vec3 x){ // ajuste de Stephen Hill (dominio público)
         x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x;
         x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081);
         return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.); }
+      #ifdef MOJADO
+      float az(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
+      float mota(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(az(i),az(i+vec2(1.,0.)),f.x),mix(az(i+vec2(0.,1.)),az(i+1.),f.x),f.y); }
+      // Piso mojado: refleja lo que hay en pantalla (fachadas, avisos y luces) con más fuerza en los charcos
+      vec3 espejo(vec3 c, vec3 p, float d){
+        vec3 n=normalize(cross(dFdx(p),dFdy(p))), alto=vec3(uInv[0][1],uInv[1][1],uInv[2][1]); float plano=smoothstep(.90,.985,dot(n,alto));
+        float mz=max(c.r,c.b); plano*=(1.-smoothstep(.0,.12,(c.g-mz*1.03)/(mz+.0004)))*(1.-smoothstep(90.,160.,d)); // el prado no refleja, tampoco con poca luz
+        plano*=smoothstep(.9965,.9995,texture2D(tCol,uv).a); if(plano<.01) return c; // los pisos que no reflejan anotan .99 en el alfa; menos no, porque lo usa el vidrio de los vehículos (personas.js)
+        vec3 w=(uInv*vec4(p,1.)).xyz, v=p/d; float charco=smoothstep(.50,.66,mota(w.xz*.33)*.6+mota(w.xz*1.1+7.)*.4), rugoso=mix(.038,.006,charco), g=az(gl_FragCoord.xy);
+        vec3 nn=normalize(alto+rugoso*.3*(vec3(g,fract(g*7.13),fract(g*3.71))*2.-1.)), r=reflect(v,nn);
+        float t=.25+.12*g, paso=.30; vec3 hay=vec3(0.); float si=0.;
+        for(int i=0;i<20;i++){
+          vec3 q=p+r*t; if(q.z>-.3) break; vec2 u=q.xy/(-q.z)/uProy.xy*.5+.5; if(u.x<0.||u.x>1.||u.y>1.||u.y<0.) break;
+          float zq=texture2D(tProf,u).x, falta=-q.z-lin(zq);
+          if(falta>0.&&falta<paso*1.6+.25&&zq<.99999){
+            float cerca=max(0.,t-paso/1.24), lejos=t; // se afina el punto de choque: así el reflejo no queda punteado
+            for(int k=0;k<5;k++){ float m=(cerca+lejos)*.5; vec3 qm=p+r*m; vec2 um=qm.xy/(-qm.z)/uProy.xy*.5+.5; if(-qm.z>lin(texture2D(tProf,um).x)) lejos=m; else cerca=m; }
+            t=lejos; q=p+r*t; u=q.xy/(-q.z)/uProy.xy*.5+.5;
+            vec2 e=vec2(.35,1.)*rugoso*.55*t/(-q.z)/uProy.xy; // la mancha se alarga hacia abajo y crece con la distancia: varias muestras en vez de puntos sueltos
+            for(int j=0;j<7;j++) hay+=min(texture2D(tCol,clamp(u+e*(float(j)-3.5+g)*.5,.001,.999)).rgb,vec3(4.))/7.;
+            vec2 k=smoothstep(vec2(0.),vec2(.10),min(u,1.-u)); si=k.x*k.y; break; }
+          paso*=1.24; t+=paso; }
+        float fr=.03+.97*pow(1.-max(dot(-v,nn),0.),5.); return mix(c,hay,si*plano*uMoj*clamp(fr*mix(.75,1.,charco)+.05*charco,0.,.85)); }
+      #endif
       void main(){
         vec3 c=texture2D(tCol,uv).rgb; float z=texture2D(tProf,uv).x;
         if(z<.99999){
-          vec3 p=pos(uv); float d=length(p); vec3 r=normalize((uInv*vec4(p,0.)).xyz);
+          vec3 p=pos(uv); float d=length(p);
+          #ifdef MOJADO
+          c=espejo(c,p,d);
+          #endif
+          vec3 r=normalize((uInv*vec4(p,0.)).xyz);
           float a=mix(1.,texture2D(tAO,uv).x,uAO*(1.-smoothstep(1500.,6000.,d)));
           c*=mix(vec3(a),vec3(1.),c*.35*step(a,1.));
           // bruma: decae con la altura; se integra a lo largo del rayo
@@ -70,7 +99,10 @@ class Post {
         c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
         c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)/255.;
         gl_FragColor=vec4(c,1.);
-      }`, { ...this.uP, ...u({ tCol: null, tAO: null, tBri: null, uAO: 1, uBri: 0, uExp: 1, uSat: 1, uCal: 0, uDen: 0, uAlt: 400, uCy: 0, uSuelo: 0, uBru: new THREE.Color(), uBruSol: new THREE.Color(), uSol: new THREE.Vector3(), uInv: new THREE.Matrix4() }) });
+      }`, { ...this.uP, ...u({ tCol: null, tAO: null, tBri: null, uAO: 1, uBri: 0, uExp: 1, uSat: 1, uCal: 0, uDen: 0, uAlt: 400, uCy: 0, uSuelo: 0, uMoj: 0, uBru: new THREE.Color(), uBruSol: new THREE.Color(), uSol: new THREE.Vector3(), uInv: new THREE.Matrix4() }) });
+    // El reflejo del piso mojado va en un sombreador aparte: dentro de un «if» Direct3D lo cobra aunque no llueva
+    this.mFinMojado = this.mFin.clone();
+    Object.assign(this.mFinMojado, { uniforms: this.mFin.uniforms, defines: { MOJADO: 1 } });
     const px = (v, f) => { const t = new THREE.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
     this.blanco = px([255, 255, 255, 255]); this.negro = px([0, 0, 0, 255]);
   }
@@ -95,8 +127,8 @@ class Post {
       for (let i = 0; i < 5; i++) { b.tA.value = s.texture; b.uPx.value.set(1 / s.width, 1 / s.height); b.uUmbral.value = i ? 0 : 1.1 / this.exposicion; this.paso(this.mBaja, this.niv[i]); s = this.niv[i]; }
       const q = this.mSube.uniforms; for (let i = 3; i >= 0; i--) { q.tA.value = s.texture; q.tB.value = this.niv[i].texture; q.uPx.value.set(1 / s.width, 1 / s.height); this.paso(this.mSube, this.sub[i]); s = this.sub[i]; } br = s.texture; }
     const f = this.mFin.uniforms, B = this.bruma; f.tCol.value = this.col.texture; f.tAO.value = ao; f.tBri.value = br; f.uAO.value = this.ao ? this.fuerzaAO : 0; f.uBri.value = this.fuerzaBrillo; f.uExp.value = this.exposicion; f.uSat.value = this.saturacion; f.uCal.value = this.calidez;
-    f.uDen.value = B.densidad; f.uAlt.value = B.altura; f.uCy.value = cam.position.y; f.uSuelo.value = suelo; f.uBru.value.copy(B.color); f.uBruSol.value.copy(B.sol); f.uSol.value.copy(B.dir); f.uInv.value.copy(cam.matrixWorld);
-    this.paso(this.mFin, null);
+    f.uDen.value = B.densidad; f.uAlt.value = B.altura; f.uCy.value = cam.position.y; f.uSuelo.value = suelo; f.uMoj.value = this.ao ? this.mojado : 0; f.uBru.value.copy(B.color); f.uBruSol.value.copy(B.sol); f.uSol.value.copy(B.dir); f.uInv.value.copy(cam.matrixWorld);
+    this.paso(f.uMoj.value > .01 ? this.mFinMojado : this.mFin, null);
   }
 }
 

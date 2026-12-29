@@ -23,8 +23,15 @@ const sonido = (() => {
   const filtro = (tipo, f, q, destino) => { const x = ctx.createBiquadFilter(); x.type = tipo; x.frequency.value = f; x.Q.value = q; x.connect(destino); return x; };
   const bucle = (bufer, destino) => { const s = ctx.createBufferSource(); s.buffer = bufer; s.loop = true; s.connect(destino); s.start(0, Math.random()); return s; };
 
+  // Abrir la salida de audio puede tomar un par de segundos la primera vez: se hace con la portada a la vista, no con el primer toque
+  let previo = null;
+  const abreAntes = () => {
+    if (!window.pereira?.listo) return setTimeout(abreAntes, 400);
+    setTimeout(() => { try { if (yo.on && !ctx) previo = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* se intenta de nuevo con el primer toque */ } }, 1500);
+  };
+  setTimeout(abreAntes, 1000);
   function arma() {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx = previo || new (window.AudioContext || window.webkitAudioContext)();
     const limite = ctx.createDynamicsCompressor();
     limite.threshold.value = -16;
     limite.connect(ctx.destination);
@@ -149,6 +156,39 @@ const sonido = (() => {
     const v = clamp(fuerza / 9, .15, .7);
     soplo(ruidoGrave, 'lowpass', 240, .8, .8 * v, .20);
     soplo(ruidoBlanco, 'bandpass', 950, .8, .10 * v, .12, .01);
+  };
+  // Pito de cada vehículo: suena mientras se sostiene y tiene un toque mínimo. La bicicleta lleva timbre.
+  const PITOS = { moto: [560, 566], carro: [415, 523], volqueta: [262, 330, 392] };
+  let bocina = null;
+  yo.pito = on => {
+    if (!on) {
+      const p = bocina;
+      bocina = null;
+      if (p) setTimeout(() => {
+        hacia(p.g.gain, 0, .025);
+        for (const o of p.o) o.stop(ahora() + .2);
+      }, Math.max(0, 170 - (performance.now() - p.t)));
+      return;
+    }
+    if (bocina) return;
+    despierta();
+    if (!listo()) return;
+    if (est.andar === 'bici') {
+      for (const t of [0, .16]) { nota(2350, .05, .55, t, 'sine', 2350, .002); nota(3890, .018, .3, t, 'sine', 3890, .002); }
+      return;
+    }
+    const f = PITOS[est.andar];
+    if (!f) return;
+    const g = ganancia(0, salida), x = filtro('lowpass', est.andar === 'volqueta' ? 1500 : 2300, .7, g);
+    bocina = { g, t: performance.now(), o: f.map(h => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = h;
+      o.connect(x);
+      o.start();
+      return o;
+    }) };
+    hacia(g.gain, .075, .012);
   };
   // 'logro': cierre sobrio de una misión. 'accion': respuesta corta. 'obra': martillo y material de construcción.
   yo.toca = cual => {

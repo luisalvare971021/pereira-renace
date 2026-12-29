@@ -1,14 +1,19 @@
 // Vías, cruces, andenes, puentes, pista del aeropuerto, alumbrado y agua.
 // Cada vía de OpenStreetMap se parte en tramos entre cruces. Andenes, bordillos y demarcación se recortan
-// en cada cruce y las esquinas se unen con una curva. La posición de postes, semáforos, cebras y andenes
-// es estimada: OpenStreetMap trae el eje de la vía, no esos elementos.
+// en cada cruce y las esquinas se unen con una curva. Los cruces peatonales, semáforos y reductores salen de
+// OpenStreetMap (datos/senales.js); el ancho de andenes, los postes y la demarcación entre cruces son estimados.
 'use strict';
 {
   const ALZA = .25;    // calzada sobre el terreno (r.q guarda la altura sin este valor)
   const ANDEN = .40;   // cara superior del andén
   const TESELA = 1500; // tamaño de las piezas que se descartan fuera de vista
-  const T = { calzada: 0, cruce: 1, anden: 2, separador: 3, sendero: 4, adoquin: 5, tierra: 6, pista: 7, rodaje: 8, concreto: 9, baranda: 10 };
+  const T = { calzada: 0, cruce: 1, anden: 2, separador: 3, sendero: 4, adoquin: 5, tierra: 6, pista: 7, rodaje: 8, concreto: 9, baranda: 10, reductor: 11 };
   const ANCHO_ANDEN = [2.2, 2.0, 1.5];
+  const FACHADA = 5.2;  // si hay una fachada a menos de esto del sardinel, el andén llega hasta ella
+  // Demarcación de cada tramo, empacada en un número (vB.z). z0 y z1: 0 nada, 1 cebra y pare, 2 pare, 3 media cebra
+  // (cruce a mitad de cuadra). f0 y f1: giros permitidos al llegar a cada extremo (1 izquierda, 2 derecho, 4 derecha).
+  const M = { uni: 4, z0: 8, z1: 32, carriles: 128, urb: 1024, rozaIzq: 2048, rozaDer: 4096, br: 8192, f0: 16384, f1: 131072, mega: 1048576, pinta: 2097152 };
+  const clavePunto = (x, z) => (Math.round(x * 5) + 32768) * 65536 + Math.round(z * 5) + 32768;
 
   // Pista 08/26 y calles de rodaje de Matecaña: ejes de OpenStreetMap en metros locales.
   const PISTA = [-2305.2, -59.7, -4304.6, 586.2];
@@ -35,20 +40,32 @@
 
   // Geometría en construcción de una tesela.
   class Lote {
-    constructor() { this.P = []; this.N = []; this.A = []; this.B = []; this.I = []; this.J = []; this.n = 0; }
+    constructor() { this.n = this.cabe = 0; this.P = this.N = this.A = this.B = null; this.I = []; this.J = []; this.crece(); }
+    // arreglos planos que se duplican al llenarse: con listas corrientes, la carga se iba en recoger basura
+    crece() {
+      const n = this.cabe = this.cabe * 2 || 1024, mas = (T, k, v) => { const a = new T(n * k); if (v) a.set(v); return a; };
+      this.P = mas(Float32Array, 3, this.P);
+      this.N = mas(Int8Array, 4, this.N);
+      this.A = mas(Float32Array, 4, this.A);
+      this.B = mas(Float32Array, 4, this.B);
+    }
     v(x, y, z, nx, ny, nz, u, s, w, t, a, b, c, d) {
-      this.P.push(x, y, z);
-      this.N.push(nx * 127, ny * 127, nz * 127, 0);
-      this.A.push(u, s, w, t);
-      this.B.push(a, b, c, d);
+      if (this.n === this.cabe) this.crece();
+      const { P, N, A, B } = this, i = this.n * 3, j = this.n * 4;
+      P[i] = x; P[i + 1] = y; P[i + 2] = z;
+      N[j] = nx * 127; N[j + 1] = ny * 127; N[j + 2] = nz * 127;
+      A[j] = u; A[j + 1] = s; A[j + 2] = w; A[j + 3] = t;
+      B[j] = a; B[j + 1] = b; B[j + 2] = c; B[j + 3] = d;
       return this.n++;
     }
   }
 
   // Muestra, de una lista larga de objetos fijos, solo los que están cerca de la cámara.
   class Cercanos extends THREE.InstancedMesh {
-    constructor(geo, mat, lista, radio, tope) {
+    // datos: cada elemento trae además cuatro números propios (posiciones 7 a 10), que el material lee en iD
+    constructor(geo, mat, lista, radio, tope, datos = false) {
       super(geo, mat, tope);
+      if (datos) geo.setAttribute('iD', this.iD = new THREE.InstancedBufferAttribute(new Float32Array(tope * 4), 4));
       this.radio = radio;
       this.celdas = new Map();
       for (const o of lista) {
@@ -72,6 +89,7 @@
       const tope = this.instanceMatrix.count;
       if (cerca.length > tope) { cerca.sort((a, b) => a[0] - b[0]); cerca.length = tope; }
       const a = this.aux;
+      this.antes?.(cerca);
       cerca.forEach(([, o], i) => {
         a.position.set(o[0], o[1], o[2]);
         a.rotation.set(0, o[3], 0);
@@ -79,7 +97,9 @@
         a.scale.set(e, o[5] || e, o[6] || e);
         a.updateMatrix();
         this.setMatrixAt(i, a.matrix);
+        if (this.iD) for (let k = 0; k < 4; k++) this.iD.array[i * 4 + k] = o[7 + k] || 0;
       });
+      if (this.iD) this.iD.needsUpdate = true;
       this.count = cerca.length;
       this.instanceMatrix.needsUpdate = true;
     }
@@ -103,14 +123,22 @@
   }
 
   const GLSL_VIA = `
-    varying vec4 vA; varying vec4 vB; varying vec3 vW; varying float vD;
-    uniform float uMojado,uNoche; uniform sampler2D uRuido,uMapa; uniform vec2 uCaja;
-    vec2 gBache=vec2(0.); float gRug=.93; bool gPlano=false;
+    varying vec4 vA; varying vec4 vB; varying vec3 vW; varying float vD; varying vec2 vMm; float vM; // vM: bits de marca, iguales en todo el triángulo
+    uniform float uMojado,uNoche,uFino; uniform sampler2D uRuido,uMapa,uMarcas; uniform vec2 uCaja;
+    vec2 gBache=vec2(0.); float gRug=.93, gMet=0.; bool gPlano=false;
+    // Las texturas se leen con derivadas explícitas: así cada píxel solo paga la rama de su propio acabado
+    vec2 gX, gY, gVx, gVy; vec4 gF; vec2 gFa;
+    vec4 grano(vec2 q,float s){ return texture2DGradEXT(uRuido,q/s,gX/s,gY/s); }
+    vec4 granoV(vec2 q,vec2 s){ return texture2DGradEXT(uRuido,q/s,gVx/s,gVy/s); }
     float azar(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5); }
     // cobertura de una línea de medio ancho h a distancia d, con antialias que conserva la energía
     float cob(float d,float h,float a){ return clamp((h-d)/a+.5,0.,1.)*min(1.,2.*h/a); }
     float caja2(vec2 q,vec2 c,vec2 h,vec2 a){ vec2 d=abs(q-c); return cob(d.x,h.x,a.x)*cob(d.y,h.y,a.y); }
     float bit(float m,float b){ return mod(floor(m/b),2.); }
+    // calco del atlas de demarcación: celda c, posición q (0..1 desde la punta) y su paso entre píxeles
+    float calco(vec2 c,vec2 celda,vec2 q,vec2 paso){
+      if(q.x<.01||q.x>.99||q.y<.01||q.y>.99) return 0.;
+      vec2 t=(c+q)*celda; return texture2DGradEXT(uMarcas,vec2(t.x,1.-t.y),vec2(paso.x*celda.x,0.),vec2(0.,paso.y*celda.y)).r; }
     // número de siete trazos (3 x 9 m) para la cabecera de la pista
     float cifra(vec2 q,float n,vec2 a){
       float r=0.; vec2 H=vec2(1.5,.38),V=vec2(.38,2.25);
@@ -122,91 +150,171 @@
       if(n!=2.) r=max(r,caja2(q,vec2(-1.12,2.1),V,a));
       if(n!=5.) r=max(r,caja2(q,vec2(-1.12,-2.1),V,a));
       return r; }
+    // Lo que se pinta al llegar a un cruce. ds: distancia al borde del cruce; der: metros a la derecha del eje en el
+    // sentido de llegada; llega: 1 si por ahí circulan los que llegan; g: giros permitidos.
+    float llegada(float z,float ds,float der,float llega,float g,float n,float lw,float hw,float uni,vec2 paso){
+      float r=0., au=abs(der);
+      if(z>.5&&au<hw-.22){
+        float barra=mix(cob(abs(fract(der)-.5),.25,paso.x),.5,smoothstep(.35,.9,paso.x));
+        if(z<1.5) r=barra*cob(abs(ds-2.),1.5,paso.y);
+        else if(z>2.5) r=barra*cob(abs(ds),1.75,paso.y);
+        float linea=z<1.5?4.7:z<2.5?1.1:3.5;
+        if(llega>.5) r=max(r,cob(abs(ds-linea),.21,paso.y));
+      }
+      if(uFino<.5||llega<.5||vD>90.) return r;
+      if(z>1.5&&z<2.5&&ds>1.9&&ds<4.9){ // PARE sobre la calzada
+        float x=uni>.5?der:der-hw*.5; r=max(r,calco(vec2(2.,1.),vec2(.25,.5),vec2(x/2.4+.5,(ds-1.9)/3.),vec2(paso.x/2.4,paso.y/3.)));
+      }
+      if(g>.5&&(ds>7.6&&ds<12.8||ds>27.6&&ds<32.8)){ // flecha de giro de cada carril
+        float x=uni>.5?(der+hw)/lw:der/lw, nl=uni>.5?n:n*.5, i=floor(x), t=g;
+        if(nl>1.5){ float iz=bit(g,1.), re=bit(g,2.), de=bit(g,4.);
+          t=i<.5?iz+2.*re:i>nl-1.5?2.*re+4.*de:2.*re;
+          if(t<.5) t=re>.5?2.:i<nl*.5?(iz>.5?1.:4.):(de>.5?4.:1.); }
+        float y=(ds<20.?ds-7.6:ds-27.6)/5.2;
+        r=max(r,calco(vec2(t,0.),vec2(.125,.5),vec2((x-i-.5)*lw/1.9+.5,y),vec2(paso.x/1.9,paso.y/5.2)));
+      }
+      return r; }
+    vec3 asfalto(vec2 p,float u,float v,float w,float tipo,float sem,vec2 pasoU,vec4 g0,vec4 g1,vec4 g2,float cerca,float medio){
+      float m=vM, cl=mod(m,4.), uni=bit(m,${M.uni}.), n=max(1.,mod(floor(m/${M.carriles}.),8.)), urb=bit(m,${M.urb}.), mega=bit(m,${M.mega}.), pinta=cl<1.5?1.:bit(m,${M.pinta}.), hw=w*.5;
+      float d0=vB.x, d1=vB.y, dc=min(d0,d1), ar=max(pasoU.x,pasoU.y);
+      float fin=tipo<.5?smoothstep(0.,17.,dc+(g2.r-.5)*9.):0.;             // 0 en el cruce: todos los tramos llegan al mismo tono
+      // tono: manchas grandes fijas al mundo, iguales a lado y lado de cada unión, más el carácter de la calle
+      float tono=.34+(g2.a-.5)*.34+(g2.r-.5)*.22+fin*((cl<.5?-.10:cl<1.5?-.03:.10)+(sem-.5)*.24);
+      vec3 b=mix(vec3(.049,.050,.052),vec3(.128,.124,.115),clamp(tono,0.,1.));
+      b*=(.92+.16*g1.a)*mix(1.,.60+.80*g0.g,cerca*.8);
+      float muy=uFino*(1.-smoothstep(5.,26.,vD)), arido=0.;
+      if(muy>0.){ vec4 g9=grano(p,.47); arido=g9.g; b*=mix(1.,.62+.76*g9.g,muy*.75); b=mix(b,vec3(.21,.20,.185),smoothstep(.78,.92,g9.r*.5+g9.g*.5)*muy*.35); }
+      float lw=w/n, x=(u+hw)/lw, f=abs(fract(x)-.5)*lw, vejez=clamp(.22+cl*.16+sem*.34,0.,1.);
+      if(mega>.5){ // carril del bus: losas de concreto
+        b=vec3(.205,.200,.186)*(.80+.30*g1.r)*(.86+.28*g2.a)*mix(1.,.76+.48*g0.g,cerca);
+        b*=1.-.55*cob(2.25-abs(fract(v/4.5)-.5)*4.5,.012,pasoU.y)*medio;
+        b*=1.-.22*exp(-pow((abs(u)-.92)/.30,2.))-.16*exp(-u*u/.14)*(.5+g1.r*.7);
+      } else if(tipo<.5){
+        float uso=cl<1.5?1.:.55;
+        b*=1.-.15*uso*fin*exp(-pow((f-.80)/.30,2.))*(.6+.8*g1.a);
+        b*=1.-.20*uso*exp(-f*f/.09)*(.35+g1.r*.9)*(.35+.65*smoothstep(26.,5.,dc));   // aceite, más donde se espera
+        if(uFino>.5&&medio>0.){
+          // parches de reparación cortados a mano
+          vec2 cel=vec2(floor(v/9.),floor((u+hw)/3.3)); float h=azar(cel+floor(sem*97.));
+          if(h>.88){ vec2 q=(vec2(fract(v/9.),fract((u+hw)/3.3))-.5)*vec2(9.,3.3)+(vec2(g1.r,g1.a)-.5)*.62+(vec2(g0.r,g0.a)-.5)*.13, t=vec2(.7+2.3*fract(h*41.),.40+.80*fract(h*97.)), d=abs(q)-t;
+            float e=max(d.x,d.y), den=(1.-smoothstep(-.03-ar,.03+ar,e))*fin*medio;
+            b=mix(b,mix(vec3(.058,.058,.060),vec3(.112,.108,.101),fract(h*613.))*(.86+.28*g0.r)*mix(1.,.62+.76*g0.g,cerca),den*.78);
+            b*=1.-.32*cob(abs(e),.016,ar)*step(.42,g0.a)*fin*cerca; }
+          // zanja de acueducto, a lo largo
+          float zj=fract(sem*57.31);
+          if(zj>.58){ float e=abs(u-(fract(sem*91.7)-.5)*max(.5,w-2.4)+(g1.r-.5)*.25)-.30, hay=smoothstep(.44,.50,textureLod(uRuido,vec2(v/190.,sem),0.).r)*fin*medio;
+            b=mix(b,b*mix(.76,1.20,fract(zj*31.)),(1.-smoothstep(-.02-ar,.02+ar,e))*hay); b*=1.-.25*cob(abs(e),.012,ar)*hay*cerca; }
+          // cuneta de concreto en calles de barrio
+          if(cl>1.5&&urb>.5&&fract(sem*23.7)>.5){ float e=hw-abs(u)-.34; b=mix(b,vec3(.19,.184,.17)*(.72+.45*g1.r)*mix(1.,.78+.44*g0.g,cerca)*(1.-.4*cob(1.5-abs(fract(v/3.)-.5)*3.,.01,pasoU.y)),(1.-smoothstep(-ar,ar,e))*.85*fin); b*=1.-.4*cob(abs(e),.01,ar)*fin*cerca; }
+          // tapas de alcantarilla
+          float ct=floor(v/29.), ht=azar(vec2(ct,floor(sem*211.)));
+          if(ht>.42&&dc>7.){ vec2 q=vec2(u-(fract(ht*17.)-.5)*(w-2.6)*.8,(fract(v/29.)-.5)*29.-(fract(ht*71.)-.5)*15.); float r=length(q), cu=max(abs(q.x),abs(q.y));
+            if(cu<1.){ b=mix(b,vec3(.155,.150,.139)*(.66+.6*g0.r),(1.-smoothstep(.56-ar,.56+ar,cu+(g0.a-.5)*.05))*.80);
+              float disco=1.-smoothstep(.325-ar,.325+ar,r); vec2 t2=abs(fract(q/.085)-.5); float rel=step(.30,max(t2.x,t2.y))*(1.-smoothstep(5.,14.,vD));
+              b=mix(b,vec3(.062,.058,.054)*(.80+.75*rel)*(.75+.5*g0.r),disco); b*=1.-.75*cob(abs(r-.34),.014,ar)-.4*cob(abs(r-.255),.008,ar)*cerca; gMet=disco*.5; gRug=mix(gRug,.55,disco); } }
+          // sumideros junto al sardinel
+          if(urb>.5){ float so=min(abs(dc-7.1),abs(fract(v/47.+sem)-.5)*47.), lu=hw-abs(u)-.27;
+            if(so<.6&&abs(lu)<.35){ float re=max(abs(lu)-.20,so-.44); b=mix(b,vec3(.17,.165,.155)*(.7+.5*g0.r),1.-smoothstep(.055-ar,.055+ar,re));
+              float ranura=cob(abs(fract(so/.088)-.5)*.088,.020,pasoU.y); b=mix(b,mix(vec3(.075,.070,.064),vec3(.004),ranura),1.-smoothstep(-ar,ar,re)); } }
+        }
+        b*=1.-.30*urb*smoothstep(.75,.03,hw-abs(u))*(.5+.8*g1.r)*fin;      // mugre junto al sardinel
+      }
+      // grietas finas, más en calles viejas
+      float gr=abs(gF.r-.5), ag=gFa.x+.0015;
+      if(mega<.5) b*=1.-.55*cob(gr,.0045,ag)*smoothstep(.42,.62,g1.a+vejez*.28)*cerca;
+      // ---- demarcación
+      float L=0., Y=0., gasto=mix(.50,.72,step(cl,1.5))+.36*smoothstep(.20,.52,g0.r*.5+g1.a*.5);
+      gasto*=1.-.35*smoothstep(.50,.72,g1.r)*fin;                          // pintura comida por tramos
+      gasto*=1.-.30*exp(-pow((f-.80)/.30,2.));                             // y por el paso de las llantas
+      if(tipo<.5&&dc>-2.2){
+        float z0=mod(floor(m/${M.z0}.),4.), z1=mod(floor(m/${M.z1}.),4.), ini=z0<.5?.4:z0<1.5?5.1:z0<2.5?1.5:3.9, fi=z1<.5?.4:z1<1.5?5.1:z1<2.5?1.5:3.9;
+        float zona=smoothstep(-pasoU.y,pasoU.y,min(d0-ini,d1-fi)), corr=min(z0>.5?d0-ini:99.,z1>.5?d1-fi:99.);
+        if(mega>.5){
+          Y=cob(abs(hw-.16-abs(u)),.07,pasoU.x)*zona;
+          Y=max(Y,cob(abs(abs(u)-hw+.16),.10,pasoU.x)*cob(abs(fract(v)-.5),.17,pasoU.y)*zona);
+          if(uFino>.5&&vD<90.){ float t=mod(v,52.), q=u/2.5+.5; vec2 ps=pasoU/vec2(2.5,3.2);
+            if(t>12.&&t<15.2) L=calco(vec2(0.,1.),vec2(.25,.5),vec2(q,1.-(t-12.)/3.2),ps);
+            if(t>16.4&&t<19.6) L=calco(vec2(1.,1.),vec2(.25,.5),vec2(q,1.-(t-16.4)/3.2),ps);
+            L*=zona; }
+        } else if(pinta>.5){
+          float raya=mix(cob(abs(fract(v/8.)-.5)*8.,1.5,pasoU.y),1.,step(corr,20.)*step(-.5,corr));
+          if(uni<.5){
+            float doble=n>2.5?1.:0.;
+            Y=doble>.5?cob(abs(abs(u)-.13),.06,pasoU.x):cob(abs(u),.06,pasoU.x)*(cl<1.5?raya:raya*.8); Y*=zona;
+            if(n>3.5){ float q=abs(fract(x+.5)-.5)*lw; L=cob(q,.06,pasoU.x)*raya*step(.6,abs(u))*step(abs(u),hw-1.)*zona; }
+          } else if(n>1.5){ float q=abs(fract(x+.5)-.5)*lw; L=cob(q,.06,pasoU.x)*raya*step(abs(u),hw-1.)*zona; }
+          if(cl<.5&&bit(m,u<0.?${M.rozaIzq}.:${M.rozaDer}.)<.5) L=max(L,cob(abs(abs(u)-hw+.38),.06,pasoU.x)*zona);
+        }
+        if(z0>.5||mod(floor(m/${M.f0}.),8.)>.5) L=max(L,llegada(z0,d0,-u,uni>.5?0.:step(.15,-u),uni>.5?0.:mod(floor(m/${M.f0}.),8.),n,lw,hw,uni,pasoU));
+        if(z1>.5||mod(floor(m/${M.f1}.),8.)>.5) L=max(L,llegada(z1,d1,u,uni>.5?1.:step(.15,u),mod(floor(m/${M.f1}.),8.),n,lw,hw,uni,pasoU));
+      }
+      if(tipo>6.5&&tipo<7.5){                                          // pista 08/26
+        float la=vB.x+vB.y, s=min(vB.x,vB.y); vec2 q=vec2(vB.x<vB.y?u:-u,s);
+        b=mix(b,vec3(.050),smoothstep(12.,0.,abs(u))*.5*smoothstep(.3,.7,g1.r*.5+.4));
+        b*=1.-.35*smoothstep(9.,1.,abs(abs(u)-4.))*smoothstep(480.,260.,s)*smoothstep(80.,200.,s)*(.6+.6*g2.a);
+        L=cob(abs(abs(u)-21.6),.45,pasoU.x);
+        if(s>75.) L=max(L,cob(abs(u),.30,pasoU.x)*cob(abs(fract((s-75.)/50.)-.3)*50.,15.,pasoU.y));
+        if(s<40.){ float k=abs(u)-1.8; L=max(L,step(0.,k)*step(k,19.2)*cob(abs(fract(k/3.2)-.5)*3.2,.9,pasoU.x)*cob(abs(s-21.),15.,pasoU.y)); }
+        bool este=vB.x<vB.y; vec2 a2=pasoU;                            // la geometría empieza en la cabecera 26
+        L=max(L,cifra(q-vec2(este?-3.2:-3.2,56.),este?2.:0.,a2)); L=max(L,cifra(q-vec2(3.2,56.),este?6.:8.,a2));
+        L=max(L,cob(abs(abs(u)-9.),3.,pasoU.x)*cob(abs(s-322.),22.,pasoU.y));
+        { float c0=s<320.?170.:470.; L=max(L,step(6.,abs(u))*step(abs(u),s<320.?14.5:11.2)*cob(abs(fract((abs(u)-6.)/2.9)-.45)*2.9,.9,pasoU.x)*cob(abs(s-c0),11.,pasoU.y)); }
+        gasto=.55+.45*g1.a;
+      }
+      if(tipo>7.5){ b=mix(b,vec3(.115,.113,.108),.6); Y=cob(abs(u),.10,pasoU.x); }
+      gasto*=mix(1.,.72+.42*arido,muy);                                // el árido asoma entre la pintura
+      b=mix(b,vec3(.60,.59,.56),L*gasto); b=mix(b,vec3(.58,.36,.045),Y*gasto);
+      gRug=mix(gRug,.80,max(L,Y));
+      if(cerca>0.&&uFino>.5) gBache=(vec2(grano(p+vec2(.03,0.),1.7).g,grano(p+vec2(0.,.03),1.7).g)-g0.g)*.5*cerca;
+      if(muy>0.) gBache+=(vec2(grano(p+vec2(.008,0.),.47).g,grano(p+vec2(0.,.008),.47).g)-arido)*.45*muy;
+      float charco=uMojado*smoothstep(.50,.66,g1.r*.7+g2.a*.3);
+      b*=1.-uMojado*(.38+.2*charco); gRug=mix(gRug,mix(.34,.04,charco),uMojado); gBache*=1.-uMojado*.8;
+      return b; }
+    // Andén. vM: 1 franja táctil, 2 acabado del centro, 4 sardinel amarillo junto al cruce. vB: rampa, distancia a la esquina.
+    vec3 anden(vec2 p,float u,float v,float w,float sem,vec2 pasoU,vec4 g0,vec4 g1,vec4 g2,float cerca){
+      if(u<-.01||u>w-.004){ // cara del sardinel y canto exterior: concreto, con la textura en vertical
+        gPlano=true; vec4 q=granoV(vec2(v,vW.y),vec2(2.3,1.7)); vec3 c=(u<0.?vec3(.285,.278,.262):vec3(.21,.202,.185))*(.70+.42*q.g)*(.8+.4*g1.r);
+        c*=1.-.4*cob(abs(fract(v)-.5),.007,pasoU.y)*step(u,0.); if(u<0.&&bit(vM,4.)>.5&&vB.y<9.) c=mix(c,vec3(.56,.36,.05),smoothstep(.30,.50,q.r*.45+g1.a*.55)*.8);
+        gRug=mix(.9,.5,uMojado); return c*(1.-.35*uMojado); }
+      float ar=max(pasoU.x,pasoU.y), centro=bit(vM,2.), tac=bit(vM,1.), fina=1.-smoothstep(.10,.45,ar), junta=0., tam=.40, h;
+      // en los barrios cada casa hace su propio pedazo de andén
+      float corr=v+sem*37., casa=floor(corr/7.3), hl=centro>.5?.1:azar(vec2(casa,floor(sem*53.)));
+      vec2 q=vec2(u-.17,v); vec3 base;
+      if(hl<.40){ base=centro>.5?(u<.86?vec3(.170,.164,.155):vec3(.262,.252,.234)):vec3(.235,.228,.212); }
+      else if(hl<.70){ tam=1.22; base=vec3(.268,.260,.242); }
+      else if(hl<.88){ tam=.30; base=vec3(.255,.142,.094); }
+      else { tam=.20; base=vec3(.215,.196,.172); q.x+=.1*mod(floor(q.y/.20),2.); }
+      vec2 j=(.5-abs(fract(q/tam)-.5))*tam; junta=max(cob(j.x,.0045,pasoU.x),cob(j.y,.0045,pasoU.y))*(tam>1.?1.:.75);
+      h=azar(floor(q/tam)+floor(sem*31.));
+      vec3 b=base*(1.+(h-.5)*(tam>1.?.10:.20)*(1.-smoothstep(.1,.42,ar)));
+      b=mix(b,b*vec3(1.05,1.,.92)*mix(.80,1.12,azar(vec2(casa,7.))),1.-centro);
+      if(centro<.5) junta=max(junta,cob(abs(fract(corr/7.3)-.5)*-7.3+3.65,.012,pasoU.y));
+      b*=1.-.46*junta*step(.17,u);
+      if(u<.17){ b=vec3(.300,.294,.278)*(1.-.40*cob(abs(fract(v)-.5),.007,pasoU.y));
+        if(bit(vM,4.)>.5&&vB.y<9.) b=mix(b,vec3(.56,.36,.05),smoothstep(.30,.50,g0.r*.45+g1.a*.55)*.85*smoothstep(9.,8.9,vB.y)); }
+      // franja táctil: guía con barras y, en las rampas, alerta con botones
+      if(tac>.5&&vB.x<.02){ float e=abs(u-1.27)-.20; if(e<.05){ float bar=cob(abs(fract((u-1.07)/.10)-.5)*.10,.017,pasoU.x);
+          vec3 ama=vec3(.47,.31,.055)*(.80+.34*g1.a)*(1.-.30*cob(.20-abs(fract(v/.40)-.5)*.40,.005,pasoU.y))*(1.+.26*(bar-.34)*fina);
+          b=mix(b,ama,(1.-smoothstep(-ar*.5,ar*.5,e))*(.72+.28*smoothstep(.25,.55,g1.r))); } }
+      if(vB.x>.02&&u>.17){ b=mix(b,vec3(.262,.254,.238),.8); float e=abs(u-.62)-.40; vec2 t=fract(vec2(u,v)/.066)-.5; float bo=1.-smoothstep(.22,.34,length(t));
+          b=mix(b,vec3(.47,.31,.055)*(.78+.36*g1.a)*(1.+.30*(bo-.4)*(1.-smoothstep(.02,.06,ar))),(1.-smoothstep(-ar*.5,ar*.5,e))*smoothstep(.55,.62,vB.x)); }
+      b*=(.72+.44*g1.r)*(.86+.28*g2.a)*mix(1.,.78+.44*g0.g,cerca);
+      b*=1.-.20*smoothstep(.58,.80,g1.a)*cerca;                            // manchas
+      b=mix(b,vec3(.050,.060,.030),smoothstep(.55,.85,g1.r*.6+g0.a*.4)*smoothstep(w-.75,w-.25,u)*.45);  // verdín contra la fachada
+      if(uFino>.5&&vD<30.){ float gr=abs(gF.a-.5); b*=1.-.45*cob(gr,.004,gFa.y+.0015)*smoothstep(.50,.66,g1.r)*(1.-smoothstep(12.,30.,vD));
+        gBache=(vec2(grano(p+vec2(.02,0.),.9).g,grano(p+vec2(0.,.02),.9).g)-grano(p,.9).g)*.22*(1.-smoothstep(8.,30.,vD)); }
+      gRug=mix(.88,.40,uMojado); return b*(1.-.32*uMojado); }
     vec3 superficie(){
       vec2 p=vW.xz, pasoU=max(fwidth(vA.xy),vec2(.002));
       float u=vA.x, v=vA.y, w=vA.z, tipo=floor(vA.w+.5), sem=vB.w;
-      float cerca=1.-smoothstep(25.,110.,vD), medio=1.-smoothstep(120.,600.,vD);
-      vec4 g0=texture2D(uRuido,p/1.7), g1=texture2D(uRuido,p/11.3), g2=texture2D(uRuido,p/83.);
+      float cerca=1.-smoothstep(25.,110.,vD), medio=1.-smoothstep(120.,420.,vD);
+      vec4 g0=texture2D(uRuido,p/1.7), g1=texture2D(uRuido,p/11.3), g2=texture2D(uRuido,mat2(.8,.6,-.6,.8)*p/83.);
+      gF=texture2D(uRuido,p/6.1); gFa=fwidth(gF.ra);
       vec3 b=vec3(0.);
-      if(tipo<1.5||tipo>6.5&&tipo<8.5){                                   // asfalto
-        float m=floor(vB.z+.5), cl=mod(m,4.), uni=bit(m,4.), n=max(1.,mod(floor(m/32.),8.)), urb=bit(m,256.), hw=w*.5;
-        float fin=tipo<.5?smoothstep(0.,5.,min(vB.x,vB.y)):0.;            // 0 en el cruce: todos los tramos se ven iguales
-        float vejez=cl<.5?.12+sem*.25:cl<1.5?.22+sem*.38:.40+sem*.55;
-        b=mix(vec3(.056,.057,.059),vec3(.118,.115,.108),mix(.34,vejez,fin));
-        b*=(.84+.32*g2.r)*(.90+.20*g1.a);
-        b*=mix(1.,.62+.76*g0.g,cerca*.8);
-        float lw=w/n, x=(u+hw)/lw, f=abs(fract(x)-.5)*lw;
-        if(tipo<.5){
-          float uso=cl<1.5?1.:.45;
-          b*=1.-.13*uso*fin*exp(-pow((f-.82)/.34,2.));
-          b*=1.-.16*uso*fin*exp(-f*f/.10)*(.5+g1.r*.7);
-          // parches rectangulares de reparación
-          vec2 cel=vec2(floor(v/8.),floor((u+hw)/3.1)); float h=azar(cel+floor(sem*97.));
-          if(h>.90&&medio>0.){ vec2 q=(vec2(fract(v/8.)*8.,fract((u+hw)/3.1)*3.1)-vec2(4.,1.5)), t=vec2(1.1+2.4*fract(h*41.),.5+.8*fract(h*97.));
-            vec2 d=abs(q)-t; float e=max(d.x,d.y), dentro=1.-smoothstep(-pasoU.y,pasoU.y,e); 
-            b*=mix(1.,mix(.70,1.16,step(.965,h)),dentro*fin*medio); b*=1.-.45*cob(abs(e),.03,max(pasoU.x,pasoU.y))*fin*medio; }
-          // mugre junto al bordillo
-          b*=1.-.26*urb*smoothstep(.7,.05,hw-abs(u))*(.6+.6*g1.r)*fin;
-        }
-        // grietas finas
-        float gr=abs(texture2D(uRuido,p/6.1).r-.5); float ag=fwidth(gr)+.0015;
-        b*=1.-.5*cob(gr,.0045,ag)*smoothstep(.42,.62,g1.a+vejez*.25)*cerca;
-        float L=0.,Y=0.; float d0=vB.x,d1=vB.y;
-        float gasto=.62+.38*smoothstep(.22,.5,g0.r*.5+g1.a*.5);
-        if(tipo<.5&&cl<1.5&&min(d0,d1)>0.){
-          float z0=bit(m,8.), z1=bit(m,16.), ini=z0>.5?5.2:.4, fi=z1>.5?5.2:.4;
-          float zona=cob(0.,1.,.01)*smoothstep(-pasoU.y,pasoU.y,min(d0-ini,d1-fi));
-          if(uni<.5){
-            float doble=n>2.5?1.:0., cercaCruce=1.-step(22.,min(d0-ini,d1-fi));
-            float raya=mix(cob(abs(fract(v/7.5)-.5)*7.5,1.5,pasoU.y),1.,max(cercaCruce,doble));
-            Y=doble>.5?cob(abs(abs(u)-.13),.06,pasoU.x):cob(abs(u),.065,pasoU.x)*raya; Y*=zona;
-            if(n>3.5){ float q=abs(fract(x+.5)-.5)*lw; L=cob(q,.06,pasoU.x)*cob(abs(fract(v/7.5)-.5)*7.5,1.5,pasoU.y)*step(.6,abs(u))*step(abs(u),hw-1.)*zona; }
-          } else if(n>1.5){ float q=abs(fract(x+.5)-.5)*lw; L=cob(q,.06,pasoU.x)*cob(abs(fract(v/7.5)-.5)*7.5,1.5,pasoU.y)*step(abs(u),hw-1.)*zona; }
-          if(cl<.5&&bit(m,u<0.?512.:1024.)<.5) L=max(L,cob(abs(abs(u)-hw+.38),.06,pasoU.x)*zona);
-          // cebra y línea de pare
-          float ds=z0>.5&&d0<6.?d0:z1>.5&&d1<6.?d1:99.; bool alInicio=z0>.5&&d0<6.;
-          if(ds<6.&&abs(u)<hw-.25){
-            float raya=cob(abs(fract(u/1.0)-.5),.25,pasoU.x);
-            raya=mix(raya,.5,smoothstep(.35,.9,pasoU.x));
-            L=max(L,raya*cob(abs(ds-2.),1.5,pasoU.y));
-            bool entra=alInicio?(uni<.5&&u<-.2):(uni>.5||u>.2);
-            if(entra) L=max(L,cob(abs(ds-4.7),.22,pasoU.y));
-          }
-        }
-        if(tipo>6.5&&tipo<7.5){                                          // pista 08/26
-          float la=vB.x+vB.y, s=min(vB.x,vB.y); vec2 q=vec2(vB.x<vB.y?u:-u,s);
-          b=mix(b,vec3(.050),smoothstep(12.,0.,abs(u))*.5*smoothstep(.3,.7,g1.r*.5+.4));
-          b*=1.-.35*smoothstep(9.,1.,abs(abs(u)-4.))*smoothstep(480.,260.,s)*smoothstep(80.,200.,s)*(.6+.6*g2.a);
-          L=cob(abs(abs(u)-21.6),.45,pasoU.x);
-          if(s>75.) L=max(L,cob(abs(u),.30,pasoU.x)*cob(abs(fract((s-75.)/50.)-.3)*50.,15.,pasoU.y));
-          if(s<40.){ float k=abs(u)-1.8; L=max(L,step(0.,k)*step(k,19.2)*cob(abs(fract(k/3.2)-.5)*3.2,.9,pasoU.x)*cob(abs(s-21.),15.,pasoU.y)); }
-          bool este=vB.x<vB.y; vec2 a2=pasoU;                            // la geometría empieza en la cabecera 26
-          L=max(L,cifra(q-vec2(este?-3.2:-3.2,56.),este?2.:0.,a2)); L=max(L,cifra(q-vec2(3.2,56.),este?6.:8.,a2));
-          L=max(L,cob(abs(abs(u)-9.),3.,pasoU.x)*cob(abs(s-322.),22.,pasoU.y));
-          { float c0=s<320.?170.:470.; L=max(L,step(6.,abs(u))*step(abs(u),s<320.?14.5:11.2)*cob(abs(fract((abs(u)-6.)/2.9)-.45)*2.9,.9,pasoU.x)*cob(abs(s-c0),11.,pasoU.y)); }
-          gasto=.55+.45*g1.a;
-        }
-        if(tipo>7.5){ b=mix(b,vec3(.115,.113,.108),.6); Y=cob(abs(u),.10,pasoU.x); }
-        b=mix(b,vec3(.62,.61,.58),L*gasto); b=mix(b,vec3(.58,.36,.045),Y*gasto);
-        gRug=.94-.12*max(L,Y);
-        gBache=(vec2(texture2D(uRuido,(p+vec2(.03,0.))/1.7).g,texture2D(uRuido,(p+vec2(0.,.03))/1.7).g)-g0.g)*.5*cerca;
-        float charco=uMojado*smoothstep(.50,.66,g1.r*.7+g2.a*.3);
-        b*=1.-uMojado*(.38+.2*charco); gRug=mix(gRug,mix(.34,.04,charco),uMojado); gBache*=1.-uMojado*.8;
-        return b;
-      }
-      if(tipo<2.5){                                                      // andén: bordillo, losetas y mugre
-        gPlano=u<-.01;
-        float bord=u<.17?1.:0.;
-        vec2 q=vec2(u-.17,v); vec2 j=abs(fract(q/.42)-.5)*.42; float junta=max(cob(.21-j.x,.006,pasoU.x),cob(.21-j.y,.006,pasoU.y));
-        vec2 j2=abs(fract(q/vec2(9.,2.52))-.5)*vec2(9.,2.52); junta=max(junta,cob(1.26-j2.y,.012,pasoU.y)*1.2);
-        float h=azar(floor(q/.42)+floor(sem*31.));
-        vec3 base=mix(vec3(.245,.236,.222),vec3(.275,.235,.200),step(.72,sem));
-        b=base*(1.+(h-.5)*.16*(1.-smoothstep(.1,.42,pasoU.x)))*(1.-.42*junta);
-        if(bord>.5){ b=vec3(.30,.295,.28)*(1.-.35*cob(abs(fract(v)-.5),.008,pasoU.y)); }
-        b*=(.74+.40*g1.r)*(.86+.28*g2.a)*mix(1.,.80+.40*g0.g,cerca);
-        b*=1.-.12*smoothstep(.60,.80,g1.a)*cerca;
-        gRug=mix(.90,.40,uMojado); b*=1.-.32*uMojado; return b;
-      }
+      if(tipo<1.5||tipo>6.5&&tipo<8.5) return asfalto(p,u,v,w,tipo,sem,pasoU,g0,g1,g2,cerca,medio);
+      if(tipo<2.5) return anden(p,u,v,w,sem,pasoU,g0,g1,g2,cerca);
+      if(tipo>10.5){                                                     // reductor de velocidad
+        float r=fract((abs(u)+v*.9)/1.1); b=mix(vec3(.052,.052,.054),vec3(.58,.37,.05)*(.62+.5*g1.a),smoothstep(-.02,.02,r-.5)*smoothstep(1.,.98,r))*(.78+.4*g0.g); gRug=.8; return b*(1.-.4*uMojado); }
       if(tipo<3.5){                                                      // separador con pasto
         gPlano=u<-.01; float bord=u<.18?1.:0.;
         vec3 pasto=vec3(.060,.084,.024)*(.55+.9*g1.r)*mix(1.,.55+.9*g0.r,cerca)*mix(1.,.7+.6*g0.g,cerca);
@@ -229,30 +337,41 @@
         gRug=.98; return b*(1.-.35*uMojado);
       }
       gPlano=true;                                                       // concreto estructural
-      b=vec3(.33,.325,.31)*(.78+.30*g1.a)*(.88+.24*g2.r); b*=1.-.30*smoothstep(.45,.75,texture2D(uRuido,vec2(v/5.,vW.y/40.)).r)*step(.5,abs(u));
+      b=vec3(.33,.325,.31)*(.78+.30*g1.a)*(.88+.24*g2.r); b*=1.-.30*smoothstep(.45,.75,granoV(vec2(v,vW.y),vec2(5.,40.)).r)*step(.5,abs(u));
       if(tipo>9.5) b=vec3(.10,.115,.12);
       gRug=.88; return b*(1.-.2*uMojado);
     }`;
 
+  // herramientas que también usa mobiliario.js
+  Ciudad.Cercanos = Cercanos;
+  Ciudad.une = une;
+  Ciudad.clavePunto = clavePunto;
+  Ciudad.ALTO_VIA = { ALZA, ANDEN };
+
   mezcla(class {
     // ---- índice de calzadas para saber qué puntos caen dentro de otra vía
     indexaCalzadas(tramos) {
-      const C = 24, celdas = new Map();
-      for (const t of tramos) for (let i = 1; i < t.X.length; i++) {
-        const s = { t, ax: t.X[i - 1], az: t.Z[i - 1], bx: t.X[i], bz: t.Z[i], h: t.r.w / 2, i }, m = s.h + 1;
-        for (let a = Math.floor((Math.min(s.ax, s.bx) - m) / C); a <= Math.floor((Math.max(s.ax, s.bx) + m) / C); a++) for (let b = Math.floor((Math.min(s.az, s.bz) - m) / C); b <= Math.floor((Math.max(s.az, s.bz) + m) / C); b++) {
+      // cada pedazo guarda aquí x, z, avance en x y en z, largo al cuadrado y medio ancho: como campos sueltos pesaban decenas de MB
+      const C = 24, celdas = new Map(), K = new Float64Array(tramos.reduce((n, t) => n + t.X.length - 1, 0) * 6);
+      let k6 = 0;
+      for (const t of tramos) for (let i = 1; i < t.X.length; i++, k6 += 6) {
+        const ax = t.X[i - 1], az = t.Z[i - 1], bx = t.X[i], bz = t.Z[i], dx = bx - ax, dz = bz - az, h = t.r.w / 2, s = { t, i, k: k6, br: !!t.r.br }, m = h + 1;
+        K[k6] = ax; K[k6 + 1] = az; K[k6 + 2] = dx; K[k6 + 3] = dz; K[k6 + 4] = dx * dx + dz * dz || 1; K[k6 + 5] = h;
+        for (let a = Math.floor((Math.min(ax, bx) - m) / C); a <= Math.floor((Math.max(ax, bx) + m) / C); a++) for (let b = Math.floor((Math.min(az, bz) - m) / C); b <= Math.floor((Math.max(az, bz) + m) / C); b++) {
           const k = a * 4096 + b;
           let l = celdas.get(k);
           if (!l) celdas.set(k, l = []);
           l.push(s);
         }
       }
-      return (x, z, propio, puente, margen = 0) => {
-        for (const s of celdas.get(Math.floor(x / C) * 4096 + Math.floor(z / C)) || []) {
-          if (s.t === propio || (puente !== undefined && !!s.t.r.br !== puente)) continue;
-          const dx = s.bx - s.ax, dz = s.bz - s.az, t = clamp(((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-          const ex = x - s.ax - dx * t, ez = z - s.az - dz * t, R = s.h + margen;
-          if (ex * ex + ez * ez < R * R) return { s, t, d: Math.sqrt(ex * ex + ez * ez) };
+      for (const [k, l] of celdas) celdas.set(k, l.slice()); // sin los puestos de reserva
+      return (x, z, propio, puente, margen = 0, solo = null) => {
+        const l = celdas.get(Math.floor(x / C) * 4096 + Math.floor(z / C));
+        if (l) for (let i = 0; i < l.length; i++) {
+          const s = l[i];
+          if (s.t === propio || (puente !== undefined && s.br !== puente) || solo && !solo(s.t)) continue;
+          const k = s.k, X = x - K[k], Z = z - K[k + 1], t = clamp((X * K[k + 2] + Z * K[k + 3]) / K[k + 4], 0, 1), ex = X - K[k + 2] * t, ez = Z - K[k + 3] * t, R = K[k + 5] + margen, d = ex * ex + ez * ez;
+          if (d < R * R) return { s, t, d: Math.sqrt(d) };
         }
         return null;
       };
@@ -297,13 +416,14 @@
     // Una pasarela peatonal sobre una calle sube por escaleras hasta dejar paso a los vehículos.
     // r.sube = [metros que se levanta el tramo central, fracción del largo que ocupa cada escalera]
     elevaPasarelas(U, puentes) {
-      const LIBRE = 5.3, calles = U.filter(q => !q.br && q.cl < 3);
+      const LIBRE = 5.3, caja = p => [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
+      const todas = U.filter(q => !q.br && q.cl < 3).map(q => [q, ...caja(q.p)]);
       for (const r of puentes) {
         if (r.cl < 4 || r.viaducto || r.a.v.length > 1 || r.b.v.length > 1) continue;
-        const caja = p => [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
         const [x0, x1, z0, z1] = caja(r.p), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
         // el andén de un puente vehicular se queda a su nivel
         if (puentes.some(q => q.cl < 4 && q.p.some((b, i) => i && lejosDe(mx, mz, q.p[i - 1], b) < 14))) continue;
+        const calles = todas.filter(q => q[2] >= x0 && q[1] <= x1 && q[4] >= z0 && q[3] <= z1).map(q => q[0]);
         let falta = 0, escalera = .5, s = 0;
         for (let i = 1; i < r.p.length; i++) {
           const a = r.p[i - 1], b = r.p[i], l = largo(a, b);
@@ -344,28 +464,86 @@
       return n > 5;
     }
 
+    // Cruces peatonales, semáforos y pares de OpenStreetMap, llevados al vértice de la vía que les corresponde.
+    // this.marcas: vértice -> { c: 2 cruce con semáforo, 1 marcado, 0 sin marcar, -1 ninguno; s: semáforo; p: pare }
+    leeSenales() {
+      const S = this.d.senales || {}, marcas = this.marcas = new Map(), grado = new Map(), vertices = new Set();
+      for (const r of this.V) {
+        r.mega = r.cl === 3 && this.m.names[r.nm] === 'Megabus';
+        if (r.cl > 3) continue;
+        const calle = r.cl < 3 || r.mega;
+        r.nodo.forEach((k, i) => { vertices.add(k); if (calle) grado.set(k, (grado.get(k) || 0) + (i > 0) + (i < r.nodo.length - 1)); });
+      }
+      const pon = (x, z, q) => {
+        let mejor = null, d = 9;
+        const X = Math.round(x * 5) + 32768, Z = Math.round(z * 5) + 32768;
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a * a + b * b < d && vertices.has((X + a) * 65536 + Z + b)) { d = a * a + b * b; mejor = (X + a) * 65536 + Z + b; }
+        if (mejor === null) return;
+        const m = marcas.get(mejor) || { c: -1, s: false, p: 0 };
+        marcas.set(mejor, Object.assign(m, q, { c: Math.max(m.c, q.c ?? -1) }));
+      };
+      for (const [x, z, c] of S.cruce || []) pon(x, z, { c });
+      for (const [x, z] of S.semaforo || []) pon(x, z, { s: true });
+      for (const [x, z, d] of S.pare || []) pon(x, z, { p: d || 2 });
+      // cruces a mitad de cuadra: lejos de cualquier esquina; ahí también se parte la vía
+      const rejilla = new Map(), clave = (x, z) => Math.floor(x / 30) * 4096 + Math.floor(z / 30);
+      const sitio = k => { const Z = k % 65536; return [((k - Z) / 65536 - 32768) / 5, (Z - 32768) / 5]; };
+      for (const [k, g] of grado) if (g > 2) { const [x, z] = sitio(k), c = clave(x, z); if (rejilla.has(c)) rejilla.get(c).push([x, z]); else rejilla.set(c, [[x, z]]); }
+      this.medios = new Set();
+      for (const [k, m] of marcas) {
+        if (m.c < 1 || grado.get(k) !== 2) continue;
+        const [x, z] = sitio(k);
+        let cerca = false;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of rejilla.get(clave(x + a * 30, z + b * 30)) || []) if (Math.hypot(q[0] - x, q[1] - z) < 26) cerca = true;
+        if (!cerca) this.medios.add(k);
+      }
+      // ¿hay cruces dibujados en el mapa a menos de 70 m? Si los hay y no dicen semáforo, no se inventa uno
+      const datos = [...(S.cruce || []), ...(S.semaforo || [])];
+      this.hayDatos = (x, z) => datos.some(q => Math.abs(q[0] - x) < 70 && Math.abs(q[1] - z) < 70);
+    }
+
     // Parte las vías en tramos entre cruces y muestrea su eje.
     trazaTramos() {
       const grado = new Map();
       for (const r of this.V) if (r.cl < 4) r.nodo.forEach((k, i) => grado.set(k, (grado.get(k) || 0) + (i > 0) + (i < r.nodo.length - 1)));
+      // donde solo se juntan dos trozos, casi en línea, comparten la normal: así no queda una cuña abierta por fuera de la curva
+      const junta = new Map(), une = (k, q) => { const l = junta.get(k); if (l) l.push(q); else junta.set(k, [q]); };
+      for (const r of this.V) if (r.cl < 4) r.nodo.forEach((k, i) => {
+        if (grado.get(k) !== 2) return;
+        if (i) une(k, r.p[i - 1]);
+        if (i < r.nodo.length - 1) une(k, r.p[i + 1]);
+      });
+      const sigue = (k, c, propio) => { // el punto que sigue al otro lado del nodo, si el quiebre es suave
+        const o = junta.get(k)?.find(q => largo(q, propio) > .02);
+        if (!o) return null;
+        const a = largo(propio, c) || 1, b = largo(c, o) || 1;
+        return ((c[0] - propio[0]) * (o[0] - c[0]) + (c[1] - propio[1]) * (o[1] - c[1])) / (a * b) > .89 ? o : null;
+      };
       const tramos = [], nodos = new Map();
       let semilla = 0;
       for (const r of this.V) {
         r.q = [];
         let s0 = 0, ini = 0;
         for (let i = 1; i < r.p.length; i++) {
-          const corta = i === r.p.length - 1 || (r.cl < 4 && grado.get(r.nodo[i]) > 2);
+          const corta = i === r.p.length - 1 || (r.cl < 4 && (grado.get(r.nodo[i]) > 2 || this.medios.has(r.nodo[i])));
           if (!corta) continue;
           const nuevo = (p, k0, k1, s0) => {
-            const t = { r, p, k0, k1, s0, sem, ini: [0, 0], fin: [0, 0], X: [], Z: [], NX: [], NZ: [], S: [], Y: [] };
-            this.muestrea(t);
+            const t = { r, p, k0, k1, s0, sem, ini: [0, 0], fin: [0, 0], X: [], Z: [], NX: [], NZ: [], S: [], Y: [], os: null, z0: 0, z1: 0, f0: 0, f1: 0, d0: -8, d1: -8, b0: null, b1: null, urb: false, pinta: false, orden: 0, ancho: null, borde: null, puntas: null, hay: null, separa: null, postes: null };
+            this.muestrea(t, r.cl < 4 && k0 !== null ? sigue(k0, p[0], p[1]) : null, r.cl < 4 && k1 !== null ? sigue(k1, p[p.length - 1], p[p.length - 2]) : null);
             return t;
           };
           const p = r.p.slice(ini, i + 1), sem = rnd(++semilla), entero = nuevo(p, r.nodo[ini], r.nodo[i], s0);
+          const os = [];
+          if (r.cl < 4) for (let j = ini, s = 0; j <= i; j++) {
+            if (j > ini) s += largo(r.p[j - 1], r.p[j]);
+            const m = this.marcas.get(r.nodo[j]);
+            if (m) os.push([s, m]);
+          }
           ini = i;
           if (entero.L >= .3) {
             const trozos = this.fueraDeEdificios(entero);
             for (const t of trozos ? trozos.map(q => nuevo(q.p, q.desde ? null : entero.k0, q.hasta ? null : entero.k1, s0 + q.s)) : [entero]) {
+              if (os.length) t.os = os.map(([s, m]) => [s + s0 - t.s0, m]).filter(q => q[0] > -.5 && q[0] < t.L + .5);
               tramos.push(t);
               if (r.cl < 4) for (const [k, e] of [[t.k0, 0], [t.k1, 1]]) {
                 if (k === null) continue; // termina antes de un edificio, no en un cruce
@@ -416,15 +594,16 @@
     }
 
     // Eje con normales en inglete; añade puntos solo donde el terreno se quiebra.
-    muestrea(t) {
+    // antes y luego: puntos vecinos fuera del tramo, cuando la calle sigue de largo en ese extremo
+    muestrea(t, antes, luego) {
       const p = t.p, n = p.length, r = t.r, h = r.w / 2, normales = [];
       for (let i = 0; i < n; i++) {
-        const a = p[Math.max(0, i - 1)], b = p[i], c = p[Math.min(n - 1, i + 1)];
+        const a = i ? p[i - 1] : antes || p[0], b = p[i], c = i < n - 1 ? p[i + 1] : luego || p[n - 1];
         const l1 = largo(a, b) || 1e9, l2 = largo(b, c) || 1e9;
         let x = -((b[1] - a[1]) / l1 + (c[1] - b[1]) / l2), z = (b[0] - a[0]) / l1 + (c[0] - b[0]) / l2;
         const l = Math.hypot(x, z) || 1;
         x /= l; z /= l;
-        const cos = i && i < n - 1 ? Math.max(.62, x * -(b[1] - a[1]) / l1 + z * (b[0] - a[0]) / l1) : 1;
+        const cos = (i || antes) && (i < n - 1 || luego) ? Math.max(.62, x * -(b[1] - a[1]) / l1 + z * (b[0] - a[0]) / l1) : 1;
         normales.push([x / cos, z / cos]);
       }
       let s = 0;
@@ -466,8 +645,119 @@
       return [t.X[a] + (t.X[b] - t.X[a]) * f + nx * o, t.Z[a] + (t.Z[b] - t.Z[a]) * f + nz * o, t.Y[a] + (t.Y[b] - t.Y[a]) * f, nx, nz];
     }
 
+    // ¿Hay andén en el tramo t, a s metros de su inicio, del lado dado? (1: del lado de la normal, -1: del otro)
+    hayAnden(t, s, lado, separador = false) {
+      const l = (separador ? t.separa : t.hay)?.[lado > 0 ? 1 : 0];
+      if (l) for (let i = 0; i < l.length; i += 2) if (s > l[i] - .3 && s < l[i + 1] + .3) return true;
+      return false;
+    }
+
+    // Decide, para cada llegada a un cruce, cebra, línea de pare, semáforo, señal de PARE y flechas de giro.
+    // En cada brazo: zona tipo de demarcación, d dónde empieza, alto distancia del nodo a la línea de pare.
+    marcaCruces(principal, calles) {
+      const CENTRO = q => Math.hypot(q.x - 1750, q.z - 100) < 1000, esCalle = b => b.cl < 3 || b.t.r.mega, rango = b => b.t.r.mega ? 1 : b.cl;
+      for (const [k, n] of principal) {
+        const calle = n.brazos.filter(esCalle), marca = this.marcas.get(k);
+        n.k = k;
+        n.medio = this.medios.has(k);
+        n.real = calle.length > 2;
+        for (const b of n.brazos) {
+          const t = b.t;
+          b.corte = Math.max(...(b.e ? t.fin : t.ini));
+          b.entra = b.e === 1 || !t.r.uni;
+          b.sale = b.e === 0 || !t.r.uni;
+          b.zona = 0;
+          b.d = b.corte;
+          b.cruce = b.sem = b.pare = null;
+          if (t.os && esCalle(b)) for (const [s, m] of t.os) {
+            const d = b.e ? t.L - s : s;
+            if (d < .5 || d > 32 || d > t.L / 2 + 1) continue;
+            if (m.c > 0 && (!b.cruce || d < b.cruce.d)) b.cruce = { d, c: m.c };
+            if (m.s) b.sem = d;
+            if (m.p) b.pare = d;
+          }
+        }
+        n.semaforo = false;
+        if (n.medio) {
+          n.semaforo = marca.c === 2 || marca.s;
+          for (const b of calle) { b.zona = 3; b.d = 0; b.alto = 4; }
+          continue;
+        }
+        if (!n.real) continue;
+        n.semaforo = !!marca && (marca.s || marca.c === 2) || calle.some(b => b.sem !== null || b.cruce?.c === 2);
+        n.simulado = !n.semaforo && n.estimado && !this.hayDatos(n.x, n.z); // sin datos cerca: se supone en cruces de avenidas
+        n.semaforo ||= n.simulado;
+      }
+      // un cruce pegado a otro con semáforo (la calzada del bus junto a la mixta) funciona con las mismas luces
+      for (const n of [...principal.values()].filter(n => n.semaforo && n.real && !n.medio)) for (const b of n.brazos) {
+        const m = esCalle(b) && !b.t.r.br && b.t.L < 14 ? principal.get(b.e ? b.t.k0 : b.t.k1) : null;
+        if (m?.real && !m.semaforo && !m.medio) { m.semaforo = true; m.simulado = n.simulado; }
+      }
+      for (const n of principal.values()) {
+        if (!n.real || n.medio) continue;
+        const calle = n.brazos.filter(esCalle), marca = this.marcas.get(n.k), menor = Math.min(...calle.map(rango)), parejas = menor === 2 && calle.length > 3 && calle.some(b => /^Carrera/.test(this.m.names[b.t.r.nm]));
+        for (const b of calle) {
+          const t = b.t;
+          if (t.r.br || !t.urb) continue;
+          b.senal = !n.semaforo && b.entra && (b.pare !== null || rango(b) > menor || parejas && /^Calle/.test(this.m.names[t.r.nm]));
+          if (b.cruce || n.semaforo || marca?.c === 1) b.zona = 1;
+          else if (b.senal && b.cl < 3) b.zona = 2;
+          if (b.zona === 1 && b.cruce) b.d = Math.max(b.corte, b.cruce.d - 2);
+          b.alto = b.d + (b.zona === 1 ? 5.1 : b.zona === 2 ? 1.5 : 0);
+        }
+      }
+      for (const [, n] of principal) for (const b of n.brazos) b.t['b' + b.e] = b, b.n = n;
+      for (const t of calles) {
+        const a = t.b0, b = t.b1, quita = q => { q.zona = 0; q.d = q.corte; q.alto = undefined; };
+        if (a?.zona === 1 && b?.zona === 1 && t.L - a.d - b.d < 13) quita(!a.cruce && b.cruce ? a : !b.cruce && a.cruce ? b : a.n.semaforo ? b : a);
+        for (const [q, o] of [[a, b], [b, a]]) if (q && (q.zona === 1 || q.zona === 2) && t.L - q.d - (o ? o.corte : 0) < (q.zona === 1 ? 5.6 : 3)) quita(q);
+        t.pinta = t.r.cl === 2 && t.urb && (CENTRO({ x: t.X[0], z: t.Z[0] }) || a?.n.semaforo || b?.n.semaforo || t.r.w >= 7);
+        for (const q of [a, b]) {
+          if (!q) continue;
+          const n = q.n, otra = n.brazos.length > 2 && n.brazos.some(o => o.cl < 3 && o.t.r !== t.r && o.t.r.nm !== t.r.nm);
+          t['z' + q.e] = q.zona;
+          t['d' + q.e] = q.zona || otra ? q.d : -8;
+          if (!n.real || !q.entra || t.r.cl > 2 || t.r.cl === 2 && !t.pinta || t.L < 34 || !(n.semaforo || t.r.w > 6.3)) continue;
+          // giros posibles desde este brazo: el rumbo de llegada es el contrario al del brazo
+          const hx = -Math.cos(q.ang), hz = -Math.sin(q.ang);
+          let g = 0;
+          for (const o of n.brazos) if (o !== q && o.sale && o.cl < 3) {
+            const c = Math.cos(o.ang), s = Math.sin(o.ang), der = -c * hz + s * hx;
+            g |= der > .55 ? 4 : der < -.55 ? 1 : c * hx + s * hz > 0 ? 2 : 0;
+          }
+          t['f' + q.e] = g;
+        }
+      }
+    }
+
+    // Distancia desde (x,z) en la dirección (dx,dz) hasta la primera fachada, o 99 si no hay antes del tope
+    hastaFachada(x, z, dx, dz, tope) {
+      const { nv, ini, co, cel } = this, X = x + dx * tope, Z = z + dz * tope;
+      const K = this.recuadro || this.recuadros();
+      const a0 = (Math.min(x, X) - .7) * 5, a1 = (Math.max(x, X) + .7) * 5, c0 = (Math.min(z, Z) - .7) * 5, c1 = (Math.max(z, Z) + .7) * 5;
+      let m = 99;
+      for (let i = Math.floor(Math.min(x, X) / 40); i <= Math.floor(Math.max(x, X) / 40); i++) for (let j = Math.floor(Math.min(z, Z) / 40); j <= Math.floor(Math.max(z, Z) / 40); j++) {
+        const lista = cel.get(i * 1000 + j);
+        if (lista) for (const b of lista) {
+          if (K[b * 4 + 1] < a0 || K[b * 4] > a1 || K[b * 4 + 3] < c0 || K[b * 4 + 2] > c1) continue;
+          const k = ini[b], n = nv[b];
+          let ax = co[(k + n - 1) * 2] / 5 - x, az = co[(k + n - 1) * 2 + 1] / 5 - z;
+          for (let q = 0; q < n; q++) {
+            const bx = co[(k + q) * 2] / 5 - x, bz = co[(k + q) * 2 + 1] / 5 - z, a = ax * dz - az * dx, c = bx * dz - bz * dx;
+            if (a > 0 !== c > 0) { // la arista cruza la recta: distancia a lo largo del rayo
+              const f = a / (a - c), d = (ax + (bx - ax) * f) * dx + (az + (bz - az) * f) * dz;
+              if (d > -.6 && d < m) m = d;
+            }
+            ax = bx; az = bz;
+          }
+        }
+      }
+      return m <= tope ? Math.max(0, m) : 99;
+    }
+
     vias() {
       this.alturasPuentes();
+      this.leeSenales();
       const { tramos, nodos } = this.trazaTramos();
       const calles = tramos.filter(t => t.r.cl < 4);
       const dentro = this.indexaCalzadas(calles);
@@ -482,18 +772,21 @@
       };
 
       // ---- cruces
-      const principal = new Map();
-      this.semaforos = [];
+      const principal = this.nodosVia = new Map();
+      for (const t of calles) { const c = this.enTramo(t, t.L / 2, 0); t.urb = this.urbano(c[0], c[1]); }
       for (const [k, lista] of nodos) {
         const brazos = lista.map(({ t, e }) => {
           const c = e ? this.enTramo(t, t.L, 0) : this.enTramo(t, 0, 0), q = this.enTramo(t, e ? Math.max(0, t.L - 9) : Math.min(t.L, 9), 0);
-          return { t, e, ang: Math.atan2(q[1] - c[1], q[0] - c[0]), h: t.r.w / 2, x: c[0], z: c[1], y: c[2], cl: t.r.cl };
+          return {
+            t, e, ang: Math.atan2(q[1] - c[1], q[0] - c[0]), h: t.r.w / 2, x: c[0], z: c[1], y: c[2], cl: t.r.cl,
+            n: null, corte: 0, entra: false, sale: false, zona: 0, d: 0, alto: undefined, cruce: null, sem: null, pare: null, senal: false,   // marcaCruces
+            red: null, grupo: undefined, interno: false, pasan: -9, tapa: -9, llega: 99, cuadro: -9, abre: 0, cierra: 0, pide: 0, visto: 0,            // mobiliario.js y movimiento.js
+          };
         }).sort((a, b) => a.ang - b.ang);
         const n = brazos.length, mayores = brazos.filter(b => b.cl < 2).length;
         const nombres = new Set(brazos.filter(b => b.cl < 2 && b.t.r.nm).map(b => b.t.r.nm));
-        const cebra = n > 2 && mayores > 2 && !brazos.some(b => b.t.r.br);
-        principal.set(k, { cebra, semaforo: cebra && nombres.size > 1 });
         const centro = brazos[0], tierra = !brazos.some(b => b.t.r.br);
+        principal.set(k, { brazos, x: centro.x, z: centro.z, estimado: tierra && mayores > 3 && nombres.size > 1 });
         const yN = (x, z) => tierra ? this.suelo(x, z) : Math.max(centro.y, this.suelo(x, z));
         for (let i = 0; i < n; i++) {
           const a = brazos[i], b = brazos[(i + 1) % n];
@@ -514,7 +807,7 @@
           }
           let radio = 0;
           if (th < 2.65) {
-            radio = [6, 4, 2.6, 1.6][Math.max(Math.min(a.cl, 3), Math.min(b.cl, 3))];
+            radio = Math.hypot(a.x - 1750, a.z - 100) < 1100 ? 2.6 : [6, 4, 2.6, 1.6][Math.max(Math.min(a.cl, 3), Math.min(b.cl, 3))]; // el centro tiene esquinas cerradas
             if (th < .34) { ta = tb = Math.min(22, (a.h + b.h) / Math.max(.2, th)); P = null; }
           }
           ta = clamp(ta + radio, 0, a.t.L * .47);
@@ -539,9 +832,10 @@
           if (!ancha) for (let j = 1; j <= N; j++) lt.I.push(c0, fuera[j], fuera[j - 1]);
           else for (let j = 1; j <= N; j++) lt.I.push(c0, medio[j], medio[j - 1], medio[j - 1], medio[j], fuera[j - 1], medio[j], fuera[j], fuera[j - 1]);
         }
-        principal.get(k).brazos = brazos;
         principal.get(k).yN = yN;
       }
+
+      this.marcaCruces(principal, calles);
 
       // cuánto sobresale el terreno entre los dos bordes: donde asoma, la calzada lleva más columnas y lo sigue
       const comba = t => {
@@ -557,25 +851,15 @@
 
       // ---- calzadas
       for (const t of tramos) {
-        const r = t.r, lt = loteDe(t.X[0], t.Z[0]), h = r.w / 2, carriles = clamp(Math.round(r.w / 3.3), 1, 7);
-        const c = this.enTramo(t, t.L / 2, 0);
-        t.urb = r.cl < 3 && this.urbano(c[0], c[1]);
-        const m0 = principal.get(t.k0), m1 = principal.get(t.k1);
-        const corto = t.L - Math.max(...t.ini) - Math.max(...t.fin) < 16;
-        const z0 = m0?.cebra && r.cl < 2 && !corto, z1 = m1?.cebra && r.cl < 2 && !corto;
-        const limpio = (m, d) => m && m.brazos.length > 2 && m.brazos.some(b => b.t.r.cl < 3 && b.t.r !== r && b.t.r.nm !== r.nm) ? d : -8;
-        t.d0 = r.cl < 4 ? limpio(m0, Math.max(...t.ini)) : 0;
-        t.d1 = r.cl < 4 ? limpio(m1, Math.max(...t.fin)) : 0;
-        if (z0) t.d0 = Math.max(...t.ini);
-        if (z1) t.d1 = Math.max(...t.fin);
-        t.z0 = z0; t.z1 = z1;
+        const r = t.r, lt = loteDe(t.X[0], t.Z[0]), h = r.w / 2, carriles = clamp(r.uni ? Math.floor(r.w / 3.2) : 2 * Math.max(1, Math.floor(r.w / 6.4)), 1, 7);
         // sin línea de borde donde el costado se funde con otra calzada
         const roza = e => r.cl > 0 ? 0 : +([.25, .5, .75].filter(f => { const q = this.enTramo(t, t.L * f, e * (h + .1)); return dentro(q[0], q[1], t, !!r.br); }).length > 0);
-        const marca = Math.min(r.cl, 3) + 4 * r.uni + 8 * !!z0 + 16 * !!z1 + 32 * carriles + 256 * !!t.urb + 512 * roza(-1) + 1024 * roza(1) + 2048 * !!r.br;
-        t.orden = r.cl < 4 ? (3 - r.cl) * .012 + t.sem * .012 : 0; // donde dos calzadas se solapan manda la principal
+        const marca = Math.min(r.cl, 3) + M.uni * r.uni + M.z0 * t.z0 + M.z1 * t.z1 + M.carriles * carriles + M.urb * (t.urb && r.cl < 3) + M.rozaIzq * roza(-1) + M.rozaDer * roza(1) + M.br * !!r.br + M.f0 * t.f0 + M.f1 * t.f1 + M.mega * !!r.mega + M.pinta * !!t.pinta;
+        t.orden = r.cl < 4 ? (r.mega ? 4 : 3 - r.cl) * .012 + t.sem * .012 : 0; // donde dos calzadas se solapan manda la principal
         const tipo = r.cl < 4 ? T.calzada : r.w >= 4.5 ? T.adoquin : r.w === 3 || r.w < 1.7 ? T.tierra : T.sendero;
         const alza = r.cl < 4 ? ALZA + t.orden : ALZA - .09, col = comba(t) > .12 ? [-1, -.5, 0, .5, 1] : r.w > 8 ? [-1, 0, 1] : [-1, 1];
         t.col = null;
+        t.columnas = col;
         t.X.forEach((x, i) => {
           const f = [];
           for (const e of col) {
@@ -589,50 +873,58 @@
       }
 
       // ---- andenes y separadores
-      const libre = (t, e, s, w) => { // ancho que no invade otra calzada
+      const libre = (t, e, s, w) => {
         const h = t.r.w / 2, choca = o => { const q = this.enTramo(t, s, e * (h + o)); return dentro(q[0], q[1], t, false); };
         if (choca(.12)) return 0;
-        if (!choca(w)) return w;
+        if (!choca(w) && (w < 2.6 || !choca(w * .5))) return w;
         let a = .12, b = w;
         for (let i = 0; i < 5; i++) { const m = (a + b) / 2; if (choca(m)) b = m; else a = m; }
-        return a;
+        return t.r.mega && a < 1 ? 0 : a; // entre el carril del bus y la calzada mixta no cabe un andén
       };
       const opuesta = (t, s) => { // calzada contraria al otro lado del separador
         const h = t.r.w / 2, q = this.enTramo(t, s, -h - .2);
         for (let o = .5; o < 17; o += 1) {
           const p = this.enTramo(t, s, -h - o), c = dentro(p[0], p[1], t, false);
           if (!c) continue;
-          const v = c.s, dx = v.bx - v.ax, dz = v.bz - v.az, l = Math.hypot(dx, dz) || 1, cos = (dx * -(-q[4]) + dz * -(q[3])) / l;
+          const v = c.s, dx = v.t.X[v.i] - v.t.X[v.i - 1], dz = v.t.Z[v.i] - v.t.Z[v.i - 1], l = Math.hypot(dx, dz) || 1, cos = (dx * -(-q[4]) + dz * -(q[3])) / l;
           if (!v.t.r.uni || v.t.r.cl > 1 || Math.abs(cos) < .8) return 0;
-          return Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) + .2 - (v.h - c.d));
+          return Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) + .2 - (v.t.r.w / 2 - c.d));
         }
         return 0;
       };
-      const franja = (lt, filas, tipo, t) => { // filas: [x interior, z interior, x exterior, z exterior, y interior, y exterior, nx, nz, ancho, v]
+      // filas: [x interior, z interior, x exterior, z exterior, y interior, y exterior, nx, nz, ancho, v]; f.r: rampa 0..1, f.c: metros a la esquina
+      const franja = (lt, filas, tipo, t, marca = 0) => {
+        const medio = filas.some(f => f[8] > 3.1);
         let ant = null;
         for (const f of filas) {
-          const [x, z, X, Z, y, Y, nx, nz, w, v] = f, m = sueloN((x + X) / 2, (z + Z) / 2), d = [w, tipo, 0, 0, 0, t.sem];
-          const q = [lt.v(x, y + ALZA - .05, z, -nx, 0, -nz, -.15, v, ...d), lt.v(x, y + ANDEN, z, ...m, 0, v, ...d), lt.v(X, Y + ANDEN, Z, ...m, w, v, ...d), lt.v(X, Y - .5, Z, nx, 0, nz, w, v, ...d)];
-          if (ant) for (let j = 1; j < 4; j++) f.e > 0 ? lt.J.push(ant[j - 1], q[j - 1], ant[j], ant[j], q[j - 1], q[j]) : lt.J.push(ant[j - 1], ant[j], q[j - 1], ant[j], q[j], q[j - 1]);
+          const [x, z, X, Z, y, Y, nx, nz, w, v] = f, m = sueloN((x + X) / 2, (z + Z) / 2), ra = f.r || 0, d = [w, tipo, ra, f.c ?? 99, marca, t.sem], alto = ANDEN - ra * (ANDEN - ALZA - .035);
+          const q = [lt.v(x, y + ALZA - .05, z, -nx, 0, -nz, -.15, v, ...d), lt.v(x, y + alto, z, ...m, 0, v, ...d)];
+          if (medio) { // un andén ancho sigue el terreno también por el medio
+            const g = Math.min(.5, 1.7 / w), px = x + (X - x) * g, pz = z + (Z - z) * g;
+            q.push(lt.v(px, Math.max(this.suelo(px, pz), y + (Y - y) * g - .1) + ANDEN - ra * .03, pz, ...m, w * g, v, ...d));
+          }
+          q.push(lt.v(X, Y + ANDEN, Z, ...m, w, v, ...d), lt.v(X, Y - .5, Z, nx, 0, nz, w, v, ...d));
+          if (ant) for (let j = 1; j < q.length; j++) f.e > 0 ? lt.J.push(ant[j - 1], q[j - 1], ant[j], ant[j], q[j - 1], q[j]) : lt.J.push(ant[j - 1], ant[j], q[j - 1], ant[j], q[j], q[j - 1]);
           ant = q;
         }
       };
       // cierra el extremo de un andén para que no se vea hueco; sentido: -1 al inicio, 1 al final
       const tapa = (lt, f, sentido, tipo, t) => {
-        const [x, z, X, Z, y, Y, nx, nz] = f, gx = nz * f.e * sentido, gz = -nx * f.e * sentido, d = [.1, 0, 1, tipo, 0, 0, 0, t.sem];
+        const [x, z, X, Z, y, Y, nx, nz] = f, gx = nz * f.e * sentido, gz = -nx * f.e * sentido, d = [.1, 0, 1, tipo, 0, 99, 0, t.sem];
         const q = [[x, y + ALZA - .05, z], [x, y + ANDEN, z], [X, Y + ANDEN, Z], [X, Y - .5, Z]].map(p => lt.v(...p, gx, 0, gz, ...d));
         lt.J.push(q[0], q[1], q[2], q[0], q[2], q[3]);
       };
       for (const t of calles) {
         const r = t.r;
         t.ancho = [0, 0];
+        t.borde = [[0, 0], [0, 0]]; // ancho del andén en cada extremo, por lado
         t.puntas = {}; // andenes que llegan al extremo del tramo: se tapan si no los sigue una esquina
-        if (r.br || r.cl > 2 || !t.urb) continue;
-        const lt = loteDe(t.X[0], t.Z[0]), h = r.w / 2;
+        if (r.br || r.cl > 2 && !r.mega || !t.urb) continue;
+        const lt = loteDe(t.X[0], t.Z[0]), h = r.w / 2, clase = r.mega ? 1 : r.cl; // el carril del bus pegado a la acera también lleva andén
         for (const e of [-1, 1]) {
           const lado = e > 0 ? 1 : 0, a = t.ini[lado], b = t.L - t.fin[lado];
           if (b - a < .4) continue;
-          let w = ANCHO_ANDEN[r.cl], tipo = T.anden;
+          let w = ANCHO_ANDEN[clase], tipo = T.anden;
           if (e < 0 && r.uni && r.cl < 2) {
             const g = [.3, .5, .7].map(f => opuesta(t, a + (b - a) * f)).filter(v => v > .3);
             if (g.length > 1) { w = Math.min(...g) / 2 + .04; tipo = w > 1 ? T.separador : T.anden; }
@@ -642,23 +934,49 @@
           t.S.forEach((v, i) => { if (v > a + .3 && v < b - .3) { while (v - s[s.length - 1] > 26) s.push(s[s.length - 1] + 18); s.push(v); } });
           while (b - s[s.length - 1] > 26) s.push(s[s.length - 1] + 18);
           s.push(b);
+          // rampa del sardinel frente a cada cebra
+          const rampas = [];
+          if (tipo === T.anden) for (const q of [t.b0, t.b1]) if (q && (q.zona === 1 || q.zona === 3)) {
+            const c = q.zona === 3 ? 0 : q.d + 2, m = q.e ? t.L - c : c;
+            rampas.push(m);
+            for (const o of [-1.35, -.8, .8, 1.35]) if (m + o > a + .05 && m + o < b - .05) s.push(m + o);
+          }
+          if (rampas.length) s.sort((p, q) => p - q);
+          const rampa = v => { let r = 0; for (const m of rampas) r = Math.max(r, clamp((1.35 - Math.abs(v - m)) / .55, 0, 1)); return r; };
+          // el andén llega hasta la fachada: cada fila toma la fachada más lejana de los dos pedazos que toca
+          const anchos = s.map(() => w);
+          if (tipo === T.anden) for (let i = 1; i < s.length; i++) {
+            const l = s[i] - s[i - 1], n = Math.max(1, Math.ceil(l / 3.2));
+            let m = 0;
+            for (let j = 0; j < n; j++) {
+              const q = this.enTramo(t, s[i - 1] + l * (j + .5) / n, e * h), d = this.hastaFachada(q[0], q[1], q[3] * e, q[4] * e, FACHADA);
+              if (d < 99) m = Math.max(m, d + .3);
+            }
+            anchos[i - 1] = Math.max(anchos[i - 1], m);
+            anchos[i] = Math.max(anchos[i], m);
+          }
+          const nm = this.m.names[r.nm] || '', centro = Math.hypot(t.X[0] - 1750, t.Z[0] - 100) < 1000, marca = (w > 1.9 || centro && clase < 2 ? 1 : 0) + (centro || r.cl < 1 ? 2 : 0) + (clase < 2 ? 4 : 0);
           const fila = (v, an) => {
             const q = this.enTramo(t, v, e * h), Q = this.enTramo(t, v, e * (h + an)), f = [q[0], q[1], Q[0], Q[1], this.suelo(q[0], q[1]), this.suelo(Q[0], Q[1]), q[3] * e, q[4] * e, an, v];
             f.e = e;
+            f.r = rampa(v);
+            f.c = Math.min(t.b0?.n.real ? v - a : 99, t.b1?.n.real ? b - v : 99);
             return f;
           };
           let filas = [], ant = null;
           const cierra = () => {
-            if (filas.length > 1) {
-              franja(lt, filas, tipo, t);
-              const f0 = filas[0], f1 = filas[filas.length - 1];
-              if (f0[9] === a) t.puntas[lado * 2] = [lt, f0, -1, tipo];
-              if (f1[9] === b) t.puntas[lado * 2 + 1] = [lt, f1, 1, tipo];
+            const f0 = filas[0], f1 = filas[filas.length - 1];
+            // un retazo suelto entre dos calzadas no es un andén
+            if (filas.length > 1 && (f1[9] - f0[9] > 3.4 || f0[9] === a && f1[9] === b)) {
+              franja(lt, filas, tipo, t, marca);
+              ((tipo === T.anden ? t.hay ||= [[], []] : t.separa ||= [[], []])[lado]).push(f0[9], f1[9]);
+              if (f0[9] === a) { t.puntas[lado * 2] = [lt, f0, -1, tipo]; t.borde[lado][0] = f0[8]; }
+              if (f1[9] === b) { t.puntas[lado * 2 + 1] = [lt, f1, 1, tipo]; t.borde[lado][1] = f1[8]; }
             }
             filas = [];
           };
-          for (const v of s) {
-            const an = libre(t, e, v, w);
+          for (let i = 0; i < s.length; i++) {
+            const v = s[i], W = anchos[i], an = libre(t, e, v, W);
             if (ant && (an > 0) !== (ant[1] > 0)) { // busca dónde empieza o termina
               let x = ant[0], y = v;
               for (let i = 0; i < 6; i++) { const m = (x + y) / 2; if ((libre(t, e, m, w) > 0) === (ant[1] > 0)) x = m; else y = m; }
@@ -670,7 +988,6 @@
             ant = [v, an];
           }
           cierra();
-          if (lado) t.anA = libre(t, 1, a, w), t.anB = libre(t, 1, b, w); else t.izA = libre(t, -1, a, w), t.izB = libre(t, -1, b, w);
         }
       }
       // esquinas de andén
@@ -678,8 +995,9 @@
         const q = a.esq;
         if (!q) continue;
         const { b, ea, eb, curva, ta, tb } = q;
-        if (a.cl > 2 || b.cl > 2 || !a.t.ancho[ea > 0 ? 1 : 0] || !b.t.ancho[eb > 0 ? 1 : 0]) continue;
-        const wa = a.t.ancho[ea > 0 ? 1 : 0], wb = b.t.ancho[eb > 0 ? 1 : 0];
+        if (a.cl > 2 && !a.t.r.mega || b.cl > 2 && !b.t.r.mega || !a.t.ancho[ea > 0 ? 1 : 0] || !b.t.ancho[eb > 0 ? 1 : 0]) continue;
+        const wa = a.t.borde[ea > 0 ? 1 : 0][a.e] || a.t.ancho[ea > 0 ? 1 : 0], wb = b.t.borde[eb > 0 ? 1 : 0][b.e] || b.t.ancho[eb > 0 ? 1 : 0];
+        const marca = (wa > 1.9 && wb > 1.9 ? 1 : 0) + (Math.hypot(a.x - 1750, a.z - 100) < 1000 || Math.min(a.cl, b.cl) < 1 ? 2 : 0) + (Math.min(a.cl, b.cl) < 2 ? 4 : 0);
         const I = this.enTramo(a.t, a.e ? a.t.L - ta : ta, ea * (a.h + wa)), J = this.enTramo(b.t, b.e ? b.t.L - tb : tb, eb * (b.h + wb));
         const n = curva.length - 1, sigue = (q, e) => { delete q.t.puntas[(e > 0 ? 2 : 0) + q.e]; };
         if (largo(I, J) < .1 && largo(curva[0], curva[n]) < .1) { sigue(a, ea); sigue(b, eb); }
@@ -693,21 +1011,27 @@
         for (let j = 0; j <= n; j++) {
           const f = j / n, g = 1 - f, X = I[0] * g * g + C[0] * 2 * f * g + J[0] * f * f, Z = I[1] * g * g + C[1] * 2 * f * g + J[1] * f * f, [x, z] = curva[j], l = Math.hypot(X - x, Z - z) || 1;
           if (j) v += largo(curva[j - 1], curva[j]);
-          if (dentro(x + (X - x) * .5, z + (Z - z) * .5, null, false)) { if (filas.length > 1) franja(lt, filas, T.anden, a.t); filas.length = 0; continue; }
+          if (dentro(x + (X - x) * .5, z + (Z - z) * .5, null, false)) { if (filas.length > 1) franja(lt, filas, T.anden, a.t, marca); filas.length = 0; continue; }
           const fl = [x, z, X, Z, nodo.yN(x, z), nodo.yN(X, Z), (X - x) / l, (Z - z) / l, l, v];
           fl.e = -1;
+          fl.c = 0;
           filas.push(fl);
           if (j === 0) sigue(a, ea);
           if (j === n && n) sigue(b, eb);
         }
-        if (filas.length > 1) franja(lt, filas, T.anden, a.t);
+        if (filas.length > 1) franja(lt, filas, T.anden, a.t, marca);
+        if (a.t.urb && this.cel) this.rellenaEsquina(lt, a, b, q, wa, wb, C, marca, dentro, sueloN);
       }
       for (const t of calles) for (const p of Object.values(t.puntas)) tapa(...p, t);
 
       this.aeropuerto(loteDe, sueloN);
       this.plaza(loteDe, sueloN, dentro);
+      this.reductores(loteDe, dentro);
       this.materialVia = this.creaMaterialVia();
       for (const l of lotes.values()) if (l.n) this.capa('vias', this.mallaVia(l));
+      for (const l of lotes.values()) l.P = l.N = l.A = l.B = l.I = l.J = null; // libera los arreglos de construcción
+      lotes.clear();
+      for (const n of principal.values()) n.yN = null; // cada una de estas funciones retenía todo lo de la construcción
       if (this.pilas) {
         const g = une([[new THREE.CylinderGeometry(.75, .85, 1, 10).translate(0, -.5, 0), [.33, .32, .30]]]), m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 });
         const im = new THREE.InstancedMesh(g, m, this.pilas.length), o = new THREE.Object3D();
@@ -717,15 +1041,61 @@
         this.capa('vias', im);
       }
       this.indexaTableros(tramos);
+      this.tramos = calles; // los usa el mobiliario
+      this.enCalzada = dentro;
       this.alumbra(calles, principal, dentro);
+      // de aquí en adelante solo hacen falta el eje, los andenes y las señales de cada tramo
+      for (const t of tramos) {
+        t.col = t.columnas = t.puntas = t.borde = null;
+        for (const k of ['X', 'Z', 'NX', 'NZ', 'S', 'Y']) t[k] = t[k].slice(); // una lista que creció de a uno reserva 17 puestos aunque use dos
+      }
+      for (const r of this.V) r.q = r.q.slice();
+      for (const n of principal.values()) for (const b of n.brazos) b.esq = null;
+    }
+
+    // Piso entre la curva exterior de una esquina y la punta del edificio que tiene detrás. Sin él se ve el terreno,
+    // 40 cm más abajo. Queda 1 cm por debajo del piso de fachada de edificios.js, que lo tapa donde se juntan.
+    rellenaEsquina(lt, a, b, q, wa, wb, C, marca, dentro, sueloN) {
+      const da = [Math.cos(a.ang), Math.sin(a.ang)], db = [Math.cos(b.ang), Math.sin(b.ang)], sen = da[0] * db[1] - da[1] * db[0];
+      if (sen < .34) return; // calles casi en línea: el piso de fachada pasa de largo
+      const { nv, ini, co, cel } = this, fueraA = (x, z) => (x - a.x) * -da[1] + (z - a.z) * da[0] - a.h, fueraB = (x, z) => (x - b.x) * db[1] - (z - b.z) * db[0] - b.h;
+      let Q = null, m = 14;
+      for (let i = Math.floor((C[0] - m) / 40); i <= Math.floor((C[0] + m) / 40); i++) for (let j = Math.floor((C[1] - m) / 40); j <= Math.floor((C[1] + m) / 40); j++) {
+        for (const e of cel.get(i * 1000 + j) || []) for (let k = ini[e], n = 0; n < nv[e]; n++, k++) {
+          const x = co[k * 2] / 5, z = co[k * 2 + 1] / 5, d = Math.hypot(x - C[0], z - C[1]);
+          if (d < m && fueraA(x, z) > .4 && fueraB(x, z) > .4) { m = d; Q = [x, z]; }
+        }
+      }
+      if (!Q || m < .35) return;
+      const borde = [], n = q.curva.length - 1, detras = Math.max(4.5, m * 1.1);
+      const I = this.enTramo(a.t, a.e ? a.t.L - q.ta : q.ta, q.ea * (a.h + wa)), J = this.enTramo(b.t, b.e ? b.t.L - q.tb : q.tb, q.eb * (b.h + wb));
+      borde.push(this.enTramo(a.t, a.e ? Math.max(0, a.t.L - q.ta - detras) : Math.min(a.t.L, q.ta + detras), q.ea * (a.h + a.t.ancho[q.ea > 0 ? 1 : 0] - .1)));
+      for (let j = 0; j <= n; j++) { const f = j / n, g = 1 - f; borde.push([I[0] * g * g + C[0] * 2 * f * g + J[0] * f * f, I[1] * g * g + C[1] * 2 * f * g + J[1] * f * f]); }
+      borde.push(this.enTramo(b.t, b.e ? Math.max(0, b.t.L - q.tb - detras) : Math.min(b.t.L, q.tb + detras), q.eb * (b.h + b.t.ancho[q.eb > 0 ? 1 : 0] - .1)));
+      const pon = ([x, z]) => lt.v(x, this.suelo(x, z) + ANDEN - .05, z, ...sueloN(x, z), Math.max(1.6, fueraA(x, z)), (x - a.x) * da[0] + (z - a.z) * da[1], 999, T.anden, 0, 99, marca & 2, a.t.sem);
+      let punta = -1;
+      const v = borde.map(() => -1), idx = i => v[i] < 0 ? v[i] = pon(borde[i]) : v[i];
+      const anillo = borde.map(() => -1), medio = i => anillo[i] < 0 ? anillo[i] = pon([(borde[i][0] + Q[0]) / 2, (borde[i][1] + Q[1]) / 2]) : anillo[i];
+      for (let i = 1; i < borde.length; i++) {
+        const p = borde[i - 1], r = borde[i];
+        if (Math.abs((p[0] - Q[0]) * (r[1] - Q[1]) - (p[1] - Q[1]) * (r[0] - Q[0])) < .12) continue;
+        const x = (p[0] + r[0] + Q[0]) / 3, z = (p[1] + r[1] + Q[1]) / 3;
+        if (this.edificioEn(x, z) >= 0 || dentro(x, z, null, false)) continue;
+        if (punta < 0) punta = pon(Q);
+        if (m < 5) lt.J.push(punta, idx(i - 1), idx(i));
+        else lt.J.push(punta, medio(i - 1), medio(i), medio(i - 1), idx(i - 1), medio(i), medio(i), idx(i - 1), idx(i));
+      }
+      if (punta >= 0) this.esquinasRellenas = (this.esquinasRellenas || 0) + 1;
     }
 
     mallaVia(l) {
       const g = new THREE.BufferGeometry(), nAsfalto = l.I.length;
-      g.setAttribute('position', new THREE.Float32BufferAttribute(l.P, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(l.N), 4, true));
-      g.setAttribute('aA', new THREE.Float32BufferAttribute(l.A, 4));
-      g.setAttribute('aB', new THREE.Float32BufferAttribute(l.B, 4));
+      g.setAttribute('position', new THREE.BufferAttribute(l.P.slice(0, l.n * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(l.N.slice(0, l.n * 4), 4, true));
+      g.setAttribute('aA', new THREE.BufferAttribute(l.A.slice(0, l.n * 4), 4));
+      g.setAttribute('aB', new THREE.BufferAttribute(l.B.slice(0, l.n * 4), 4));
+      // subidos a la tarjeta, estos tres no se vuelven a leer; la posición y el orden sí, para caminar (andar.js)
+      for (const k of ['normal', 'aA', 'aB']) g.attributes[k].onUpload(function () { this.array = null; });
       const I = new Uint32Array(l.I.length + l.J.length);
       I.set(l.I);
       I.set(l.J, l.I.length);
@@ -735,23 +1105,97 @@
       g.computeBoundingSphere();
       const e = g.boundingSphere;
       // lejos solo se pinta el asfalto: el andén mide menos de un píxel
+      o.renderOrder = .45;
       o.onBeforeRender = (r, s, cam) => g.setDrawRange(0, cam.position.distanceTo(e.center) - e.radius > 900 ? nAsfalto : Infinity);
       return o;
     }
 
+    // Atlas de lo que se pinta con plantilla: flechas de giro (celda = 1 izquierda + 2 derecho + 4 derecha) y letreros
+    atlasMarcas() {
+      const lz = document.createElement('canvas');
+      lz.width = 1024;
+      lz.height = 512;
+      const c = lz.getContext('2d');
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, 1024, 512);
+      c.fillStyle = c.strokeStyle = '#fff';
+      for (let g = 1; g < 8; g++) {
+        c.save();
+        c.translate(g * 128, 0);
+        c.scale(128 / 1.9, 256 / 5.2); // en metros; arriba queda la punta
+        // astil, punta recta y ramas a los lados, separadas para que se lean desde el carro
+        const figura = p => { c.beginPath(); p.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); c.fill(); }, solo = !(g & 2);
+        c.fillRect(.875, g & 2 ? 1.2 : solo ? 2.0 : 3, .15, 5.1 - (g & 2 ? 1.2 : 2.0));
+        if (g & 2) figura([[.95, .08], [.66, 1.3], [1.24, 1.3]]);
+        const y0 = solo ? 1.1 : 2.35;
+        for (const [bit, l] of [[1, -1], [4, 1]]) if (g & bit) {
+          figura([[.95 - l * .07, y0 + 1.55], [.95 + l * .10, y0 + 1.55], [.95 + l * .50, y0 + .72], [.95 + l * .50, y0 + .38], [.95 + l * .38, y0 + .38], [.95 - l * .07, y0 + 1.12]]);
+          figura([[.95 + l * .92, y0 + .55], [.95 + l * .48, y0], [.95 + l * .48, y0 + 1.1]]);
+        }
+        c.restore();
+      }
+      c.textAlign = 'center';
+      c.textBaseline = 'alphabetic';
+      ['SOLO', 'BUS', 'PARE', '30'].forEach((t, i) => {
+        c.save();
+        c.font = 'bold 100px Arial, Helvetica, sans-serif';
+        c.translate(i * 256 + 128, 502);
+        c.scale(228 / c.measureText(t).width, 3.2);
+        c.fillText(t, 0, 0);
+        c.restore();
+      });
+      const t = new THREE.CanvasTexture(lz);
+      t.anisotropy = 8;
+      return t;
+    }
+
+    // Reductores de velocidad que están en el mapa: lomo de asfalto a todo lo ancho
+    reductores(loteDe, dentro) {
+      for (const [x, z] of this.d.senales?.reductor || []) {
+        const q = dentro(x, z, null, false);
+        if (!q || q.s.t.r.cl > 2) continue;
+        const t = q.s.t, r = t.r, lt = loteDe(t.X[0], t.Z[0]), h = r.w / 2 - .1, n = 6;
+        // no se monta sobre la cebra ni sobre la línea de pare
+        const libra = b => (b?.zona ? b.d + 5.8 : 0) + 1.8, desde = libra(t.b0), hasta = t.L - libra(t.b1);
+        if (hasta < desde) continue;
+        const s0 = clamp(t.S[q.s.i - 1] + (t.S[q.s.i] - t.S[q.s.i - 1]) * q.t, desde, hasta);
+        // altura de la calzada ya dibujada: se interpola entre sus filas y columnas para que el lomo no se hunda en ella
+        const fila0 = (i, e) => {
+          const c = t.columnas, j = Math.max(1, c.findIndex(q => q >= e)), y = [c[j - 1], c[j]].map(q => this.suelo(t.X[i] + t.NX[i] * r.w / 2 * q, t.Z[i] + t.NZ[i] * r.w / 2 * q));
+          return y[0] + (y[1] - y[0]) * (e - c[j - 1]) / (c[j] - c[j - 1]);
+        };
+        const piso = (s, e) => { let a = 0; while (a < t.S.length - 2 && t.S[a + 1] <= s) a++; const u = clamp((s - t.S[a]) / (t.S[a + 1] - t.S[a] || 1), 0, 1); return fila0(a, e) * (1 - u) + fila0(a + 1, e) * u; };
+        if (this.lomos?.some(l => l[0] === t && Math.abs(l[1] - s0) < 6)) continue; // el mapa a veces trae un punto por sentido
+        let ant = null;
+        for (let i = 0; i <= n; i++) {
+          const f = i / n * 2 - 1, s = clamp(s0 + f * 1.7, 0, t.L), y = .075 * Math.cos(f * Math.PI / 2) ** 2 + .025, fila = [];
+          for (const e of [-1, -.5, 0, .5, 1]) {
+            const p = this.enTramo(t, s, h * e);
+            fila.push(lt.v(p[0], piso(s, e) + ALZA + t.orden + y, p[1], 0, 1, 0, h * e, f * 1.7, r.w, T.reductor, 9, 9, 0, t.sem));
+          }
+          if (ant) for (let j = 1; j < 5; j++) lt.I.push(ant[j - 1], fila[j - 1], ant[j], ant[j], fila[j - 1], fila[j]);
+          ant = fila;
+        }
+        (this.lomos ||= []).push([t, s0]);
+      }
+    }
+
     creaMaterialVia() {
+      this.U.uMarcas = { value: this.atlasMarcas() };
+      (this.U.uFino ||= { value: 1 }).value = est.cal === 'baja' ? 0 : 1; // 0 apaga el detalle de cerca; es el mismo que ya usan las fachadas
       const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       m.onBeforeCompile = s => {
-        for (const k of ['uMojado', 'uNoche', 'uRuido', 'uMapa', 'uCaja']) s.uniforms[k] = this.U[k];
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aA,aB; varying vec4 vA,vB; varying vec3 vW; varying float vD;')
-          .replace('#include <project_vertex>', '#include <project_vertex>\nvA=aA; vB=aB; vW=position; vD=length(mvPosition.xyz);');
+        for (const k of ['uMojado', 'uNoche', 'uRuido', 'uMapa', 'uCaja', 'uMarcas', 'uFino']) s.uniforms[k] = this.U[k];
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aA,aB; varying vec4 vA,vB; varying vec3 vW; varying float vD; varying vec2 vMm;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvA=aA; vB=aB; vMm=vec2(mod(floor(aB.z+.5),2048.),floor((aB.z+.5)/2048.)); vW=position; vD=length(mvPosition.xyz);');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_VIA)
           .replace('#include <map_fragment>', `
-            float tp=floor(vA.w+.5);
-            if(tp>5.5&&tp<6.5&&abs(vA.x)>vA.z*.5-texture2D(uRuido,vW.xz/3.).r*.7) discard;
-            if(tp>9.5&&vA.x>.12&&vA.x<.92&&(vD>45.||fract(vA.y/.16)>.28)) discard;
+            float tp=floor(vA.w+.5); vM=floor(vMm.x+.5)+2048.*floor(vMm.y+.5); gX=dFdx(vW.xz); gY=dFdy(vW.xz); gVx=dFdx(vec2(vA.y,vW.y)); gVy=dFdy(vec2(vA.y,vW.y));
+            if(tp>5.5&&tp<6.5&&abs(vA.x)>vA.z*.5-grano(vW.xz,3.).r*.7) discard;
+            if(tp>9.5&&tp<10.5&&vA.x>.12&&vA.x<.92&&(vD>45.||fract(vA.y/.16)>.28)) discard;
             diffuseColor.rgb=superficie();`)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRug;')
+          .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gMet;')
           .replace('#include <normal_fragment_begin>', `
             vec3 normal=normalize(vNormal); vec3 plana=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
             if(gPlano) normal=dot(plana,vViewPosition)<0.?-plana:plana;
@@ -759,15 +1203,16 @@
           .replace('#include <normal_fragment_maps>', 'if(!gPlano) normal=normalize(normal-(viewMatrix*vec4(gBache.x,0.,gBache.y,0.)).xyz);')
           .replace('#include <emissivemap_fragment>', `
             float luzVia=texture2D(uMapa,vW.xz/uCaja*.5+.5).r;
-            if(bit(floor(vB.z+.5),2048.)>.5) luzVia=max(luzVia,.30+.14*cos(vA.y*.19635));   // tablero: una luminaria cada 32 m
-            totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*luzVia*uNoche*3.6;`);
+            if(tp<1.5&&bit(vM,${M.br}.)>.5||tp>8.5&&tp<10.5) luzVia=max(luzVia,.30+.14*cos(vA.y*.19635));   // tablero: una luminaria cada 32 m
+            totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*luzVia*uNoche*3.6;`)
+          .replace('#include <output_fragment>', '#include <output_fragment>\ngl_FragColor.a=gRug>.95?.99:1.;'); // pasto y tierra no reflejan cuando llueve (post.js)
       };
       return m;
     }
 
     // Losa, viga y baranda a cada lado del tablero, más las pilas.
     bordesPuente(t, lt, dentro, alto) {
-      const r = t.r, h = r.w / 2, peatonal = r.cl > 3, d = [0, 0, 2048, t.sem];
+      const r = t.r, h = r.w / 2, peatonal = r.cl > 3, d = [0, 0, M.br, t.sem];
       const fondo = peatonal ? .45 : 1.5, tipo = peatonal ? T.sendero : T.concreto;
       let ant = null;
       t.X.forEach((x, i) => {
@@ -888,24 +1333,6 @@
         const g = .1 + Math.PI / 4 + i * Math.PI / 2;
         pon(estatua[0] + Math.cos(g) * 16, estatua[1] + Math.sin(g) * 16, ...estatua, .8);
       }
-      // El piso lo dibuja hitos.js, que no lee el mapa de luz: aquí se suma encima solo la luz que refleja.
-      const [A, B, C, D] = PLAZA, n = 34, P = [], I = [];
-      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-        const u = i / n, v = j / n, [x, z] = [0, 1].map(k => (A[k] * (1 - u) + B[k] * u) * (1 - v) + (D[k] * (1 - u) + C[k] * u) * v);
-        P.push(x, this.suelo(x, z) + .46, z);
-        if (i < n && j < n) { const k = j * (n + 1) + i; I.push(k, k + 1, k + n + 2, k, k + n + 2, k + n + 1); }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-      g.setIndex(I);
-      this.capa('alumbrado', new THREE.Mesh(g, new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
-        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12,
-        uniforms: { uNoche: this.U.uNoche, uMapa: this.U.uMapa, uCaja: this.U.uCaja },
-        vertexShader: 'varying vec2 vP; void main(){ vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-        fragmentShader: `uniform float uNoche; uniform sampler2D uMapa; uniform vec2 uCaja; varying vec2 vP;
-          void main(){ gl_FragColor=vec4(vec3(.205,.135,.118)*vec3(1.,.80,.55)*texture2D(uMapa,vP/uCaja*.5+.5).r*uNoche*2.4,1.); }`,
-      })));
     }
 
     // ---- luminarias, semáforos y mapa de luz
@@ -920,8 +1347,11 @@
           if (r.cl === 0 && !r.uni) e = -e;
           const q = this.enTramo(t, s, e * (h + .45)), y = r.br ? q[2] + ALZA : this.suelo(q[0], q[1]) + ANDEN;
           if (dentro(q[0], q[1], t, undefined, .2) || (!r.br && this.edificioEn && this.cel && this.edificioEn(q[0], q[1]) >= 0)) continue;
+          if (!r.br && !this.hayAnden(t, s, e)) continue;
+          if ([t.b0, t.b1].some(b => b?.zona === 1 && Math.abs((b.e ? t.L - s : s) - b.d - 2) < 2)) { s += 4 - paso; continue; } // frente a la cebra no
           // el brazo (eje +x del modelo) apunta hacia la calzada
           faroles.push([q[0], y, q[1], Math.atan2(q[4] * e, -q[3] * e), r.cl < 2 ? 1.12 : .92]);
+          if (r.cl === 2) (t.postes ||= []).push(faroles[faroles.length - 1]); // concreto, con redes aéreas: los dibuja mobiliario.js
         }
       }
       this.alumbraPlaza(faroles);
@@ -929,7 +1359,7 @@
       const cabeza = f => { const a = 1.9 * f[4]; return [f[0] + Math.cos(f[3]) * a, f[1] + 8.02 * f[4], f[2] - Math.sin(f[3]) * a]; };
 
       // mapa de luz visto desde arriba (R) y lecho de los ríos (G)
-      const { hx, hz } = this.m, W = Math.min(3072, ren.capabilities.maxTextureSize), k = W / (2 * hx), A = Math.round(2 * hz * k);
+      const { hx, hz } = this.m, W = Math.min(typeof tacto === 'object' && tacto.deMano ? 2048 : 3072, ren.capabilities.maxTextureSize), k = W / (2 * hx), A = Math.round(2 * hz * k);
       const lz = document.createElement('canvas');
       lz.width = W; lz.height = A;
       const c = lz.getContext('2d', { willReadFrequently: true }), sello = document.createElement('canvas');
@@ -960,6 +1390,7 @@
       mapa.generateMipmaps = true;
       mapa.unpackAlignment = 1;
       mapa.needsUpdate = true;
+      mapa.onUpdate = () => { mapa.image.data = null; mapa.onUpdate = null; }; // ya está en la tarjeta: no se guarda otra copia
       this.U.uMapa.value = mapa;
 
       // poste, brazo y luminaria
@@ -977,8 +1408,13 @@
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float luz; varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=luz;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL; uniform float uNoche;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(1.,.80,.55)*9.*uNoche*step(.5,vL);');
       };
-      this.postes = this.capa('alumbrado', new Cercanos(poste, matPoste, faroles, 520, 1100));
-      this.postes.castShadow = true;
+      const concreto = new Set();
+      for (const t of calles) for (const f of t.postes || []) concreto.add(f);
+      this.postes = this.capa('alumbrado', new THREE.Group());
+      const metal = new Cercanos(poste, matPoste, faroles.filter(f => !concreto.has(f)), 520, 900);
+      metal.castShadow = true;
+      this.postes.add(metal);
+      this.matPoste = matPoste;
 
       // destello lejano: tamaño físico con mínimo en píxeles, y energía que baja con el área
       const P = [];
@@ -1001,36 +1437,7 @@
       this.luces.onBeforeRender = r => { r.getDrawingBufferSize(tam); m.uniforms.uAlto.value = tam.y; m.uniforms.uOp.value = m.opacity; };
       this.capa('alumbrado', this.luces);
 
-      // semáforos en cruces de dos avenidas distintas (ubicación estimada)
-      const sem = [];
-      for (const [, n] of principal) if (n.semaforo) for (const b of n.brazos) {
-        const t = b.t, entra = b.e ? true : !t.r.uni;
-        if (!entra || !(b.e ? t.z1 : t.z0)) continue;
-        const d = (b.e ? t.d1 : t.d0) + 4.9, s = b.e ? t.L - d : d, lado = b.e ? 1 : -1, q = this.enTramo(t, s, lado * (b.h + .4));
-        if (dentro(q[0], q[1], t, undefined, .2)) continue;
-        // el brazo cruza hacia la calzada y las luces miran a quien llega
-        sem.push([q[0], this.suelo(q[0], q[1]) + ANDEN, q[1], Math.atan2(q[4] * lado, -q[3] * lado), 1]);
-      }
-      const negro = [.025, .027, .026], lente = (y, x, id) => [new THREE.CircleGeometry(.105, 10).rotateY(Math.PI).translate(x, y, -.135), [.05, .05, .05], id];
-      const caja = (x, y) => [new THREE.BoxGeometry(.34, 1.05, .24).translate(x, y, 0), negro];
-      const semaforo = une([
-        [cil(.07, .1, 6, 7).translate(0, 3, 0), [.32, .26, .05]], [cil(.045, .065, 3.8, 6).rotateZ(-Math.PI / 2).translate(1.9, 5.85, 0), [.32, .26, .05]],
-        caja(3.5, 5.75), lente(6.08, 3.5, 1), lente(5.75, 3.5, 2), lente(5.42, 3.5, 3), caja(0, 3.1), lente(3.43, 0, 1), lente(3.1, 0, 2), lente(2.77, 0, 3),
-      ]);
-      const matSem = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, side: THREE.DoubleSide }), reloj = { value: 0 };
-      matSem.onBeforeCompile = s => {
-        s.uniforms.uReloj = reloj;
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float luz; varying float vL; varying float vF;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=luz; vF=abs(instanceMatrix[0].x)>.7?0.:.5;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL; varying float vF; uniform float uReloj;')
-          .replace('#include <emissivemap_fragment>', `float f=fract(uReloj/44.+vF), e=f<.43?3.:f<.49?2.:1.;
-            if(vL>.5&&abs(vL-e)<.5) totalEmissiveRadiance+=(e<1.5?vec3(1.,.05,.03):e<2.5?vec3(1.,.5,.04):vec3(.05,1.,.45))*4.;`);
-      };
-      const ms = new Cercanos(semaforo, matSem, sem, 420, 160), act = ms.onBeforeRender;
-      ms.onBeforeRender = (...a) => { reloj.value = performance.now() / 1000; act(...a); };
-      ms.castShadow = true;
-      this.semaforos = sem;
-      this.capa('vias', ms);
+      this.semaforos = []; // los llena mobiliario.js
     }
 
     // ---- ríos y quebradas

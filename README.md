@@ -22,7 +22,7 @@ No requiere instalación ni compilación. Descargue el proyecto y, dentro de su 
 python -m http.server 8000
 ```
 
-Luego abra http://localhost:8000 en un navegador reciente con WebGL 2. La carga tarda unos 13 segundos en un computador de escritorio.
+Luego abra http://localhost:8000 en un navegador reciente con WebGL 2. La carga tarda unos 15 segundos en un computador de escritorio; puede ser más en equipos ocupados o en teléfonos.
 
 ## Controles
 
@@ -31,13 +31,16 @@ Luego abra http://localhost:8000 en un navegador reciente con WebGL 2. La carga 
 | W A S D o flechas | Moverse o conducir |
 | Mayús | Correr |
 | Espacio | Freno de mano |
+| P | Pito, o timbre en la bicicleta |
 | E | Hablar o trabajar (mantener) |
+| Arrastrar con el ratón | Mirar alrededor |
 | C | Cambiar la cámara |
 | G | Mapa y viaje rápido |
 | 1 a 5 | A pie, moto, carro, volqueta, bicicleta |
 | M | Sonido |
+| Esc | Pausa y opciones |
 
-En el teléfono aparecen controles en pantalla.
+En el teléfono y la tableta los botones salen en la pantalla: palanca para caminar o girar, Acción, Correr, Acelerar, Frenar, freno de mano, Pito, Cámara y cambio de vehículo; se mira arrastrando la imagen. En Pausa puede pasarlos al otro lado, cambiar la palanca por flechas al conducir y elegir si salen siempre, nunca o de forma automática.
 
 ## Qué es real y qué no
 
@@ -50,6 +53,8 @@ Este no es un mapa oficial de daños. No debe usarse para decidir si una edifica
 ## Créditos
 
 La forma de juego se inspira en [Bogotown](https://github.com/juliannunezbarrero/bogotown), de Julián Núñez y colaboradores (MIT). Pereira Renace es un proyecto independiente y no incluye su código ni sus modelos.
+
+Las personas y sus animaciones vienen de [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft, licencia MIT, modificadas para este proyecto. El texto de la licencia está en [lib/LICENSE-rocketbox.txt](lib/LICENSE-rocketbox.txt). Son figuras genéricas: no representan a nadie en particular.
 
 Los datos y las bibliotecas conservan sus licencias: vea [DATOS.md](DATOS.md). Desarrollado con ayuda de Claude Code.
 

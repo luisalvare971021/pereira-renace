@@ -5,7 +5,7 @@
 // solidos: círculos {x, z, r} que otros módulos agregan para que no se atraviesen.
 const controlJuego = { accion: false, quieto: false, solidos: [] };
 
-const { andar, bici, recorreCalle, teclaCalle, miraCalle, acercaCalle, cambiaVista, vistaDentro, pisoCalle, ayudaDe, controlesDe, Marcha } = (() => {
+const { andar, bici, recorreCalle, teclaCalle, miraCalle, acercaCalle, cambiaVista, vistaDentro, pisoCalle, ayudaDe, controlesDe, Marcha, Mando } = (() => {
 // medio: [medio ancho, medio largo, alto, farolas]. c: círculos de choque [adelante, radio]. eje: distancia entre ejes.
 // lat: aceleración lateral cómoda; baja: inclinación de la mirada en primera persona; cam: [distancia, altura del pivote, inclinación, ángulo de visión]
 const ANDAR = {
@@ -201,7 +201,7 @@ const Entorno = {
     let hondo = false;
     const aparta = (px, pz, R) => { // empuja lejos de un punto
       const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz);
-      if (d >= R) return;
+      if (!(d < R)) return;
       if (d < 1e-4) { x += R; return; }
       x = px + dx / d * R;
       z = pz + dz / d * R;
@@ -270,7 +270,7 @@ const Choque = { x: 0, z: 0, hondo: false };
 const Marcha = {
   foco: null, enfoca: false, fk: 0, // persona con la que se conversa: { x, z, baja }
   M: null, P: null, vista: 0, zoom: 1, piso: 0, vx: 0, vz: 0, cg: 0, ci: 10, cd: 4, cy: 0, alza: 0, ux: 0, uz: 0, ex: 0, ez: 0, quietoRaton: 9, golpe: 0,
-  tactil: { x: 0, y: 0, gas: 0, freno: 0, corre: false, mano: false },
+  tactil: { x: 0, y: 0, gas: 0, freno: 0, corre: false, mano: false, desde: 0, frenaba: false, reversa: false, para: false },
 };
 
 // Controles unificados: f adelante/atrás, l izquierda/derecha
@@ -278,11 +278,23 @@ function mandos() {
   const q = Marcha.tactil;
   // con un diálogo o el mapa abiertos no se avanza
   const mapa = typeof mapaJuego !== 'undefined' && mapaJuego.abierto;
-  if (controlJuego.quieto || mapa || document.body.classList.contains('en-modal')) return { f: 0, l: 0, prisa: false, mano: true };
-  const f = eje('w', 'arrowup', 's', 'arrowdown'), l = eje('a', 'arrowleft', 'd', 'arrowright');
+  if (controlJuego.quieto || mapa || document.body.classList.contains('en-modal')) {
+    if (tacto.on) Mando.suelta();
+    q.frenaba = q.para = false;
+    return { f: 0, l: 0, prisa: false, mano: true };
+  }
+  const f = eje('w', 'arrowup', 's', 'arrowdown'), l = eje('a', 'arrowleft', 'd', 'arrowright'), pie = est.andar === 'pie';
+  // en un vehículo la palanca es el timón; empujada derecho hacia arriba o hacia abajo también acelera o frena, para jugar con una mano
+  const empuje = !q.gas && !q.freno && Math.abs(q.y) > .6 && Math.abs(q.y) > Math.abs(q.x) * 1.5 ? Math.sign(q.y) * (Math.abs(q.y) - .2) / .8 : 0;
+  // con el dedo, frenar es un pedal: detiene y sostiene. La reversa pide otra pulsación, hecha ya quieto
+  const frena = !pie && (q.freno > 0 || empuje < 0);
+  if (frena && !q.frenaba) q.reversa = B.v < .4;
+  q.frenaba = frena;
+  q.para = frena && !q.reversa && f >= 0;
   return {
-    f: clamp(f + (est.andar === 'pie' ? q.y : q.gas - q.freno + (Math.abs(q.y) > .45 ? Math.sign(q.y) * (Math.abs(q.y) - .3) : 0)), -1, 1),
-    l: clamp(l - q.x, -1, 1), prisa: tec.has('shift') || q.corre, mano: tec.has(' ') || q.mano,
+    f: clamp(f + (pie ? q.y : q.gas - q.freno + empuje), -1, 1),
+    l: clamp(l - (pie ? q.x : Math.sign(q.x) * Math.abs(q.x) ** 1.4), -1, 1), // giro fino cerca del centro
+    prisa: tec.has('shift') || q.corre || !pie && q.gas > 0 && performance.now() - q.desde > 2500, mano: tec.has(' ') || q.mano, para: q.para,
   };
 }
 
@@ -291,7 +303,7 @@ function empujaTrafico(x, z, r) {
   let tx = x, tz = z;
   ciudad.vehiculosCerca(x, z, r, (cx, cz, s, c, l, a) => {
     const dx = tx - cx, dz = tz - cz, u = dx * s + dz * c, w = dx * c - dz * s, pu = clamp(u, -l, l), pw = clamp(w, -a, a), du = u - pu, dw = w - pw, d = Math.hypot(du, dw);
-    if (d >= r) return;
+    if (!(d < r)) return; // dicho así, un vehículo sin posición válida tampoco empuja
     let nu, nw;
     if (d > 1e-4) { nu = pu + du / d * r; nw = pw + dw / d * r; }
     else if (l - Math.abs(u) < a - Math.abs(w)) { nu = (u < 0 ? -1 : 1) * (l + r); nw = w; }
@@ -400,14 +412,15 @@ function conduce(dt, q) {
   if (q.f > 0) a = B.v < -.2 ? P.freno : P.acel * peso * q.f * Math.max(0, 1 - Math.pow(Math.max(0, B.v) / tope, 3)) * (B.v < 2 ? 1 : 1 - .35 * B.v / P.prisa);
   else if (q.f < 0) {
     if (B.v > .25) { a = P.freno * q.f; B.frena = true; }
+    else if (q.para) { B.v = 0; B.frena = true; }
     else a = B.v > -P.reversa ? -P.acel * .6 : 0;
   } else a = -Math.sign(B.v) * Math.min(Math.abs(B.v) / Math.max(dt, .001), .55 + Math.abs(B.v) * .09); // motor
   if (B.v > tope) a = Math.min(a, -(B.v - tope) * 1.6 - .8);
   // pendiente: ayuda o cuesta; detenido, el vehículo se sostiene solo
-  if (Math.abs(B.v) > .3 || q.f) a -= Math.sin(B.cabeceo) * (est.andar === 'bici' ? 3.2 : 2.2) * Math.sign(q.f && Math.abs(B.v) < .3 ? 0 : 1);
+  if (Math.abs(B.v) > .3 || q.f && !q.para) a -= Math.sin(B.cabeceo) * (est.andar === 'bici' ? 3.2 : 2.2) * Math.sign(q.f && Math.abs(B.v) < .3 ? 0 : 1);
   const antes = B.v;
   B.v += a * dt;
-  if (q.f <= 0 && antes > 0 && B.v < 0 && q.f === 0) B.v = 0;
+  if (antes > 0 && B.v < 0 && (!q.f || q.para)) B.v = 0;
   if (q.mano) { // freno de mano
     const d = P.freno * 1.05 * dt;
     B.v = Math.abs(B.v) <= d ? 0 : B.v - Math.sign(B.v) * d;
@@ -448,6 +461,7 @@ function conduce(dt, q) {
       const perdida = Math.abs(B.v) * golpe;
       if (perdida > 1.2 && Marcha.golpe <= 0) {
         sonido.golpe(perdida);
+        tacto.vibra(35);
         Marcha.golpe = .45;
         Marcha.sacude = Math.min(1, perdida / 9);
       }
@@ -518,9 +532,18 @@ function acercaCalle(delta) {
 function miraCalle(dx, dy) { // arrastre del puntero, en píxeles
   const primera = Marcha.vista === 2;
   Marcha.quietoRaton = 0;
-  if (est.andar === 'pie') Marcha.cg -= dx * .26;
-  else Marcha.mx = clamp((Marcha.mx || 0) - dx * .26, primera ? -125 : -180, primera ? 125 : 180);
-  Marcha.ci = clamp(Marcha.ci + dy * .16, primera ? -45 : -14, primera ? 45 : 62);
+  if (pt.size === 2) { // dos dedos sobre la imagen: acercan o alejan
+    const [a, b] = [...pt.values()], d = Math.max(30, Math.hypot(a[0] - b[0], a[1] - b[1]));
+    if (Marcha.pinza) acercaCalle(Math.log(Marcha.pinza / d));
+    Marcha.pinza = d;
+    return;
+  }
+  Marcha.pinza = 0;
+  // en una pantalla pequeña el mismo gesto recorre menos píxeles
+  const k = tacto.on ? .26 * clamp(620 * tacto.k / Math.min(innerWidth, innerHeight), .8, 1.6) / tacto.k : .26;
+  if (est.andar === 'pie') Marcha.cg -= dx * k;
+  else Marcha.mx = clamp((Marcha.mx || 0) - dx * k, primera ? -125 : -180, primera ? 125 : 180);
+  Marcha.ci = clamp(Marcha.ci + dy * k * .62, primera ? -45 : -14, primera ? 45 : 62);
 }
 function muestraModelo() {
   const M = Marcha.M, dentro = Marcha.vista === 2;
@@ -533,6 +556,7 @@ function camaraCalle(dt) {
   const P = Marcha.P, M = Marcha.M, pie = est.andar === 'pie', primera = Marcha.vista === 2;
   Marcha.quietoRaton += dt;
   if (pt.size) Marcha.quietoRaton = 0;
+  if (pt.size < 2) Marcha.pinza = 0;
   // al avanzar, la mirada vuelve despacio al frente
   if (!pie) {
     if (Math.abs(B.v) > 1 && Marcha.quietoRaton > 1.2) Marcha.mx = (Marcha.mx || 0) * (1 - suaviza(1.6, dt));
@@ -545,7 +569,9 @@ function camaraCalle(dt) {
   }
   if (primera) return camaraDentro(dt, P, M, pie);
 
-  const cerca = Marcha.vista === 1 ? .66 : 1, quiereD = P.cam[0] * cerca * Marcha.zoom * (1 + Math.min(1, Math.abs(B.v) / 16) * (pie ? .04 : .10));
+  // en el teléfono la figura se ve completa y por encima de los botones
+  const vertical = innerHeight > innerWidth, aire = !tacto.on ? 1 : !vertical ? 1.14 : pie ? 1.12 : 1.24;
+  const cerca = Marcha.vista === 1 ? .66 : 1, quiereD = P.cam[0] * cerca * aire * Marcha.zoom * (1 + Math.min(1, Math.abs(B.v) / 16) * (pie ? .04 : .10));
   const inc = clamp(Marcha.ci + Marcha.alza, -14, 80) * rad, an = (Marcha.cg + (pie ? 0 : Marcha.mx || 0) + 180) * rad, sa = Math.sin(an), ca = Math.cos(an);
   // altura del pivote: acompaña la subida y filtra los sardineles
   const py = B.y + P.cam[1];
@@ -602,10 +628,13 @@ function camaraCalle(dt) {
   const fk = F ? Marcha.fk : 0, fx = fk && (F.x - B.x) * .5 * fk, fz = fk && (F.z - B.z) * .5 * fk;
   cam.lookAt(B.x + Marcha.ex + Math.sin(g) * ad + fx, Marcha.cy, B.z + Marcha.ez + Math.cos(g) * ad + fz);
   if (fk > .001) cam.rotateX(-F.baja * fk);
+  Marcha.sube = (Marcha.sube || 0) + ((!tacto.on ? 0 : vertical ? .10 : .035) - (Marcha.sube || 0)) * suaviza(4, dt);
+  if (Marcha.sube > .001) cam.rotateX(-Marcha.sube * (1 - fk));
   const tapa = Marcha.cd < (pie ? .85 : P.medio[1] * .55);
   if (tapa !== !!Marcha.oculta) { Marcha.oculta = tapa; muestraModelo(); }
   lente(P.cam[3] + clamp(Math.abs(B.v) - 5, 0, 12) * .75, dt);
 }
+const ALZA = .5;
 const _ojo = new THREE.Vector3(), _hacia = new THREE.Vector3(), _giroOjo = new THREE.Quaternion(), _euler = new THREE.Euler();
 function camaraDentro(dt, P, M, pie) {
   if (pie) {
@@ -619,10 +648,13 @@ function camaraDentro(dt, P, M, pie) {
   }
   const ojo = M.ojo || (est.andar === 'moto' ? [0, 1.53, -.12] : [0, 1.60, -.06]);
   _ojo.set(...ojo);
+  _ojo.z += (Marcha.alto || 0) * .15;
   M.g.updateMatrixWorld();
   _ojo.applyMatrix4((M.cuerpo && P.medio[0] > .5 ? M.cuerpo : M.g).matrixWorld);
   cam.position.copy(_ojo);
-  _euler.set(-Marcha.ci * rad, Math.PI + (Marcha.mx || 0) * rad, 0, 'YXZ');
+  // con el teléfono vertical, en dos ruedas, la mirada sube para que se vea la calle y no el tanque
+  Marcha.alto = (Marcha.alto || 0) + ((tacto.on && innerHeight > innerWidth && P.medio[0] < .5 ? 1 : 0) - (Marcha.alto || 0)) * suaviza(5, dt);
+  _euler.set((Marcha.alto * P.baja * ALZA - Marcha.ci) * rad, Math.PI + (Marcha.mx || 0) * rad, 0, 'YXZ');
   // la vista acompaña la pendiente completa y solo parte de la inclinación
   cam.quaternion.setFromEuler(new THREE.Euler(-B.cabeceo * .9, B.g * rad, (B.ladeo + B.incl) * .55, 'YXZ')).multiply(_giroOjo.setFromEuler(_euler));
   lente(66, dt);
@@ -646,6 +678,18 @@ function alumbraPaso() {
 
 // ---------------------------------------------------------------- cuadro a cuadro (lo llama app.js)
 let conJuego = false;
+// Un dato inválido de algún objeto vecino no puede dejar la pantalla en negro: se vuelve al último lugar bueno,
+// antes de que lo hereden la cámara y la figura
+const bien = { x: 0, z: 0, g: 0, piso: 0 };
+function afirma() {
+  if (Number.isFinite(B.x + B.z + B.g + B.v + B.gas + (B.volante || 0) + Marcha.vx + Marcha.vz + Marcha.piso)) {
+    Object.assign(bien, { x: B.x, z: B.z, g: B.g, piso: Marcha.piso });
+    return;
+  }
+  console.warn('Posición inválida: se vuelve al último lugar bueno', est.andar, bien.x, bien.z);
+  Object.assign(B, { x: bien.x, z: bien.z, g: bien.g, v: 0, gas: 0, dobla: 0, volante: 0 });
+  Object.assign(Marcha, { vx: 0, vz: 0, piso: bien.piso });
+}
 function recorreCalle(dt) {
   if (!Marcha.M) return;
   Entorno.actualiza(B.x, B.z);
@@ -656,9 +700,11 @@ function recorreCalle(dt) {
   const q = mandos();
   if (est.andar === 'pie') camina(dt, q);
   else conduce(dt, q);
+  afirma();
   asienta(dt);
   camaraCalle(dt);
   alumbraPaso();
+  if (tacto.on) Mando.pinta();
   sonido.cuadro(dt);
 }
 
@@ -718,23 +764,28 @@ const AYUDA_ANDAR = {
   volqueta: 'W para acelerar, A y D para girar, S para frenar y retroceder. Es pesada: frene con tiempo.',
 };
 const AYUDA_TACTIL = {
-  pie: 'Use la palanca para caminar y las flechas dobles para correr. Arrastre la imagen para mirar.',
-  bici: 'Gire con la palanca, pedalee con la flecha hacia arriba y frene con la flecha hacia abajo.',
-  moto: 'Gire con la palanca, acelere con la flecha hacia arriba y frene con la flecha hacia abajo.',
-  carro: 'Gire con la palanca, acelere con la flecha hacia arriba. La flecha hacia abajo frena y retrocede.',
-  volqueta: 'Gire con la palanca, acelere con la flecha hacia arriba. Es pesada: frene con tiempo.',
+  pie: 'Camine con el pulgar LADO y arrastre la imagen para mirar.',
+  bici: 'GIRE y pedalee con el botón grande.',
+  moto: 'GIRE y acelere con el botón grande.',
+  carro: 'GIRE y acelere con el botón grande.',
+  volqueta: 'GIRE y acelere con el botón grande. Es pesada: frene con tiempo.',
 };
-const ayudaDe = modo => tactil ? AYUDA_TACTIL[modo] : `${AYUDA_ANDAR[modo]} C: cambiar cámara.`;
+function ayudaDe(modo) {
+  if (!tacto.on) return `${AYUDA_ANDAR[modo]} C: cambiar cámara.`;
+  const lado = tacto.ajustes.lado === 'derecha' ? 'derecho' : 'izquierdo';
+  return AYUDA_TACTIL[modo].replace('GIRE', tacto.ajustes.giro === 'flechas' ? 'Gire con las flechas' : 'Gire con el pulgar LADO').replace('LADO', lado);
+}
 // Lista de controles del modo, para la pausa: [control, para qué sirve]
 function controlesDe(modo) {
   const pie = modo === 'pie', atras = modo === 'carro' || modo === 'volqueta' ? 'Frenar y retroceder' : 'Frenar';
-  if (tactil) return [
-    ['Palanca', pie ? 'Caminar' : 'Girar'],
-    ...(pie ? [['Flechas dobles', 'Correr']] : [['Flecha arriba', modo === 'bici' ? 'Pedalear' : 'Acelerar'], ['Flecha abajo', atras]]),
-    ['Arrastrar', 'Mirar alrededor'], ['Botón de cámara', 'Cambiar cámara'], ['Botón Acción', est.juego ? 'Hablar y trabajar' : 'Volver a la vía si queda atascado'],
+  if (tacto.on) return [
+    [!pie && tacto.ajustes.giro === 'flechas' ? 'Flechas' : 'Palanca', pie ? 'Caminar, donde apoye el pulgar' : 'Girar'],
+    ...(pie ? [['Correr', 'Un toque lo deja puesto']] : [[modo === 'bici' ? 'Pedalear' : 'Acelerar', 'Manténgalo para ir más rápido'], ['Frenar', 'Detenerse. Ya quieto, púlselo otra vez para retroceder'], ['Freno de mano', 'Parar en seco'], [modo === 'bici' ? 'Timbre' : 'Pito', 'Avisar']]),
+    est.juego ? ['Botón grande', 'Hablar y trabajar: se enciende cuando hay algo que hacer'] : ['A la vía', 'Aparece si queda atascado'],
+    ['Arrastrar la imagen', 'Mirar alrededor'], ['Dos dedos', 'Acercar o alejar'], ['Tocar un edificio', 'Ver su ficha, si va despacio'], ['Minimapa', 'Abrir el mapa'],
   ];
   return [
-    ...(pie ? [['W A S D', 'Caminar'], ['Mayús', 'Correr']] : [['W', modo === 'bici' ? 'Pedalear' : 'Acelerar'], ['A D', 'Girar'], ['S', atras], ['Espacio', 'Freno de mano'], ['Mayús', 'Ir más rápido']]),
+    ...(pie ? [['W A S D', 'Caminar'], ['Mayús', 'Correr']] : [['W', modo === 'bici' ? 'Pedalear' : 'Acelerar'], ['A D', 'Girar'], ['S', atras], ['Espacio', 'Freno de mano'], ['Mayús', 'Ir más rápido'], ['P', modo === 'bici' ? 'Timbre' : 'Pito']]),
     ['Arrastrar', 'Mirar alrededor'], ['Rueda', 'Acercar la cámara'], ['C', 'Cambiar cámara'], ['E', est.juego ? 'Hablar y trabajar' : 'Volver a la vía si queda atascado'],
     ['1 a 5', 'Cambiar de vehículo'], ['G', 'Mapa'], ['M', 'Sonido'],
   ];
@@ -758,6 +809,7 @@ function andar(modo, donde) {
     Marcha.piso = lugar.piso;
     Object.assign(B, { x: lugar.x, z: lugar.z, g: lugar.g, y: lugar.piso, v: 0, gas: 0, acel: 0, dobla: 0, volante: 0, incl: 0, ladeo: 0, cabeceo: 0, frena: false, o: Marcha.M.g, medio: P.medio });
     Object.assign(Marcha, { vx: 0, vz: 0, mx: 0, derrape: 0, alza: 0, sacude: 0, subida: 0, oculta: false, ci: Marcha.vista === 2 ? P.baja || 0 : P.cam[2], cy: B.y + (Marcha.vista === 2 ? 0 : P.cam[1]) });
+    Object.assign(bien, { x: B.x, z: B.z, g: B.g, piso: lugar.piso });
     if (salto) Object.assign(Marcha, { cg: B.g, cd: P.cam[0], zoom: 1, fk: 0 });
     ciudad.despejaTrafico?.(B.x, B.z, 5 + P.medio[1]);
     Entorno.actualiza(B.x, B.z, true);
@@ -767,7 +819,7 @@ function andar(modo, donde) {
     sombraP = null;
     document.activeElement?.blur?.();
     muestraModelo();
-    if (!est.juego && typeof avisa === 'function') avisa(ayudaDe(modo), 6000);
+    if (!est.juego && typeof avisa === 'function') avisa(ayudaDe(modo), 6000, true);
   } else {
     est.andar = null;
     est.bici = false;
@@ -818,6 +870,7 @@ function teclaCalle(e, k) {
   if (e.repeat) return false;
   if (k === 'c') { cambiaVista(); return true; }
   if (k === 'm') { sonido.alterna(); return true; }
+  if (k === 'p') { if (est.andar !== 'pie') sonido.pito(true); return true; }
   if (k === 'b') { // en el juego se cambia con las teclas 1 a 5
     if (est.juego || document.body.classList.contains('en-modal') || mapaJuego.abierto) return true;
     if (est.andar === 'bici') andar(null);
@@ -826,75 +879,303 @@ function teclaCalle(e, k) {
   }
   return k === 'n' || k === 'v'; // norte y vista 2D son del mapa
 }
-addEventListener('keyup', e => { if (e.key.toLowerCase() === 'e') sueltaAccion(); });
-addEventListener('blur', () => { sueltaAccion(); Object.assign(Marcha.tactil, { x: 0, y: 0, gas: 0, freno: 0, mano: false }); });
+addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'e') sueltaAccion();
+  if (k === 'p') sonido.pito(false);
+});
+addEventListener('blur', () => {
+  sueltaAccion();
+  sonido.pito(false);
+});
 
 // ---------------------------------------------------------------- controles táctiles
-const tactil = matchMedia('(pointer:coarse)').matches;
-{
+// Palanca que nace bajo el pulgar, flechas opcionales para el volante y botones según el modo.
+// Mando.accion(e) rotula el botón principal: { texto, icono, sostenida } o null. Mando.avance(0..1) llena su anillo.
+const Mando = (() => {
   const css = document.createElement('style');
   css.textContent = `
-#mando { position: fixed; inset: 0; z-index: 4; pointer-events: none; display: none; --mb: var(--mando-base, 104px); }
-body.bici.tactil:not(.limpia):not(.en-modal) #mando { display: block; }
-#mandoPalanca { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: calc(var(--mb) + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: #10202833; border: 2px solid #ffffff8c; box-shadow: 0 1px 8px #0004; pointer-events: auto; touch-action: none; }
-#mandoPomo { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: #fbfcfce6; box-shadow: 0 2px 8px #0005; will-change: transform; }
-#mandoBotones { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: calc(var(--mb) + env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; gap: 12px; justify-items: end; align-items: end; }
-#mandoBotones button { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; color: #14232b; background: #fbfcfce0; box-shadow: 0 2px 8px #0005; font: 600 12px/1.1 Archivo, "Segoe UI", system-ui, sans-serif; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
-#mandoBotones button.activo { background: #0b5a6d; color: #fff; }
-#mandoBotones svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-#mandoAccion { align-content: center; }
-#mandoAccion svg { width: 24px; height: 24px; }
-#mandoGas { width: 76px !important; height: 76px !important; }
-#mandoCamara { width: 48px !important; height: 48px !important; }
-#mandoCorre { grid-column: 2; }
-body[data-andar=pie] #mandoGas, body[data-andar=pie] #mandoFreno, body:not([data-andar=pie]) #mandoCorre { display: none; }
-@media (max-height: 480px) { #mando { --mb: var(--mando-base, 20px); } #mandoPalanca { width: 112px; height: 112px; }
-  #mandoBotones { gap: 8px; } #mandoBotones button { width: 52px; height: 52px; } #mandoGas { width: 64px !important; height: 64px !important; } #mandoCamara { width: 44px !important; height: 44px !important; } }`;
+#mando { position: fixed; inset: 0; z-index: 4; pointer-events: none; display: none; --il: max(14px, calc(env(safe-area-inset-left, 0px) + 6px)); --ir: max(14px, calc(env(safe-area-inset-right, 0px) + 6px)); --ib: calc(18px + env(safe-area-inset-bottom, 0px)); --pal: 124px; }
+body.bici.tactil:not(.limpia):not(.en-modal):not(.en-mapa) #mando { display: block; }
+#mando, #mando * { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#mandoZona { position: absolute; left: 0; bottom: 0; width: 48%; height: 45%; pointer-events: auto; }
+#mandoPalanca { position: absolute; left: var(--il); bottom: var(--ib); width: var(--pal); height: var(--pal); border-radius: 50%; background: #1020288c; box-shadow: inset 0 0 0 2px #ffffffb3, 0 1px 10px #0003; }
+#mandoPalanca.activa { background: #102028a6; }
+#mandoPalanca::after { content: attr(data-r); position: absolute; inset: auto 0 15px; text-align: center; font: 650 12px/1 Archivo, "Segoe UI", system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px #000a; }
+#mandoPalanca.activa::after { opacity: 0; }
+#mandoPalanca::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: conic-gradient(from -12deg, #fffc 24deg, #0000 0 90deg, #fffc 0 114deg, #0000 0 180deg, #fffc 0 204deg, #0000 0 270deg, #fffc 0 294deg, #0000 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px)); }
+#mandoPomo { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #fbfcfcee; box-shadow: 0 2px 8px #0006; will-change: transform; }
+#mandoFlechas { position: absolute; left: var(--il); bottom: var(--ib); display: none; gap: 9px; pointer-events: auto; }
+.mb { --x: 0px; --y: 0px; --d: 60px; position: absolute; right: calc(var(--ir) + var(--x)); bottom: calc(var(--ib) + var(--y)); width: var(--d); height: var(--d); border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 1px; color: #fff; background: #102028bd; box-shadow: inset 0 0 0 1.5px #ffffff66, 0 2px 9px #0004; font: 650 12px/1.08 Archivo, "Segoe UI", system-ui, sans-serif; pointer-events: auto; text-align: center; }
+.mb svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; display: block; }
+.mb.activo { background: #0b6f87; }
+#mandoFlechas .mb { position: relative; right: auto; bottom: auto; --d: min(78px, calc((100vw / var(--k, 1) - 212px) / 2)); }
+#mandoFlechas svg { width: 34px; height: 34px; }
+#mandoGas, #mandoFreno { font-size: 12.5px; }
+#mandoGas { --d: 84px; }
+#mandoGas svg { width: 32px; height: 32px; }
+#mandoFreno { --d: 70px; --x: 94px; }
+#mandoCorre { --d: 74px; --x: 5px; }
+#mandoAccion { --d: 84px; --y: 94px; font-size: 13.5px; background: #1020288c; color: #ffffffb8; }
+#mandoAccion small { font: 500 11px/1 Archivo, "Segoe UI", system-ui, sans-serif; }
+#mandoAccion small:empty { display: none; }
+#mandoAccion.puede { background: #14805f; color: #fff; box-shadow: inset 0 0 0 2px #fff, 0 0 0 5px #14805f59, 0 2px 12px #0005; }
+#mandoAccion.puede.activo { background: #0e6a4e; }
+#mandoAccion::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; background: conic-gradient(#fff calc(var(--p, 0) * 1turn), #ffffff38 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); opacity: 0; pointer-events: none; }
+#mandoAccion.llena::after { opacity: 1; }
+#mandoMano { --d: 66px; --x: 9px; --y: 192px; font-size: 11.5px; }
+#mandoMano svg { width: 21px; height: 21px; }
+#mandoPito { --d: 58px; --x: 13px; --y: 268px; }
+#mandoCamara { --d: 58px; --x: 13px; --y: 336px; font-size: 11.5px; }
+#mandoPito svg, #mandoCamara svg { width: 23px; height: 23px; }
+body[data-andar=pie] :is(#mandoGas, #mandoFreno, #mandoMano, #mandoPito), body:not([data-andar=pie]) #mandoCorre { display: none; }
+body[data-andar=pie] #mandoAccion { --y: 86px; }
+body[data-andar=pie] #mandoCamara { --y: 184px; }
+body:not(.juego) #mandoAccion:not(.puede) { display: none; }
+body.flechas:not([data-andar=pie]) :is(#mandoZona, #mandoPalanca) { display: none; }
+body.flechas:not([data-andar=pie]) #mandoFlechas { display: flex; }
+#vehiculos { transition: opacity .15s; }
+#vehiculos.abierto ~ #mando :is(#mandoAccion, #mandoMano, #mandoCamara) { opacity: 0; pointer-events: none; }
+body.con-palanca #vehiculos:not(.abierto) { opacity: .25; }
+body.zurdo #mandoZona { left: auto; right: 0; }
+body.zurdo :is(#mandoPalanca, #mandoFlechas) { left: auto; right: var(--ir); }
+body.zurdo #mandoBotones .mb { right: auto; left: calc(var(--il) + var(--x)); }
+/* La primera vez, el mando que hay que usar se mueve y late hasta que se usa */
+@keyframes mandoLate { from { box-shadow: inset 0 0 0 2px #fff, 0 0 0 0 #ffffffd9; } 70%, to { box-shadow: inset 0 0 0 2px #fff, 0 0 0 18px #fff0; } }
+@keyframes mandoSube { 0%, 25%, 90%, to { transform: none; } 45%, 70% { transform: translateY(-26px); } }
+@keyframes mandoLados { 0%, 15%, 50%, 90%, to { transform: none; } 25%, 40% { transform: translateX(-24px); } 65%, 80% { transform: translateX(24px); } }
+body.nuevo-palanca #mandoPalanca:not(.activa), body.nuevo-gas #mandoGas:not(.activo), body.nuevo-accion #mandoAccion.puede:not(.activo) { animation: mandoLate 1.5s ease-out infinite; }
+body.nuevo-palanca #mandoPalanca:not(.activa) #mandoPomo { animation: mandoLados 3s ease-in-out infinite; }
+body.nuevo-palanca[data-andar=pie] #mandoPalanca:not(.activa) #mandoPomo { animation-name: mandoSube; animation-duration: 1.8s; }
+@media (prefers-reduced-motion: reduce) {
+  #mandoPalanca, #mandoPomo, #mandoGas, #mandoAccion { animation: none !important; }
+  body.nuevo-palanca #mandoPalanca:not(.activa), body.nuevo-gas #mandoGas:not(.activo) { box-shadow: inset 0 0 0 2px #fff, 0 0 0 5px #ffffff8c; }
+}
+@media (max-height: 500px) {
+  #mando { --ib: calc(14px + env(safe-area-inset-bottom, 0px)); --pal: 112px; }
+  #mandoZona { width: 44%; height: 66%; }
+  #mandoGas { --d: 78px; }
+  #mandoFreno { --d: 66px; --x: 88px; }
+  #mandoAccion, body[data-andar=pie] #mandoAccion { --d: 76px; --y: 86px; font-size: 13px; }
+  #mandoCorre { --d: 68px; --x: 4px; }
+  body[data-andar=pie] #mandoAccion { --y: 78px; }
+  #mandoMano { --d: 62px; --x: 162px; --y: 2px; font-size: 11px; }
+  #mandoPito { --d: 54px; --x: 90px; --y: 80px; }
+  #mandoCamara, body[data-andar=pie] #mandoCamara { --d: 56px; --x: 153px; --y: 74px; font-size: 11px; }
+  body[data-andar=pie] #mandoCamara { --x: 90px; --y: 91px; }
+  body.flechas #mandoFlechas .mb { --d: 74px; }
+}
+/* vertical y bajito, o con la barra del navegador a la vista: Pito y Cámara pasan a una segunda columna */
+@media (max-width: 640px) and (min-height: 501px) and (max-height: 680px) {
+  body:not([data-andar=pie]) #mandoPito { --x: 100px; --y: 92px; }
+  body:not([data-andar=pie]) #mandoCamara { --x: 100px; --y: 158px; }
+  #vehiculos.abierto ~ #mando #mandoPito { opacity: 0; pointer-events: none; }
+}
+@media (min-width: 700px) and (min-height: 700px) {
+  #mando { --il: 24px; --ir: 24px; --ib: 28px; --pal: 148px; }
+  #mandoPomo { width: 64px; height: 64px; margin: -32px 0 0 -32px; }
+  #mandoPalanca::after { bottom: 20px; font-size: 13px; }
+}`;
   document.head.append(css);
-  document.body.classList.toggle('tactil', tactil);
+  const ICO = {
+    mano: '<path d="M8 12V6.2a1.5 1.5 0 0 1 3 0V11m0-1V4.8a1.5 1.5 0 0 1 3 0V11m0-4.2a1.5 1.5 0 0 1 3 0V14c0 4-2 6.5-5.5 6.5-3 0-4.2-1.5-5.5-4L4.5 13.6c-.8-1.6 1-2.6 2-1.3L8 14"/>',
+    habla: '<path d="M4.5 5.5h15v10h-8.5L6.5 19.5v-4h-2z"/><path d="M8.5 9h7M8.5 12h4.5"/>',
+    recoge: '<path d="M12 3.5v8M8.5 8.3 12 11.8l3.5-3.5M4.5 13v6.5h15V13"/>',
+    entrega: '<path d="M12 12V4M8.5 7.3 12 3.8l3.5 3.5M4.5 13v6.5h15V13"/>',
+    ojo: '<path d="M2.8 12S6 5.8 12 5.8 21.2 12 21.2 12 18 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.7"/>',
+    pala: '<path d="M13 11 20 4M17.5 3.5l3 3M10.5 9.5l4 4-4.5 5c-2 2-5 2.5-6.5 2 -.5-1.5 0-4.5 2-6.5z"/>',
+    martillo: '<path d="M4 20 13 11M11 5.5l3.5-2 6 6-2 3.5-2.5-1-2.5 2.5-3.5-3.5 2-2.5z"/>',
+    siembra: '<path d="M12 20v-8M12 13c0-4-2.5-6-7-6 0 4 2.5 6 7 6zM12 11c0-3.5 2.5-6 7-6 0 4-2.5 6-7 6zM6.5 20h11"/>',
+    vuelta: '<path d="M8.5 4.5 4.5 8.5l4 4M4.5 8.5H14a5.5 5.5 0 0 1 0 11H8"/>',
+  };
+  const boton = (id, nombre, dibujo, rotulo) => `<button type="button" class="mb" id="${id}" aria-label="${nombre}"><svg viewBox="0 0 24 24" aria-hidden="true">${dibujo}</svg>${rotulo ? `<span>${rotulo}</span>` : ''}</button>`;
   const caja = document.createElement('div');
   caja.id = 'mando';
-  const boton = (id, nombre, dibujo, rotulo = '') => `<button type="button" id="${id}" aria-label="${nombre}"><svg viewBox="0 0 24 24" aria-hidden="true">${dibujo}</svg>${rotulo}</button>`;
-  caja.innerHTML = `<div id="mandoPalanca" role="application" aria-label="Palanca de movimiento"><div id="mandoPomo"></div></div><div id="mandoBotones">
-    ${boton('mandoCamara', 'Cambiar cámara', '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>')}
-    ${boton('mandoAccion', 'Acción', '<path d="M8 12V6.2a1.5 1.5 0 0 1 3 0V11m0-1V4.8a1.5 1.5 0 0 1 3 0V11m0-4.2a1.5 1.5 0 0 1 3 0V14c0 4-2 6.5-5.5 6.5-3 0-4.200-1.500-5.500-4L4.500 13.600c-.8-1.600 1-2.600 2-1.300L8 14"/>', 'Acción')}
-    ${boton('mandoFreno', 'Frenar o retroceder', '<path d="M12 5v14M6 13l6 6 6-6"/>')}
-    ${boton('mandoGas', 'Acelerar', '<path d="M12 19V5M6 11l6-6 6 6"/>')}
-    ${boton('mandoCorre', 'Correr', '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>')}</div>`;
+  caja.innerHTML = `<div id="mandoZona"></div><div id="mandoPalanca" role="img" aria-label="Palanca de movimiento"><div id="mandoPomo"></div></div>
+    <div id="mandoFlechas">${boton('mandoIzq', 'Girar a la izquierda', '<path d="M15 5l-7 7 7 7"/>')}${boton('mandoDer', 'Girar a la derecha', '<path d="M9 5l7 7-7 7"/>')}</div>
+    <div id="mandoBotones">
+    ${boton('mandoCamara', 'Cambiar cámara', '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>', 'Cámara')}
+    ${boton('mandoPito', 'Pito', '<path d="M4 10v4h3l7 4.5v-13L7 10zM17.5 9a4.3 4.3 0 0 1 0 6"/>', 'Pito')}
+    ${boton('mandoMano', 'Freno de mano', '<circle cx="12" cy="12" r="8.5"/><path d="M10 16.5v-9h2.8a2.6 2.6 0 0 1 0 5.2H10"/>', 'Freno<br>de mano')}
+    <button type="button" class="mb" id="mandoAccion" aria-label="Acción"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.mano}</svg><span>Acción</span><small></small></button>
+    ${boton('mandoFreno', 'Frenar', '<path d="M12 5v14M6 13l6 6 6-6"/>', 'Frenar')}
+    ${boton('mandoGas', 'Acelerar', '<path d="M12 19V5M6 11l6-6 6 6"/>', 'Acelerar')}
+    ${boton('mandoCorre', 'Correr', '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>', 'Correr')}</div>`;
   document.body.append(caja);
-  const q = Marcha.tactil, pal = $('mandoPalanca'), pomo = $('mandoPomo');
-  let dedo = null;
-  const mueve = e => {
-    const r = pal.getBoundingClientRect(), R = r.width / 2;
-    let x = (e.clientX - r.left - R) / (R * .78), y = (e.clientY - r.top - R) / (R * .78);
-    const l = Math.hypot(x, y);
-    if (l > 1) { x /= l; y /= l; }
-    const zona = v => Math.abs(v) < .10 ? 0 : v;
-    q.x = zona(x);
-    q.y = -zona(y);
-    pomo.style.transform = `translate(${x * R * .62}px,${y * R * .62}px)`;
-  };
-  const suelta = () => {
-    dedo = null;
-    q.x = q.y = 0;
-    pomo.style.transform = '';
-  };
-  pal.addEventListener('pointerdown', e => { e.preventDefault(); dedo = e.pointerId; pal.setPointerCapture(dedo); mueve(e); });
-  pal.addEventListener('pointermove', e => { if (e.pointerId === dedo) mueve(e); });
-  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pal.addEventListener(n, suelta);
-  const sostiene = (id, baja, sube) => {
-    const b = $(id);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('activo'); baja(); });
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { b.classList.remove('activo'); sube(); });
-    b.addEventListener('contextmenu', e => e.preventDefault());
-  };
-  sostiene('mandoGas', () => q.gas = 1, () => q.gas = 0);
-  sostiene('mandoFreno', () => q.freno = 1, () => q.freno = 0);
-  sostiene('mandoAccion', pulsaAccion, sueltaAccion);
-  $('mandoCorre').addEventListener('click', () => { q.corre = !q.corre; $('mandoCorre').classList.toggle('activo', q.corre); });
-  $('mandoCamara').addEventListener('click', cambiaVista);
-  addEventListener('andar', () => { q.corre = false; $('mandoCorre').classList.remove('activo'); });
-}
 
-return { andar, bici, recorreCalle, teclaCalle, miraCalle, acercaCalle, cambiaVista, vistaDentro, pisoCalle, ayudaDe, controlesDe, Marcha };
+  const q = Marcha.tactil, zona = $('mandoZona'), pal = $('mandoPalanca'), pomo = $('mandoPomo'), quieto = [];
+  const activa = (id, si) => $(id).classList.toggle('activo', si);
+  // iOS: sin esto, tocar cerca del borde vuelve a la página anterior y mantener pulsado abre la lupa
+  caja.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  caja.addEventListener('contextmenu', e => e.preventDefault());
+  // Dedos que hay de verdad en la pantalla: si al navegador se le pierde un «levantar», ningún botón queda sordo
+  const vivos = new Set();
+  addEventListener('pointerdown', e => {
+    if (e.isPrimary) vivos.clear();
+    vivos.add(e.pointerId);
+  }, true);
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => vivos.delete(e.pointerId), true);
+  // Un botón que sigue a su propio dedo. mueve recibe el evento mientras esté pulsado
+  function sigue(o, baja, sube, mueve) {
+    let dedo = null;
+    const suelta = e => {
+      if (dedo === null || e && e.pointerId !== dedo) return;
+      dedo = null;
+      sube();
+    };
+    o.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (e.button > 0 || dedo !== null && vivos.has(dedo)) return;
+      suelta();
+      dedo = e.pointerId;
+      try { o.setPointerCapture(dedo); } catch (x) { /* el dedo ya se levantó */ }
+      baja(e);
+    });
+    o.addEventListener('click', e => { // teclado o lector de pantalla: clic sin dedo
+      if (e.detail || dedo !== null) return;
+      baja(e);
+      setTimeout(sube, 90);
+    });
+    if (mueve) o.addEventListener('pointermove', e => { if (e.pointerId === dedo) mueve(e); });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) o.addEventListener(n, suelta);
+    quieto.push(() => suelta());
+  }
+
+  // palanca: su centro queda donde se apoya el pulgar y lo acompaña si se pasa del borde
+  let cx = 0, cy = 0, ox = 0, oy = 0, R = 60;
+  const lleva = e => {
+    let x = e.clientX - cx, y = e.clientY - cy;
+    const l = Math.hypot(x, y);
+    if (l > R) {
+      cx += x - x / l * R;
+      cy += y - y / l * R;
+      x *= R / l;
+      y *= R / l;
+    }
+    const k = Math.hypot(x, y) / R, fuerza = clamp((k - .13) / .77, 0, 1) / (k || 1);
+    q.x = x / R * fuerza;
+    q.y = -y / R * fuerza;
+    pal.style.transform = `translate(${(cx - ox) / tacto.k}px,${(cy - oy) / tacto.k}px)`;
+    pomo.style.transform = `translate(${x * .72 / tacto.k}px,${y * .72 / tacto.k}px)`;
+  };
+  sigue(zona, e => {
+    pal.style.transform = '';
+    const r = pal.getBoundingClientRect(), m = 8;
+    R = r.width / 2 || 60;
+    ox = r.left + R;
+    oy = r.top + R;
+    cx = clamp(e.clientX, R + m, innerWidth - R - m);
+    cy = clamp(e.clientY, R + m, innerHeight - R - m);
+    pal.classList.add('activa');
+    document.body.classList.add('con-palanca'); // el botón de vehículo se aparta mientras tanto
+    lleva(e);
+  }, () => {
+    q.x = q.y = 0;
+    pal.style.transform = pomo.style.transform = '';
+    pal.classList.remove('activa');
+    document.body.classList.remove('con-palanca');
+  }, lleva);
+
+  // parejas: el dedo puede pasar de un botón al otro sin levantarse
+  function pareja(a, b, pon) {
+    const cual = e => {
+      const lejos = o => { const r = $(o).getBoundingClientRect(); return Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) / r.width; };
+      return lejos(a) <= lejos(b) ? a : b;
+    };
+    let va = null;
+    const cambia = n => {
+      if (n === va) return;
+      va = n;
+      activa(a, n === a);
+      activa(b, n === b);
+      pon(n === a, n === b);
+      if (n) tacto.vibra(8);
+    };
+    for (const o of [a, b]) sigue($(o), () => cambia(o), () => cambia(null), e => cambia(cual(e)));
+  }
+  pareja('mandoGas', 'mandoFreno', (gas, freno) => {
+    if (gas && !q.gas) q.desde = performance.now();
+    q.gas = +gas;
+    q.freno = +freno;
+  });
+  pareja('mandoIzq', 'mandoDer', (izq, der) => q.x = der - izq);
+
+  sigue($('mandoAccion'), () => { activa('mandoAccion', true); if (lista) { tacto.vibra(10); aprende('accion', true, 0); } pulsaAccion(); }, () => { activa('mandoAccion', false); sueltaAccion(); });
+  sigue($('mandoMano'), () => { activa('mandoMano', q.mano = true); tacto.vibra(8); }, () => activa('mandoMano', q.mano = false));
+  sigue($('mandoPito'), () => { activa('mandoPito', true); sonido.pito(true); }, () => { activa('mandoPito', false); sonido.pito(false); });
+  sigue($('mandoCamara'), () => { activa('mandoCamara', true); cambiaVista(); tacto.vibra(8); }, () => activa('mandoCamara', false));
+  // Correr: un toque lo deja puesto; mantenerlo pulsado corre solo mientras tanto
+  let desde = 0, estaba = false;
+  const corre = si => { q.corre = si; activa('mandoCorre', si); $('mandoCorre').setAttribute('aria-pressed', si); };
+  sigue($('mandoCorre'), () => { desde = performance.now(); estaba = q.corre; corre(true); tacto.vibra(8); }, () => corre(performance.now() - desde < 280 && !estaba));
+
+  // Mandos que la persona ya usó. Los demás se señalan solos en la pantalla
+  const APRENDIDO = 'pereira-renace.mandos', MANDOS = ['palanca', 'gas', 'accion'], sabe = new Set(), usa = {};
+  try { for (const k of JSON.parse(localStorage.getItem(APRENDIDO)) || []) sabe.add(k); } catch (e) { /* sin almacenamiento */ }
+  const pintaNuevo = () => { for (const k of MANDOS) document.body.classList.toggle('nuevo-' + k, !sabe.has(k)); };
+  pintaNuevo();
+  function aprende(k, usando, rato = 450) {
+    if (sabe.has(k)) return;
+    const t = performance.now();
+    if (!usando) { usa[k] = 0; return; }
+    if (!usa[k]) usa[k] = t;
+    if (t - usa[k] < rato) return;
+    sabe.add(k);
+    pintaNuevo();
+    try { localStorage.setItem(APRENDIDO, JSON.stringify([...sabe])); } catch (e) { /* sin almacenamiento */ }
+  }
+
+  let firma = '', lista = false, lleno = -1, modoAntes = null;
+  const yo = {
+    ICO,
+    accion(e) {
+      const f = e ? e.texto + e.sostenida : '';
+      if (f === firma) return;
+      firma = f;
+      const b = $('mandoAccion');
+      if (e && !lista) tacto.vibra(14);
+      lista = !!e;
+      b.classList.toggle('puede', lista);
+      b.querySelector('svg').innerHTML = ICO[e?.icono] || document.getElementById('i-' + e?.icono)?.innerHTML || ICO.mano;
+      b.querySelector('span').textContent = e?.texto || 'Acción';
+      b.querySelector('small').textContent = e?.sostenida ? 'mantenga' : '';
+      b.setAttribute('aria-label', e ? e.texto + (e.sostenida ? ', mantenga pulsado' : '') : 'Acción');
+    },
+    avance(p) {
+      if (p === lleno) return;
+      lleno = p;
+      $('mandoAccion').classList.toggle('llena', p > 0);
+      $('mandoAccion').style.setProperty('--p', p.toFixed(3));
+    },
+    suelta() { for (const f of quieto) f(); },
+    // El freno dice lo que va a pasar: frenar o, ya detenido, dar reversa
+    pinta() {
+      aprende('palanca', Math.hypot(q.x, q.y) > .3);
+      aprende('gas', q.gas > 0);
+      const atras = !q.para && (Math.abs(B.v) < .4 && !q.gas || B.v < -.1), t = !atras ? 'Frenar' : est.andar === 'carro' || est.andar === 'volqueta' ? 'Reversa' : 'Atrás', b = $('mandoFreno').lastChild;
+      if (b.textContent === t) return;
+      b.textContent = t;
+      $('mandoFreno').setAttribute('aria-label', t);
+    },
+  };
+  addEventListener('andar', () => {
+    if (est.andar === modoAntes) return; // solo cambió de lugar: el dedo sigue puesto y sigue valiendo
+    modoAntes = est.andar;
+    yo.suelta();
+    corre(false);
+    pal.dataset.r = est.andar === 'pie' ? 'Caminar' : 'Girar';
+    pal.setAttribute('aria-label', est.andar === 'pie' ? 'Palanca para caminar' : 'Palanca para girar');
+    const t = est.andar === 'bici' ? 'Pedalear' : 'Acelerar';
+    $('mandoGas').lastChild.textContent = t;
+    $('mandoGas').setAttribute('aria-label', t);
+    $('mandoPito').lastChild.textContent = est.andar === 'bici' ? 'Timbre' : 'Pito';
+    $('mandoPito').setAttribute('aria-label', est.andar === 'bici' ? 'Timbre' : 'Pito');
+  });
+  addEventListener('mando', yo.suelta);
+  addEventListener('blur', yo.suelta);
+  document.addEventListener('visibilitychange', yo.suelta);
+  return yo;
+})();
+
+return { andar, bici, recorreCalle, teclaCalle, miraCalle, acercaCalle, cambiaVista, vistaDentro, pisoCalle, ayudaDe, controlesDe, Marcha, Mando };
 })();

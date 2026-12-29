@@ -115,10 +115,12 @@
         });
       } else if (O.compila === 2) {
         const gl = ren.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile');
-        if (ext ? !O.programas.every(p => gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) && t - O.t0 < 20000 : t - O.t0 < 1500) return;
+        if (ext ? !O.programas.every(p => gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) && t - O.t0 < 120000 : t - O.t0 < 1500) return; // usarlos antes de que terminen detiene la imagen varios segundos
         O.muestras.pop().removeFromParent();
-        for (const m of O.muestras) m.visible = true; // se dibujan un par de cuadros para dejar todo enlazado
         O.compila = 3;
+        O.turno = 0;
+      } else if (O.turno < O.muestras.length * 9) { // se dibujan para dejar todo enlazado, pero de a una: juntas detenían la imagen casi medio segundo
+        if (O.turno++ % 9 === 0) O.muestras[(O.turno - 1) / 9].visible = true;
       } else if (++O.compila > 5) {
         for (const m of O.muestras) m.removeFromParent();
         O.muestras = O.programas = null;
@@ -175,6 +177,7 @@
       O.listo = true;
       O.danados = new Seleccion(E.g2, E.t2.indice, E.t2, true);
       E.danados.geometry = O.danados.geometria;
+      if (E.danados.previa) E.danados.previa.geometry = O.danados.geometria;
       O.hechos2 = new Seleccion(E.g2, E.t2.indice, E.t2, false);
       O.hechos3 = new Seleccion(E.g3, E.t3.indice, E.t3, false);
       const mat = this.matEdificio(false, false, { nuevo: true });
@@ -423,8 +426,8 @@
       if (hecho && !O.hecho[i] && this.obraLista(b)) O.gracia.set(b, t + 500);
       const valor = activa ? Math.max(p, .001) : hecho && O.gracia.has(b) ? .9995 : 0;
       if (O.datos[i * 4] !== valor) { O.datos[i * 4] = valor; O.cambio = true; }
-      if (+oculto !== O.oculto[i]) { O.oculto[i] = +oculto; this.obraEd.detalle.get(b)?.renueva(); O.cambio = true; }
-      if (+hecho !== O.hecho[i]) { O.hecho[i] = +hecho; O.detalle.get(b)?.renueva(); O.cambio = true; }
+      if (+oculto !== O.oculto[i]) { O.oculto[i] = +oculto; this.obraEd.detalle.get(b)?.renueva(); this.renuevaCalle?.(b); O.cambio = true; }
+      if (+hecho !== O.hecho[i]) { O.hecho[i] = +hecho; O.detalle.get(b)?.renueva(); this.renuevaCalle?.(b); O.cambio = true; }
       if (h) this.aplicaHito(h);
       else {
         if (O.danados.tramos.has(b)) { O.danados.pon(b, !oculto); O.hechos2.pon(b, hecho); }
@@ -506,6 +509,7 @@
       }
     }
     sinDano(b) { return !!this.O?.oculto[this.O.casilla.get(b)]; }
+    reconstruido(b) { return !!this.O?.hecho[this.O.casilla.get(b)]; }
 
     // ------------------------------------------------------------ fábrica de obras: una malla por frente
     obraLista(b) { const o = this.O.obras.get(this.frenteDe(b).id); return !!o?.malla && o.tiene.has(b); }
