@@ -239,6 +239,8 @@ function cuadroA(t) {
     ponCam();
   }
   if (typeof actualizaJuego === 'function') actualizaJuego(dt);
+  ciudad.palomas?.mueve(dt);                        // antes de mover: ahí se envían a la tarjeta las sombras de contacto
+  ciudad.emboladores?.mueve(dt, T);
   ciudad.mover(dt, T);
   cu.t.value = T;
   const c = cam.position;

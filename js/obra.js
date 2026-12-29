@@ -180,9 +180,10 @@
       if (E.danados.previa) E.danados.previa.geometry = O.danados.geometria;
       O.hechos2 = new Seleccion(E.g2, E.t2.indice, E.t2, false);
       O.hechos3 = new Seleccion(E.g3, E.t3.indice, E.t3, false);
-      const mat = this.matEdificio(false, false, { nuevo: true });
+      // la fachada completa no se compila en calidad baja: usarla ahí detenía la imagen varios segundos en el teléfono
+      O.matHechas = [true, false].map(leve => this.matEdificio(false, false, { nuevo: true, leve }));
       O.mallasHechas = [O.hechos2, O.hechos3].map(s => {
-        const m = new THREE.Mesh(s.geometria, mat);
+        const m = new THREE.Mesh(s.geometria, O.matHechas[0]);
         m.castShadow = m.receiveShadow = true;
         m.matrixAutoUpdate = m.visible = false;
         O.grupo.add(m);
@@ -380,6 +381,8 @@
       }
       if (!O.listo) return;
       O.uTrama.value = est.cal === 'baja' ? 1 : 0;
+      const hechas = O.matHechas[est.cal !== 'baja' && this.fachadas?.activos ? 1 : 0];
+      for (const m of O.mallasHechas) m.material = hechas;
       this.fabricaObras(t);
       for (const [i, a] of O.anim) {
         if (!a.limpia && !this.obraLista(a.b)) { this.pideObra(a.b); continue; } // espera a que su geometría esté lista

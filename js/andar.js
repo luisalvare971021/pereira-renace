@@ -316,6 +316,7 @@ function empujaTrafico(x, z, r) {
   return Math.hypot(tx - x, tz - z);
 }
 
+const ESQUINAS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 // Corrige la pose del modo P contra todo lo sólido. Devuelve el desplazamiento total que hizo falta.
 function corrige(P) {
   const pie = P === ANDAR.pie, x0 = B.x, z0 = B.z;
@@ -339,6 +340,15 @@ function corrige(P) {
       B.g += de / rad;
       B.x += dx - c * de * o;
       B.z += dz + s * de * o;
+    }
+    if (P.medio[0] > .6) for (const [m, n] of ESQUINAS) { // los círculos no llegan a las esquinas: sin esto se le metían al carro de al lado
+      const g = B.g * rad, s = Math.sin(g), c = Math.cos(g), o = m * (P.medio[1] - .3), e = n * (P.medio[0] - .3), x = B.x + s * o + c * e, z = B.z + c * o - s * e, d = empujaTrafico(x, z, .3);
+      if (d < 1e-4) continue;
+      const dx = Choque.x - x, dz = Choque.z - z, de = clamp((o * (dx * c - dz * s) - e * (dx * s + dz * c)) / (o * o + e * e + (P.medio[1] * .75) ** 2), -.05, .05);
+      falta = Math.max(falta, d);
+      B.g += de / rad;
+      B.x += dx - (c * o - s * e) * de;
+      B.z += dz + (s * o + c * e) * de;
     }
     if (falta < .004) break;
   }
@@ -408,6 +418,7 @@ function conduce(dt, q) {
   if (!enVia) tope = Math.min(tope, est.andar === 'volqueta' ? 5 : 7);
   if (volcado) tope = 1.5;
   let a = 0;
+  B.quiere = q.mano ? 0 : Math.sign(q.f); // adelante, atrás o nada: el tráfico le abre campo si no lo deja (movimiento.js)
   B.frena = false;
   if (q.f > 0) a = B.v < -.2 ? P.freno : P.acel * peso * q.f * Math.max(0, 1 - Math.pow(Math.max(0, B.v) / tope, 3)) * (B.v < 2 ? 1 : 1 - .35 * B.v / P.prisa);
   else if (q.f < 0) {
@@ -439,10 +450,11 @@ function conduce(dt, q) {
   B.dobla += (q.l - B.dobla) * suaviza(q.l ? 5.5 : 8, dt);
   if (Math.abs(B.dobla) < .002) B.dobla = 0;
   let giro = B.dobla * maximo;
-  // sin mover el timón, sigue la calle por su carril derecho
-  if (v && !q.l && Math.abs(B.dobla) < .2 && B.v > 2 && v.d < v.w / 2 + 1 && !q.mano) {
+  // sin mover el timón, sigue la calle por su carril derecho. Con un vehículo pegado al frente solo se endereza: no se mete contra la fila de al lado
+  const pegado = ciudad.alFrente < 5 || ciudad.abre;
+  if (v && !q.l && Math.abs(B.dobla) < .2 && B.v > (pegado ? .1 : 2) && v.d < v.w / 2 + 1 && !q.mano) {
     const s = Math.sin(B.g * rad) * v.tx + Math.cos(B.g * rad) * v.tz > 0 ? 1 : -1, lat = carril(v, P);
-    const quiere = Math.atan2(v.tx * s, v.tz * s) / rad + clamp((v.lado * s - lat) * 5, -14, 14), d = vuelta(quiere - B.g);
+    const quiere = Math.atan2(v.tx * s, v.tz * s) / rad + (pegado ? 0 : clamp((v.lado * s - lat) * 5, -14, 14)), d = vuelta(quiere - B.g);
     if (Math.abs(d) < 42) giro += clamp(d * rad * P.eje / Math.max(vel, 3) * 1.7, -maximo * .8, maximo * .8);
   }
   B.volante = (B.volante || 0) + (giro - (B.volante || 0)) * suaviza(12, dt);
@@ -450,7 +462,7 @@ function conduce(dt, q) {
   const patina = q.mano && vel > 5 && P.eje > 1.2 ? B.dobla * .30 : 0;
   Marcha.derrape = (Marcha.derrape || 0) + (patina - (Marcha.derrape || 0)) * suaviza(patina ? 4 : 5, dt);
 
-  const n = Math.max(1, Math.ceil(vel * dt / .22));
+  const n = Math.max(1, Math.ceil(vel * dt / .22)), x0 = B.x, z0 = B.z;
   let golpe = 0;
   for (let i = 0; i < n; i++) {
     const h = dt / n, g = B.g * rad, dir = g - Marcha.derrape * .5, w = B.v * Math.tan(B.volante) / P.eje * (1 + Math.abs(Marcha.derrape)) * h;
@@ -469,6 +481,9 @@ function conduce(dt, q) {
       if (golpe > .8) break;
     }
   }
+  // lo que lo aparta de un andén alto o de otro vehículo lo corre de a poco, sin saltos
+  const corrido = Math.hypot(B.x - x0, B.z - z0), cabeEn = (vel + 3) * dt;
+  if (corrido > cabeEn) { B.x = x0 + (B.x - x0) * cabeEn / corrido; B.z = z0 + (B.z - z0) * cabeEn / corrido; }
   Marcha.golpe -= dt;
   B.gas = q.f > 0 ? q.f : 0;
   B.acel = (B.acel || 0) + (clamp((B.v - antes) / Math.max(dt, .004), -10, 6) - (B.acel || 0)) * suaviza(7, dt);
@@ -903,7 +918,8 @@ body.bici.tactil:not(.limpia):not(.en-modal):not(.en-mapa) #mando { display: blo
 #mandoPalanca.activa { background: #102028a6; }
 #mandoPalanca::after { content: attr(data-r); position: absolute; inset: auto 0 15px; text-align: center; font: 650 12px/1 Archivo, "Segoe UI", system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px #000a; }
 #mandoPalanca.activa::after { opacity: 0; }
-#mandoPalanca::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: conic-gradient(from -12deg, #fffc 24deg, #0000 0 90deg, #fffc 0 114deg, #0000 0 180deg, #fffc 0 204deg, #0000 0 270deg, #fffc 0 294deg, #0000 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px)); }
+/* los anillos van en trazos: conic-gradient detenía la imagen la primera vez que se pintaba */
+#mandoPalanca .anillo { position: absolute; left: 9px; top: 9px; width: calc(100% - 18px); height: calc(100% - 18px); fill: none; stroke: #fffc; stroke-width: 3.6; stroke-dasharray: 24 66; stroke-dashoffset: 12; pointer-events: none; }
 #mandoPomo { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #fbfcfcee; box-shadow: 0 2px 8px #0006; will-change: transform; }
 #mandoFlechas { position: absolute; left: var(--il); bottom: var(--ib); display: none; gap: 9px; pointer-events: auto; }
 .mb { --x: 0px; --y: 0px; --d: 60px; position: absolute; right: calc(var(--ir) + var(--x)); bottom: calc(var(--ib) + var(--y)); width: var(--d); height: var(--d); border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 1px; color: #fff; background: #102028bd; box-shadow: inset 0 0 0 1.5px #ffffff66, 0 2px 9px #0004; font: 650 12px/1.08 Archivo, "Segoe UI", system-ui, sans-serif; pointer-events: auto; text-align: center; }
@@ -921,8 +937,10 @@ body.bici.tactil:not(.limpia):not(.en-modal):not(.en-mapa) #mando { display: blo
 #mandoAccion small:empty { display: none; }
 #mandoAccion.puede { background: #14805f; color: #fff; box-shadow: inset 0 0 0 2px #fff, 0 0 0 5px #14805f59, 0 2px 12px #0005; }
 #mandoAccion.puede.activo { background: #0e6a4e; }
-#mandoAccion::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; background: conic-gradient(#fff calc(var(--p, 0) * 1turn), #ffffff38 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); opacity: 0; pointer-events: none; }
-#mandoAccion.llena::after { opacity: 1; }
+#mandoAccion .anillo { position: absolute; left: -8px; top: -8px; width: calc(var(--d) + 16px); height: calc(var(--d) + 16px); fill: none; stroke-width: 6; stroke-linecap: butt; transform: rotate(-90deg); opacity: 0; }
+#mandoAccion .anillo circle { stroke: #ffffff38; }
+#mandoAccion .anillo circle + circle { stroke: #fff; stroke-dasharray: var(--p, 0) 2; }
+#mandoAccion.llena .anillo { opacity: 1; }
 #mandoMano { --d: 66px; --x: 9px; --y: 192px; font-size: 11.5px; }
 #mandoMano svg { width: 21px; height: 21px; }
 #mandoPito { --d: 58px; --x: 13px; --y: 268px; }
@@ -986,18 +1004,19 @@ body.nuevo-palanca[data-andar=pie] #mandoPalanca:not(.activa) #mandoPomo { anima
     pala: '<path d="M13 11 20 4M17.5 3.5l3 3M10.5 9.5l4 4-4.5 5c-2 2-5 2.5-6.5 2 -.5-1.5 0-4.5 2-6.5z"/>',
     martillo: '<path d="M4 20 13 11M11 5.5l3.5-2 6 6-2 3.5-2.5-1-2.5 2.5-3.5-3.5 2-2.5z"/>',
     siembra: '<path d="M12 20v-8M12 13c0-4-2.5-6-7-6 0 4 2.5 6 7 6zM12 11c0-3.5 2.5-6 7-6 0 4-2.5 6-7 6zM6.5 20h11"/>',
+    silla: '<path d="M7 3.5v9.5h9.5M7 13v7M16.5 13v7M7 16.5h9.5M16.5 9.5V13M12 9.5h4.5"/>',
     vuelta: '<path d="M8.5 4.5 4.5 8.5l4 4M4.5 8.5H14a5.5 5.5 0 0 1 0 11H8"/>',
   };
   const boton = (id, nombre, dibujo, rotulo) => `<button type="button" class="mb" id="${id}" aria-label="${nombre}"><svg viewBox="0 0 24 24" aria-hidden="true">${dibujo}</svg>${rotulo ? `<span>${rotulo}</span>` : ''}</button>`;
   const caja = document.createElement('div');
   caja.id = 'mando';
-  caja.innerHTML = `<div id="mandoZona"></div><div id="mandoPalanca" role="img" aria-label="Palanca de movimiento"><div id="mandoPomo"></div></div>
+  caja.innerHTML = `<div id="mandoZona"></div><div id="mandoPalanca" role="img" aria-label="Palanca de movimiento"><svg class="anillo" viewBox="0 0 106 106" aria-hidden="true"><circle cx="53" cy="53" r="51" pathLength="360"/></svg><div id="mandoPomo"></div></div>
     <div id="mandoFlechas">${boton('mandoIzq', 'Girar a la izquierda', '<path d="M15 5l-7 7 7 7"/>')}${boton('mandoDer', 'Girar a la derecha', '<path d="M9 5l7 7-7 7"/>')}</div>
     <div id="mandoBotones">
     ${boton('mandoCamara', 'Cambiar cámara', '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>', 'Cámara')}
     ${boton('mandoPito', 'Pito', '<path d="M4 10v4h3l7 4.5v-13L7 10zM17.5 9a4.3 4.3 0 0 1 0 6"/>', 'Pito')}
     ${boton('mandoMano', 'Freno de mano', '<circle cx="12" cy="12" r="8.5"/><path d="M10 16.5v-9h2.8a2.6 2.6 0 0 1 0 5.2H10"/>', 'Freno<br>de mano')}
-    <button type="button" class="mb" id="mandoAccion" aria-label="Acción"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.mano}</svg><span>Acción</span><small></small></button>
+    <button type="button" class="mb" id="mandoAccion" aria-label="Acción"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.mano}</svg><span>Acción</span><small></small><svg class="anillo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46.5"/><circle cx="50" cy="50" r="46.5" pathLength="1"/></svg></button>
     ${boton('mandoFreno', 'Frenar', '<path d="M12 5v14M6 13l6 6 6-6"/>', 'Frenar')}
     ${boton('mandoGas', 'Acelerar', '<path d="M12 19V5M6 11l6-6 6 6"/>', 'Acelerar')}
     ${boton('mandoCorre', 'Correr', '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>', 'Correr')}</div>`;

@@ -287,7 +287,7 @@
     const dx = (q() - .5) * .35, dz = (q() - .5) * .35, g = o.grueso, h = o.fuste, cima = o.cima || h;
     const eje = [V3(0, -.6, 0), V3(0, .12, 0), V3(dx * .2, .55, dz * .2), V3(dx * .7, h * .6, dz * .5), V3(dx, h, dz)], rad = [g * 1.6, g * 1.32, g * 1.02, g * .86, g * .74];
     if (cima > h) { eje.push(V3(dx * 1.6, (h + cima) / 2, dz * .6), V3(dx * .8, cima, dz * 1.4)); rad.push(g * .46, g * .16); }
-    m.tubo(eje, rad, m.det ? 9 : 5, CORTEZA, .9);
+    m.tubo(eje, rad, m.det ? 14 : 5, CORTEZA, .9);
     const giro = q() * 6.28;
     for (let k = 0; k < o.ramas; k++) {
       const t = k / Math.max(1, o.ramas - 1), y = h * (.86 + .14 * t) + (cima - h) * t * .72, d = cima > h ? 1 - t * .35 : 1;
@@ -356,7 +356,40 @@
     },
   };
 
+  // De muy cerca la textura de la corteza se ve en bloques: ahí se dibujan las grietas, las placas y algo de liquen. vTr: metros del árbol
+  const CORTEZA_CERCA = `
+    float kCorteza=0.; vec2 gCorteza=vec2(0.);
+    float azc(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+    float ruc(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec2 o=vec2(0.,1.);
+      return mix(mix(mix(azc(i),azc(i+o.yxx),f.x),mix(azc(i+o.xyx),azc(i+o.yyx),f.x),f.y),mix(mix(azc(i+o.xxy),azc(i+o.yxy),f.x),mix(azc(i+o.xyy),azc(i+o.yyy),f.x),f.y),f.z); }
+    vec2 grietas(vec3 p){ // x: hondura de la grieta; y: placa
+      float w=ruc(p*vec3(7.,3.,7.)), g=1.-abs(2.*ruc(vec3(p.x*21.,p.y*4.2,p.z*21.)+w*1.6)-1.), h=1.-abs(2.*ruc(vec3(p.x*50.,p.y*9.,p.z*50.)+w*2.+9.)-1.);
+      return vec2(min(smoothstep(.58,1.,g)*.78+smoothstep(.62,1.,h)*.30,1.),ruc(vec3(p.x*12.,p.y*4.,p.z*12.)+3.)); }
+    float alturaC(vec3 p){ vec2 r=grietas(p); return r.y*.006-r.x*.009; }
+    vec3 corteza(vec3 lejos){
+      vec3 p=vTr, dx=dFdx(p), dy=dFdy(p); float paso=length(abs(dx)+abs(dy)); kCorteza=1.-smoothstep(.006,.018,paso); if(kCorteza<=0.) return lejos;
+      vec2 r=grietas(p); float h=r.y*.006-r.x*.009, grano=mix(.5,ruc(p*150.),1.-smoothstep(.0015,.006,paso));
+      gCorteza=vec2(alturaC(p+dx),alturaC(p+dy))-h; // un valor por punto: con dFdx el relieve salía en cuadritos
+      vec3 c=vec3(.128,.108,.088)*(.66+.62*r.y)*(.80+.40*grano)*(1.-.62*r.x);
+      c=mix(c,vec3(.185,.195,.155)*(.7+.6*grano),.42*smoothstep(.56,.74,ruc(p*3.3+5.))*(1.-r.x));
+      return mix(lejos,c*mix(.62,1.,smoothstep(.02,.42,p.y+.10*(r.y-.5)))*mix(.60,1.,smoothstep(.0,.09,p.y)),kCorteza);
+    }
+    vec3 rugosa(vec3 n){
+      vec3 a=dFdx(-vViewPosition), b=dFdy(-vViewPosition), r=cross(b,n), s=cross(n,a); float d=dot(a,r);
+      return normalize(mix(n,normalize(abs(d)*n-sign(d)*(gCorteza.x*r+gCorteza.y*s)),kCorteza));
+    }`;
   const CUPO = 600; // árboles que se pueden sembrar en el juego
+  // Los 22 mangos de la Plaza de Bolívar (El Diario, 2026): siete sobre la carrera 7, seis sobre la calle 20, cinco sobre la calle 19
+  // y los cuatro restantes, por descarte, sobre la carrera 8. El sitio exacto de cada uno a lo largo de su costado es simulado.
+  const PLAZA = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]], POR_COSTADO = [7, 6, 4, 5];
+  const mangos = () => PLAZA.flatMap((a, i) => {
+    const b = PLAZA[(i + 1) % 4], n = POR_COSTADO[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+    return Array.from({ length: n }, (_, k) => {
+      const s = i % 2 ? l * (k + .75) / (n + .5) : l * ((n === 4 ? 2 * k : k) + 1.5) / 9; // al norte y al sur, entre las bancas (hitos.js)
+      return [a[0] + ux * s + uz * 3.1, a[1] + uz * s - ux * 3.1];
+    });
+  });
+  const enPlaza = (x, z) => PLAZA.every((a, i) => { const b = PLAZA[(i + 1) % 4]; return (x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0]) > 0; });
 
   // ---- impostores: 4 giros x 4 alturas de vista por especie, con color y normal
   const GIROS = 4, ALTURAS = 4, COLS = GIROS * ALTURAS;
@@ -516,7 +549,7 @@
           if (!p) continue;
           [x, z] = p;
         }
-        if (despejado(x, z) || this.edificioEn(x, z) >= 0) continue;
+        if (despejado(x, z) || enPlaza(x, z) || this.edificioEn(x, z) >= 0) continue;
         let dens = 0;
         for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) dens += D.get(cd(x + a * 20, z + b * 20)) || 0;
         let pegado = 0;
@@ -543,6 +576,7 @@
           L.push([x2, this.suelo(x2, z2) - .1, z2, .82 + rnd(i + k * 7.3) * .62, k ? ALTO : REDONDO, a, i + .5 + k * .1]);
         }
       }
+      mangos().forEach(([x, z], i) => L.push([x, this.suelo(x, z) + .3, z, 1.22 + rnd(i + .31) * .34, REDONDO, rnd(i + .77) * 6.283, -9 - i]));
       // orden por celdas de 60 m para buscar rápido lo cercano
       const CE = this.celdaArbol = 60, nx = this.nxArbol = Math.ceil(2 * hx / CE), nz = this.nzArbol = Math.ceil(2 * hz / CE);
       const celda = a => clamp((a[2] + hz) / CE | 0, 0, nz - 1) * nx + clamp((a[0] + hx) / CE | 0, 0, nx - 1);
@@ -559,6 +593,7 @@
           tg *= clamp(Math.pow(g[1] / .115, .5), .78, 1.3);
           tb *= clamp(Math.pow(g[2] / .060, .4), .8, 1.25);
         }
+        if (a[6] <= -9) { tr = .66 + v * .1; tg = .74 + v * .1; tb = .62; } // el mango es de verde oscuro
         A.tinte.set([tr, tg, tb], i * 3);
         A.ini[a.c + 1]++;
       });
@@ -671,32 +706,37 @@
       const mat = new THREE.MeshStandardMaterial({ map: hojas, roughness: .72, metalness: 0, side: THREE.DoubleSide });
       mat.alphaToCoverage = true;
       mat.onBeforeCompile = s => {
-        Object.assign(s.uniforms, this.UV, { uSol: this.U.uSol });
+        Object.assign(s.uniforms, this.UV, { uSol: this.U.uSol, uNoche: this.U.uNoche, uMapa: this.U.uMapa, uCaja: this.U.uCaja });
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
           attribute float aLuz; attribute vec2 aHoja; attribute vec3 iTinte; uniform vec3 uCam, uSol; uniform float uCorte, uMedio, uT;
-          varying vec3 vTi; varying float vHo, vVe;`)
+          varying vec3 vMu, vTi, vTr; varying float vHo, vVe;`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
+            vTr=position;
             vec3 pie=instanceMatrix[3].xyz; float d=distance(uCam,pie);
             vVe=${nivel ? 'smoothstep(uMedio-14.,uMedio-5.,d)*(1.-smoothstep(uCorte-13.,uCorte,d))' : '1.-smoothstep(uMedio-5.,uMedio,d)'};
             vHo=aHoja.x; vTi=mix(vec3(1.),iTinte,vHo)*aLuz;
             float fa=pie.x*.21+pie.z*.17; vec2 br=vec2(sin(uT*1.1+fa),cos(uT*.83+fa*1.3))*.055*aHoja.y;
             br+=vHo*vec2(sin(uT*3.1+position.x*2.7+position.y*1.9+fa),sin(uT*2.7+position.z*2.3+fa))*.022*aHoja.y; transformed.xz+=br;`)
-          .replace('#include <project_vertex>', '#include <project_vertex>\nif(vVe<=0.) gl_Position=vec4(2.,2.,2.,1.);')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvMu=vec3((instanceMatrix*vec4(transformed,1.)).xz,transformed.y); if(vVe<=0.) gl_Position=vec4(2.,2.,2.,1.);')
           .replace('#include <shadowmap_vertex>', 'worldPosition.xyz+=uSol*aHoja.x*1.6;\n#include <shadowmap_vertex>');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vTi; varying float vHo, vVe; float aFin; ${ALFA}`)
+          varying vec3 vMu, vTi, vTr; varying float vHo, vVe; uniform float uNoche; uniform sampler2D uMapa; uniform vec2 uCaja; float aFin; ${ALFA}${nivel ? '' : CORTEZA_CERCA}`)
           .replace('#include <map_fragment>', `
             vec4 tx=texture2D(map,vUv); vec2 px=vUv*vec2(textureSize(map,0)); float lo=max(0.,.5*log2(max(dot(dFdx(px),dFdx(px)),dot(dFdy(px),dFdy(px)))));
             aFin=mix(1.,recorta(tx.a*(1.+min(lo,6.)*.17)),vHo)*vVe; if(aFin<mix(.02,.5,uDuro)) discard;
+            ${nivel ? '' : 'if(vHo<.5) tx.rgb=corteza(tx.rgb);'}
             diffuseColor.rgb=tx.rgb*vTi*vec3(.80,.86,.82);`)
           .replace('#include <normal_fragment_begin>', `
             float faceDirection=1.; vec3 normal=normalize(vNormal);
+            ${nivel ? '' : 'if(kCorteza>0.) normal=rugosa(normal);'}
             #if NUM_DIR_LIGHTS > 0
               // hoja translúcida: deja pasar luz cuando se mira a contraluz
               vec3 ls=directionalLights[0].direction; float contra=pow(max(dot(-normalize(vViewPosition),ls),0.),3.)*vHo;
               normal=normalize(normal+ls*(.34+.5*contra)*vHo); diffuseColor.rgb*=1.+contra*vec3(1.1,1.0,.25);
             #endif
             vec3 geometryNormal=normal;`)
+          // de noche el tronco recibe la luz de las luminarias, como el piso; sube y se apaga
+          .replace('#include <emissivemap_fragment>', 'if(vHo<.5) totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*max(texture2D(uMapa,vMu.xy/uCaja*.5+.5).r,.05)*exp(-max(vMu.z,0.)*.28)*uNoche*1.9;')
           .replace('#include <output_fragment>', '#include <output_fragment>\ngl_FragColor.a=aFin;');
       };
       mat.customProgramCacheKey = () => 'hojas' + nivel;

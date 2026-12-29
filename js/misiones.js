@@ -769,6 +769,7 @@ const juego = (() => {
       if (!pide && q && !modal) pide = `EHablar con ${q.nombre}`;
       else if (!pide && frenteCerca && !actual && !modal) pide = 'ETrabajar en este frente de obra';
     } else if (destino) sigueDestino();
+    if (!pide && !modal && !actual) pide = ciudad.emboladores?.aviso() || '';
     miraTraba(dt);
     if (!pide && traba.si) pide = 'EVolver a la vía';
     mapaJuego.actualiza(dt);
@@ -804,6 +805,7 @@ const juego = (() => {
     }
     if (modal === 'dialogo') return sigueDialogo();
     if (modal || mapaJuego.abierto) return;
+    if (/^E(Sentarse|Levantarse)/.test(avisoE)) return ciudad.emboladores.accion();
     if (!est.juego) return traba.si ? vuelveAVia() : undefined;
     const p = paso && !paso.cerrado && paso.t !== 'ir' ? pendiente() : null;
     if (p && paso.modo && est.andar !== paso.modo && avisoE.startsWith('Aquí necesita')) return cambia(paso.modo); // se baja o se sube ahí mismo
@@ -827,7 +829,7 @@ const juego = (() => {
   const ROTULOS = [
     [/^EHablar/, 'Hablar', 'habla'], [/^ERecoger/, 'Recoger', 'recoge', 1], [/^EEntregar/, 'Entregar', 'entrega', 1], [/^EMirar/, 'Mirar', 'ojo', 1],
     [/^ECargar/, 'Cargar', 'pala', 1], [/^EDescargar/, 'Descargar', 'recoge', 1], [/^ETrabajar en la obra/, 'Construir', 'martillo', 1], [/^ESembrar/, 'Sembrar', 'siembra', 1],
-    [/^ETrabajar en este/, 'Trabajar', 'martillo'], [/^EVolver/, 'A la vía', 'vuelta']
+    [/^ESentarse/, 'Sentarse', 'silla'], [/^ELevantarse/, 'Levantarse', 'vuelta'], [/^ETrabajar en este/, 'Trabajar', 'martillo'], [/^EVolver/, 'A la vía', 'vuelta']
   ];
   function rotuloAccion(t) {
     if (!t) return null;

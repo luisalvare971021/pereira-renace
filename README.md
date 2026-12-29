@@ -11,7 +11,7 @@ La ciudad está construida en 3D con datos abiertos: 129.041 edificios, vías, r
 ## Qué se puede hacer
 
 - **Reconstruir la ciudad:** 12 misiones en cuatro capítulos (llegar y ayudar, mirar el daño, despejar, reconstruir) y 247 frentes de obra que cubren las edificaciones dañadas.
-- **Recorrer libremente:** a pie, en moto, en carro, en volqueta o en bicicleta.
+- **Recorrer libremente:** a pie, en moto, en carro, en volqueta o en bicicleta. En la Plaza de Bolívar las palomas alzan vuelo si alguien corre entre ellas, y a pie puede sentarse donde los emboladores.
 - **Ver el antes y el después:** comparador de la ciudad, cuadro comparativo con cifras, fechas de corte y fuentes, y recorrido guiado.
 
 ## Cómo abrirlo en su computador
@@ -46,6 +46,7 @@ En el teléfono y la tableta los botones salen en la pantalla: palanca para cami
 
 - **Real:** la ubicación de edificios y vías, los daños marcados y las cifras, cada una con fuente y fecha de corte. Son una fotografía de esa fecha y pueden haber cambiado. Algunas fuentes no coinciden entre sí; el cuadro comparativo lo indica.
 - **Aproximado:** las fachadas y muchas alturas se generan por computador. Solo los lugares emblemáticos se modelaron uno por uno.
+- **Simulado:** el tráfico, la gente en la calle, el clima, las luces de noche, y la cantidad y el lugar de las palomas y de los puestos de emboladores.
 - **Imaginado:** los personajes, los encargos y todo lo que se reconstruye en el juego. No representa obras ni anuncios de ninguna entidad.
 
 Este no es un mapa oficial de daños. No debe usarse para decidir si una edificación es segura.

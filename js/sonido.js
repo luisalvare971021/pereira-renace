@@ -59,6 +59,30 @@ const sonido = (() => {
     pulso.connect(pg);
     for (const o of [o1, o2, pulso]) o.start();
     capas.grillos = { g: gr };
+    setTimeout(alasDeBandada, 600);
+  }
+  // Una bandada que alza vuelo: palmadas de ala muy cortas, cada paloma a su ritmo; tupidas al comienzo y cada vez más ralas
+  let alas = null;
+  function alasDeBandada() {
+    const R = ctx.sampleRate, b = ctx.createBuffer(2, R * 2.2 | 0, R), [L, D] = [b.getChannelData(0), b.getChannelData(1)], ruido = ruidoBlanco.getChannelData(0);
+    let quedan = 34;
+    const unas = () => { // de a tres palomas por turno, para no detener la imagen
+      for (let k = 0; k < 3 && quedan > 0; k++, quedan--) {
+        const lado = Math.random(), f = 8.2 + Math.random() * 2.4, v = .35 + Math.random() * .65;
+        let t = Math.random() ** 1.9 * .75;
+        for (let i = 0, n = 7 + Math.random() * 6 | 0; i < n && t < 2.1; i++, t += (1 + i * .02) / f) {
+          const ini = t * R | 0, largo = R * (.012 + Math.random() * .012) | 0, a = v * Math.exp(-i * .28), de = Math.random() * (ruido.length - largo) | 0;
+          for (let j = 0, bajo = 0; j < largo && ini + j < L.length; j++) {
+            bajo += (ruido[de + j] - bajo) * .42;
+            const q = bajo * a * Math.min(1, j / 40) * (1 - j / largo) ** 2;
+            L[ini + j] += q * (1 - lado);
+            D[ini + j] += q * lado;
+          }
+        }
+      }
+      if (quedan > 0) setTimeout(unas, 30); else alas = b;
+    };
+    unas();
   }
   function despierta() {
     if (!yo.on) return;
@@ -156,6 +180,36 @@ const sonido = (() => {
     const v = clamp(fuerza / 9, .15, .7);
     soplo(ruidoGrave, 'lowpass', 240, .8, .8 * v, .20);
     soplo(ruidoBlanco, 'bandpass', 950, .8, .10 * v, .12, .01);
+  };
+  // Palomas (js/palomas.js). fuerza: cuántas alzan vuelo, de 0 a 1; d: distancia en metros
+  yo.aleteo = (fuerza, d) => {
+    if (!listo() || !alas || d > 70) return;
+    const s = ctx.createBufferSource(), g = ganancia(1.25 * clamp(fuerza, .15, 1) / (1 + (d / 9) ** 1.5), salida);
+    s.buffer = alas;
+    s.playbackRate.value = .94 + Math.random() * .12;
+    s.connect(filtro('lowpass', 5200 / (1 + d / 18), .4, filtro('highpass', 260, .4, g)));
+    s.start(0, 0, .5 + 1.7 * clamp(fuerza, .15, 1));
+  };
+  yo.arrullo = d => { // tres sílabas graves con garganteo
+    if (!listo()) return;
+    const v = .045 / (1 + (d / 3.5) ** 2), tono = 285 + Math.random() * 50, t = ahora();
+    if (v < .003) return;
+    const g = ganancia(0, salida), trem = ganancia(.68, filtro('lowpass', 620, .5, g)), o = ctx.createOscillator(), p = ctx.createOscillator();
+    o.type = 'triangle';
+    o.connect(trem);
+    p.frequency.value = 20 + Math.random() * 5;
+    p.connect(ganancia(.32, trem.gain));
+    let u = t + .02;
+    for (const [dura, alto, vol] of [[.26, 1, .7], [.52, 1.17, 1], [.34, .95, .6]]) {
+      o.frequency.setValueAtTime(tono * alto * .94, u);
+      o.frequency.linearRampToValueAtTime(tono * alto, u + dura * .4);
+      o.frequency.linearRampToValueAtTime(tono * alto * .90, u + dura);
+      g.gain.setValueAtTime(0, u);
+      g.gain.linearRampToValueAtTime(v * vol, u + dura * .3);
+      g.gain.linearRampToValueAtTime(0, u + dura);
+      u += dura + .06;
+    }
+    for (const x of [o, p]) { x.start(t); x.stop(u + .05); }
   };
   // Pito de cada vehículo: suena mientras se sostiene y tiene un toque mínimo. La bicicleta lleva timbre.
   const PITOS = { moto: [560, 566], carro: [415, 523], volqueta: [262, 330, 392] };

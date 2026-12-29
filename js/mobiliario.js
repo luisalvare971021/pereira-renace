@@ -440,6 +440,11 @@
       for (const f of this.faroles) anota(f[0], f[2], .15);
       const A = this.arbol;
       if (A) for (let i = 0; i < A.n; i++) anota(A.x[i], A.z[i], .35);
+      // la rampa de cada paso peatonal queda despejada
+      for (const n of this.nodosVia.values()) for (const b of n.brazos) if (b.zona === 1 || b.zona === 3) for (const lado of [-1, 1]) {
+        const q = this.puntoBrazo(b, b.zona === 3 ? 0 : b.d + 2, lado * (b.t.r.w / 2 + .46));
+        anota(q[0], q[1], 1.35);
+      }
       const cabe = (x, z, r) => libre(x, z, r) && this.edificioEn(x, z) < 0 && !this.enCalzada(x, z, null, undefined, .12);
       // lo mismo, exigiendo que ahí haya andén: por brazo de un cruce o por tramo
       const enBrazo = (b, D, lat, r) => { const q = this.puntoBrazo(b, D, lat); return this.hayAnden(b.t, b.e ? b.t.L - D : D, b.e ? lat : -lat) && cabe(q[0], q[1], r) ? q : null; };
@@ -453,6 +458,18 @@
         if (solido) poste(x, y, z);
         return y;
       };
+      // Hacia dónde queda quien se acerca en el sentido d del tramo t a un punto a s metros de su inicio. Se mide donde va
+      // la señal, no en el cruce: si la calle dobla, no es el mismo rumbo. Es el promedio entre el rumbo de la vía en ese
+      // punto y el que lleva hasta 15 m antes, para que en una curva se lea de lejos y de cerca.
+      const quienLlega = (t, s, d) => {
+        const a = this.enTramo(t, s, 0), b = this.enTramo(t, clamp(s - d * 15, 0, t.L), 0), n = Math.hypot(a[3], a[4]), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const tx = -a[4] * d / n, tz = a[3] * d / n;
+        if (l < 4) return [tx, tz];
+        const x = tx + (b[0] - a[0]) / l, z = tz + (b[1] - a[1]) / l, m = Math.hypot(x, z) || 1;
+        return [x / m, z / m];
+      };
+      const llegaBrazo = (b, D) => quienLlega(b.t, b.e ? b.t.L - D : D, b.e ? 1 : -1);
+      const haciaVia = (q, lado) => { const l = Math.hypot(q[3], q[4]) * -lado; return [q[3] / l, q[4] / l]; }; // del andén a la calzada
       const mira = (x, z) => Math.atan2(x, z), centro = q => Math.hypot(q.x - 1750, q.z - 100);
 
       // cerca de un edificio con daño puede haber una obra o una misión: ahí no van paraderos ni carros parqueados
@@ -468,14 +485,14 @@
         if (b.grupo === undefined) continue;
         if (g >= 0) llegadas.push([n, b, g]);
         // a la derecha de quien llega: el vector derecha es (uz, -ux)
-        const cruzan = b.zona === 1 || b.zona === 3, dc = b.zona === 3 ? 0 : b.d + 2;
+        const cruzan = b.zona === 1 || b.zona === 3, dc = b.zona === 3 ? 0 : b.d + 2, der = b.e ? 1 : -1;
         let derecha = false;
         if (g >= 0) {
-          const D0 = lineaDe(b) - .2, q = enBrazo(b, D0, h + CERCA, .12);
+          const D0 = lineaDe(b) - .2, q = enBrazo(b, D0, h + CERCA, .28), [cx, cz] = llegaBrazo(b, D0), giro = mira(cx, cz);
           if (q) {
-            const y = pon('poste', q[0], q[1], mira(ux, uz), .2);
-            L.cabeza.push([q[0] + ux * .19, y + 2.95, q[1] + uz * .19, mira(ux, uz), 1, 1, 1, 0, 0, 0, g]);
-            if (cruzan) { const a = this.puntoBrazo(b, D0 - .13, h + CERCA); L.cabezaPie.push([a[0], y + 2.02, a[1], mira(-uz, ux), 1, 1, 1, 0, 0, 0, b.grupo]); derecha = true; }
+            const y = pon('poste', q[0], q[1], giro, .2);
+            L.cabeza.push([q[0] + cx * .19, y + 2.95, q[1] + cz * .19, giro, 1, 1, 1, 0, 0, 0, g]);
+            if (cruzan) { const a = this.puntoBrazo(b, D0 - .13, h + CERCA); L.cabezaPie.push([a[0], y + 2.02, a[1], mira(...haciaVia(q, der)), 1, 1, 1, 0, 0, 0, b.grupo]); derecha = true; }
           }
           // del otro lado del cruce, sobre la calzada por la que se sigue derecho
           let c = b, m = n, o = null;
@@ -489,55 +506,55 @@
             if (!e) break;
             m = sig; c = e; o = null;
           }
-          let P = null;
-          if (o) { const p = this.puntoBrazo(o, o.corte + .35, -(o.t.r.w / 2 + CERCA)); P = [p[0], p[1]]; }
-          else { const a = Math.max(...m.brazos.map(w => w.t.r.w / 2)) + CERCA; P = [m.x - ux * a, m.z - uz * a]; }
-          if (cabe(P[0], P[1], .15) && sobreAnden(P[0], P[1])) {
+          // si la rampa u otro poste ocupa la esquina, se corre un poco por la misma cuadra
+          const lejos = Math.max(...m.brazos.map(w => w.t.r.w / 2)) + CERCA, esquina = o ? [.35, 0, .7, -.4, 3.8].map(D => this.puntoBrazo(o, o.corte + D, -(o.t.r.w / 2 + CERCA))) : [[m.x - ux * lejos, m.z - uz * lejos]];
+          const P = esquina.find(p => cabe(p[0], p[1], .28) && sobreAnden(p[0], p[1]));
+          if (P) {
             const grande = b.cl < 2 && b.t.r.w > 5, tipo = o && grande ? 'mensula' : 'poste', y = pon(tipo, P[0], P[1], mira(ux, uz), .25);
             if (tipo === 'mensula') { // el brazo va hacia la izquierda de quien llega, sobre la calzada
               const X = -uz, Z = ux, a = Math.min(3.45, o.t.r.w * .5 + .4) / 3.45, u = L.mensula[L.mensula.length - 1];
               u[4] = a; u[5] = 1; u[6] = 1;
-              L.cabeza.push([P[0] + X * 3.45 * a + ux * .14, y + 5.36, P[1] + Z * 3.45 * a + uz * .14, mira(ux, uz), 1, 1, 1, 0, 0, 0, g]);
+              L.cabeza.push([P[0] + X * 3.45 * a + cx * .14, y + 5.36, P[1] + Z * 3.45 * a + cz * .14, giro, 1, 1, 1, 0, 0, 0, g]);
             }
-            L.cabeza.push([P[0] + ux * .20, y + (tipo === 'mensula' ? 3.1 : 2.95), P[1] + uz * .20, mira(ux, uz), 1, 1, 1, 0, 0, 0, g]);
+            L.cabeza.push([P[0] + cx * .20, y + (tipo === 'mensula' ? 3.1 : 2.95), P[1] + cz * .20, giro, 1, 1, 1, 0, 0, 0, g]);
           }
         }
         if (cruzan) for (const lado of derecha ? [-1] : [1, -1]) {
-          const q = enBrazo(b, dc + 1.85, lado * (h + CERCA), .12);
+          const q = enBrazo(b, dc + 1.85, lado * (h + CERCA), .28);
           if (!q) continue;
           const y = pon('poste', q[0], q[1], 0, .2);
           L.poste[L.poste.length - 1][5] = .72;
-          // la derecha de quien llega es (uz, -ux); la cabeza mira hacia el lado contrario
-          L.cabezaPie.push([q[0] - uz * lado * .10, y + 2.12, q[1] + ux * lado * .10, mira(-uz * lado, ux * lado), 1, 1, 1, 0, 0, 0, b.grupo]);
+          const [vx, vz] = haciaVia(q, lado * der); // mira a quien espera en el andén del frente
+          L.cabezaPie.push([q[0] + vx * .10, y + 2.12, q[1] + vz * .10, mira(vx, vz), 1, 1, 1, 0, 0, 0, b.grupo]);
         }
       }
 
       // toda llegada debe ver al menos una luz de su grupo; si la esquina no tenía espacio se busca otro sitio
       const laVe = (n, b, g) => {
-        const ux = Math.cos(b.ang), uz = Math.sin(b.ang), p = this.puntoBrazo(b, lineaDe(b) + 8, 0);
+        const [ux, uz] = llegaBrazo(b, lineaDe(b)), p = this.puntoBrazo(b, lineaDe(b) + 8, 0);
         return L.cabeza.some(c => {
           if (c[10] !== g || Math.hypot(c[0] - n.x, c[2] - n.z) > 45 || Math.sin(c[3]) * ux + Math.cos(c[3]) * uz < .85) return false;
           const dx = c[0] - p[0], dz = c[2] - p[1], ad = -(dx * ux + dz * uz);
-          return ad > 3 && Math.abs(dx * uz - dz * ux) < ad * .7;
+          return ad > 3 && Math.abs(dx * uz - dz * ux) < ad * .7 && -(dx * Math.sin(c[3]) + dz * Math.cos(c[3])) > Math.hypot(dx, dz) * .78;
         });
       };
       const enSeparador = (x, z) => { const q = this.enCalzada(x, z, null, false, 2.5, t => t.separa); if (!q) return false; const t = q.s.t, s = t.S[q.s.i - 1] + (t.S[q.s.i] - t.S[q.s.i - 1]) * q.t, e = this.enTramo(t, s, 0); return this.hayAnden(t, s, (x - e[0]) * e[3] + (z - e[1]) * e[4], true); };
       const plantaCabeza = (n, b, g) => {
-        const h = b.t.r.w / 2, ux = Math.cos(b.ang), uz = Math.sin(b.ang), linea = lineaDe(b), giro = mira(ux, uz);
+        const h = b.t.r.w / 2, ux = Math.cos(b.ang), uz = Math.sin(b.ang), linea = lineaDe(b), [cx, cz] = llegaBrazo(b, linea), giro = mira(cx, cz);
         const cerca = [-.2, .6, 1.5, -1.2, 2.4, -2.2, 3.4, 4.6, -3.4].map(d => linea + d).filter(d => d > .4), lejos = [3, 4.5, 6, 7.5, 9, 11, 13, 15, 18];
         const sitios = [[1, true], [1, false], [-1, true], [-1, false]]; // [lado, antes del cruce o al otro lado]
         const punto = (aca, D, lat) => { if (aca) return this.puntoBrazo(b, D, lat); return [n.x - ux * D + uz * lat, n.z - uz * D - ux * lat]; }; // la derecha de quien llega es (uz, -ux)
         for (const alcance of [0, 5.6]) for (const [lado, aca] of sitios) for (const fuera of alcance ? [.46, .9, 1.5, 2.2, 3, 3.8] : [.46, .3, .8, 1.3, 1.9]) for (const D of aca ? cerca : lejos) {
           const q = punto(aca, D, lado * (h + fuera));
-          if (!cabe(q[0], q[1], .12)) continue;
+          if (!cabe(q[0], q[1], .28)) continue;
           const firme = sobreAnden(q[0], q[1]) || enSeparador(q[0], q[1]), y = this.suelo(q[0], q[1]) + (firme ? ANDEN : .03), tipo = alcance ? 'mensula' : 'poste';
-          let c = [q[0] + ux * .19, y + 2.95, q[1] + uz * .19, giro, 1, 1, 1, 0, 0, 0, g];
-          const u = [q[0], y, q[1], giro, 1, 1, 1, 0, 0, 0, 0];
+          let c = [q[0] + cx * .19, y + 2.95, q[1] + cz * .19, giro, 1, 1, 1, 0, 0, 0, g];
+          const u = [q[0], y, q[1], mira(ux, uz), 1, 1, 1, 0, 0, 0, 0];
           if (alcance) {
             const a = Math.min(alcance, fuera + h * .5) / 3.45, X = -uz * lado, Z = ux * lado;
             u[4] = a;
             if (lado < 0) u[3] = mira(-ux, -uz);
-            c = [q[0] + X * 3.45 * a + ux * .14, y + 5.36, q[1] + Z * 3.45 * a + uz * .14, giro, 1, 1, 1, 0, 0, 0, g];
+            c = [q[0] + X * 3.45 * a + cx * .14, y + 5.36, q[1] + Z * 3.45 * a + cz * .14, giro, 1, 1, 1, 0, 0, 0, g];
           }
           L.cabeza.push(c);
           if (!laVe(n, b, g)) { L.cabeza.pop(); continue; }
@@ -551,15 +568,54 @@
       for (const [n, b, g] of llegadas) if (!laVe(n, b, g) && !plantaCabeza(n, b, g)) { G.sem[b.red[0] * 2 + b.red[1]] = -1; b.sinLuz = true; } // sin luz a la vista nadie obedece una que no existe
 
       // ---- señales de tránsito
-      const senal = (q, x, z, celda, esc = 1) => q && (pon('senal', q[0], q[1], mira(x, z), .15, [celda, 0, 0, 0], esc), true);
+      const LAMINA = .36; // medio ancho de la lámina, con holgura
+      // Señal para quien avanza en el sentido d del tramo t, a s metros de su inicio y del lado dado (d: su derecha).
+      // Si ahí no cabe entera se prueba en los corrimientos de atras, en metros antes de ese punto. No va donde otra
+      // calzada le quede tan cerca como la suya, ni en un separador angosto donde la del otro lado la vería por detrás, ni en
+      // plena curva, ni donde una casa la tape a 15 o a 8 metros, ni donde deje menos de 60 cm de paso hasta la fachada.
+      const porDetras = (t, q, lado, x, z) => {
+        const ya = new Set([t]), afuera = lado / Math.hypot(q[3], q[4]), X = q[0] + q[3] * afuera, Z = q[1] + q[4] * afuera;
+        for (let c; (c = this.enCalzada(X, Z, null, !!t.r.br, 1, o => !ya.has(o) && o.r !== t.r && o.r.cl < 3)); ya.add(c.s.t)) {
+          const o = c.s.t, i = c.s.i, dx = o.X[i] - o.X[i - 1], dz = o.Z[i] - o.Z[i - 1], derecha = (Z - o.Z[i]) * dx - (X - o.X[i]) * dz > 0;
+          if ((dx * x + dz * z) * (o.r.uni || derecha ? 1 : -1) > Math.hypot(dx, dz) * .35) return true;
+        }
+        return false;
+      };
+      const tapada = (t, s, d, q, x, z) => [15, 8].some(D => {
+        const v = clamp(s - d * D, 0, t.L), e = this.enTramo(t, v, d * t.r.w / 4), falta = D - Math.abs(s - v); // si la cuadra es más corta, sigue derecho
+        return [-.25, .25].some(a => {
+          const ax = q[0] + z * a, az = q[1] - x * a, dx = e[0] + x * falta - ax, dz = e[1] + z * falta - az, l = Math.hypot(dx, dz);
+          return this.hastaFachada(ax + dx / l * .6, az + dz / l * .6, dx / l, dz / l, l - .6) < 99;
+        });
+      });
+      const senal = (t, s0, d, celda, atras = [0, 3, 6, 10, 15], lado = d) => {
+        const desde = t.b0?.corte || 0, hasta = t.L - (t.b1?.corte || 0), lat = lado * (t.r.w / 2 + CERCA);
+        for (const c of atras) {
+          const s = s0 - d * c;
+          if (s < desde || s > hasta) continue;
+          const q = enCosta(t, s, lat, LAMINA);
+          if (!q || this.enCalzada(q[0], q[1], null, undefined, CERCA + .5, o => o.r !== t.r && o.r.cl < 3)) continue;
+          const [x, z] = quienLlega(t, s, d);
+          const dobla = [-4, 0, 4].some(o => { const e = this.enTramo(t, clamp(s + o, 0, t.L), 0); return (e[3] * z - e[4] * x) * d < Math.hypot(e[3], e[4]) * .8; });
+          if (dobla || this.hastaFachada(q[0], q[1], q[3] * lado, q[4] * lado, 1) < .6) continue;
+          if ([-LAMINA, LAMINA].some(a => this.edificioEn(q[0] + z * a, q[1] - x * a) >= 0 || this.enCalzada(q[0] + z * a, q[1] - x * a))) continue;
+          if (porDetras(t, q, lado, x, z) || tapada(t, s, d, q, x, z)) continue;
+          pon('senal', q[0], q[1], mira(x, z), LAMINA, [celda, 0, 0, 0]);
+          return true;
+        }
+        return false;
+      };
       for (const n of this.nodosVia.values()) for (const b of n.brazos) {
         if (!b.senal || b.t.r.br || !b.t.urb) continue;
-        const q = enBrazo(b, (b.alto || b.corte + 1.5) + .6, b.t.r.w / 2 + CERCA, .08);
-        b.conPare = senal(q, Math.cos(b.ang), Math.sin(b.ang), SENAL.pare);
+        const linea = (b.alto || b.corte + 1.5) + .6, s = b.e ? b.t.L - linea : linea, d = b.e ? 1 : -1, atras = [0, .8, 1.6, 2.6, 3.8, 5];
+        b.conPare = senal(b.t, s, d, SENAL.pare, atras) || !!b.t.r.uni && senal(b.t, s, d, SENAL.pare, atras, -d); // en un solo sentido también sirve la izquierda
       }
-      // al lado derecho de quien avanza en el sentido d del tramo t, a s metros de su inicio
-      const deLado = (t, s, d, celda) => { const q = enCosta(t, s, d * (t.r.w / 2 + CERCA), .08); return q && senal(q, -q[4] * d, q[3] * d, celda); };
-      for (const [x, z] of D.ceda || []) { const q = this.enCalzada(x, z, null, false, 1); if (q) deLado(q.s.t, q.s.t.S[q.s.i], 1, SENAL.ceda); }
+      for (const [x, z] of D.ceda || []) { // en doble sentido la lee quien va hacia el cruce más cercano
+        const q = this.enCalzada(x, z, null, false, 1);
+        if (!q) continue;
+        const t = q.s.t, s = t.S[q.s.i - 1] + (t.S[q.s.i] - t.S[q.s.i - 1]) * q.t;
+        senal(t, s, t.r.uni || s > t.L / 2 ? 1 : -1, SENAL.ceda);
+      }
       const avance = new Map();
       this.tramos.forEach((t, i) => {
         const r = t.r;
@@ -567,14 +623,14 @@
         const deCentro = centro({ x: t.X[0], z: t.Z[0] }) < 900;
         for (const d of r.uni ? [1] : [1, -1]) {
           const k = r.nm + '_' + d, lleva = (avance.get(k) || 500 * rnd(r.nm + 3)) + t.L;
-          if (r.cl < 2 && lleva > 520) { avance.set(k, 0); deLado(t, t.L * .42, d, r.cl < 1 || !deCentro ? SENAL.v50 : SENAL.v30); }
+          if (r.cl < 2 && lleva > 520) { avance.set(k, 0); senal(t, t.L * .42, d, r.cl < 1 || !deCentro ? SENAL.v50 : SENAL.v30); }
           else avance.set(k, lleva);
-          if (r.cl === 2 && rnd(i * 3.7 + d) < .05) deLado(t, t.L * .3, d, SENAL.v30);
-          if (r.cl < 2 && r.uni && t.L > 60 && rnd(i * 1.9) < (deCentro ? .55 : .15)) deLado(t, t.L * .62, d, SENAL.noParquear);
-          if (rnd(i * 5.1 + d) < .1 && (d > 0 ? t.b1 : t.b0)?.n.semaforo && t.L > 70) deLado(t, d > 0 ? t.L - 48 : 48, d, SENAL.semaforo);
+          if (r.cl === 2 && rnd(i * 3.7 + d) < .05) senal(t, t.L * .3, d, SENAL.v30);
+          if (r.cl < 2 && r.uni && t.L > 60 && rnd(i * 1.9) < (deCentro ? .55 : .15)) senal(t, t.L * .62, d, SENAL.noParquear);
+          if (rnd(i * 5.1 + d) < .1 && (d > 0 ? t.b1 : t.b0)?.n.semaforo && t.L > 70) senal(t, d > 0 ? t.L - 48 : 48, d, SENAL.semaforo);
         }
       });
-      for (const [t, s] of this.lomos || []) for (const d of t.r.uni ? [1] : [1, -1]) if (s - d * 14 > 2 && s - d * 14 < t.L - 2) deLado(t, s - d * 14, d, SENAL.reductor);
+      for (const [t, s] of this.lomos || []) for (const d of t.r.uni ? [1] : [1, -1]) if (s - d * 14 > 2 && s - d * 14 < t.L - 2) senal(t, s - d * 14, d, SENAL.reductor);
       // zona escolar: antes de llegar, por la calle más cercana a cada colegio
       const yaEscolar = new Set();
       for (const [x, z] of D.colegio || []) {
@@ -584,12 +640,17 @@
         const t = q.s.t, s = t.S[q.s.i - 1] + (t.S[q.s.i] - t.S[q.s.i - 1]) * q.t;
         yaEscolar.add(t);
         for (const d of t.r.uni ? [1] : [1, -1]) {
-          deLado(t, clamp(s - d * 22, 4, t.L - 4), d, SENAL.escolar);
-          deLado(t, clamp(s - d * 14, 7, t.L - 7), d, SENAL.v30);
+          senal(t, clamp(s - d * 22, 4, t.L - 4), d, SENAL.escolar);
+          senal(t, clamp(s - d * 14, 7, t.L - 7), d, SENAL.v30);
         }
       }
 
       // ---- nomenclatura: una por esquina con dos nombres distintos
+      // giro que lleva el eje x del modelo por la cuadra que arranca a D metros del cruce, hacia afuera
+      const aLoLargo = (b, D) => {
+        const p = this.puntoBrazo(b, D, 0), q = this.puntoBrazo(b, D + 8, 0), k = b.e ? 1 : -1, x = q[0] - p[0], z = q[1] - p[1];
+        return Math.hypot(x, z) > 2 ? Math.atan2(-z, x) : Math.atan2(-p[3] * k, -p[4] * k);
+      };
       for (const n of this.nodosVia.values()) {
         if (!n.real || n.brazos.length < 3) continue;
         let puestas = 0;
@@ -603,10 +664,17 @@
           if (da <= 0) da += 2 * Math.PI;
           if (da > 2.7 || da < .5) continue;
           // la esquina queda del lado del brazo siguiente; a la izquierda de quien llega por a
-          const D0 = Math.max(a.corte - .15, 1), q = enBrazo(a, D0, -(a.t.r.w / 2 + CERCA + .1), .08);
-          if (!q) continue;
-          // la placa se extiende a lo largo de su vía (eje x del modelo hacia afuera del cruce)
-          const ga = Math.atan2(-Math.sin(a.ang), Math.cos(a.ang)), gb = Math.atan2(-Math.sin(b.ang), Math.cos(b.ang));
+          // (cada costado de la vía tiene su propio corte: el del otro lado puede quedar a 30 m si ahí se abre otra calle)
+          const ca = (a.e ? a.t.fin : a.t.ini)[a.e ? 0 : 1], cb = (b.e ? b.t.fin : b.t.ini)[b.e ? 1 : 0];
+          const D0 = Math.max(ca - .15, 1), h = a.t.r.w / 2 + CERCA, ga = aLoLargo(a, D0), gb = aLoLargo(b, cb);
+          // cada placa se extiende a lo largo de su vía (eje x del modelo hacia afuera del cruce) y no se mete en la fachada
+          const libres = q => [ga, gb].every(g => [.46, .92].every(o => this.edificioEn(q[0] + Math.cos(g) * o, q[1] - Math.sin(g) * o) < 0));
+          let q = enBrazo(a, D0, -(h + .1), .3);
+          if (!q || !libres(q)) { // no hay campo donde arranca la cuadra: en la punta del andén, si las dos calles lo tienen
+            const D = ca - 1.6;
+            q = this.puntoBrazo(a, D, -(h + .4));
+            if (D < 2 || !this.hayAnden(a.t, a.e ? a.t.L - D0 : D0, a.e ? -1 : 1) || !this.hayAnden(b.t, b.e ? b.t.L - cb : cb, b.e ? 1 : -1) || !cabe(q[0], q[1], .3) || !libres(q)) continue;
+          }
           const o = [0, 0, 0, 0];
           pon('esquina', q[0], q[1], ga, .12, o);
           const u = L.esquina[L.esquina.length - 1];
@@ -645,8 +713,7 @@
           for (const o of [-.8, 0, .8]) { const p = this.enTramo(t, s + o, lado * (h + 1.95)); poste(p[0], y, p[1]); }
         }
         const va = t.r.uni ? 1 : lado; // sentido en que se circula junto a ese andén
-        const p = enCosta(t, clamp(s + 2.3 * va, 2, t.L - 2), lado * (h + CERCA), .08);
-        if (p) pon('senal', p[0], p[1], mira(-e0[4] * va, e0[3] * va), .15, [SENAL.paradero, 0, 0, 0]);
+        senal(t, s + 2.3 * va, va, SENAL.paradero, [0, -.8, -1.6, 4.6, 5.4], lado);
       }
 
       // ---- canecas, bancas, teléfonos y gabinetes

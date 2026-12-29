@@ -8,7 +8,7 @@
 const gentio = (() => {
   const CLAVE = 'pereira-renace.persona', JUGADORES = { sara: 'Sara', andres: 'Andrés', laura: 'Laura', mateo: 'Mateo' };
   const VIVA = 8000;                                  // desde esta fila, la pose está en la textura que se escribe cada cuadro
-  const CAPAS = 23, ANCHOV = 1024, ALTOV = 416, ANCHOI = 1024, ALTOI = 1760, VIVAS = 8; // caben los cuatro jugadores con todos sus trajes
+  const CAPAS = 23, ANCHOV = 1024, ALTOV = 416, ANCHOI = 1024, ALTOI = 1760, VIVAS = 18; // caben los cuatro jugadores con todos sus trajes
   const TOPE = [18, 110, 900], TRI = [6380, 1900, 520], TOPE_SOMBRA = 60, TOPE_VIDRIO = 60;
   const poco = tacto.deMano;                          // teléfono o tableta: menos personas y textura a la mitad
   const yo = { listo: false, falla: null, elegida: null, tipos: {}, tiempos: {} };
@@ -22,6 +22,9 @@ const gentio = (() => {
   const GLSL_PERSONA = `
     uniform highp usampler2D tVer, tInd; uniform highp sampler2D tPose, tViva; uniform float uAcc;
     attribute vec4 iP, iR, iA, iT, iC; attribute float aV;
+    #ifdef TRAS_VIDRIO
+    attribute vec4 iV; varying vec3 vLo; flat varying vec4 vSe; uniform vec3 uSol; // sitio dentro del vehículo; sol en el marco del vehículo y tipo
+    #endif
     varying vec4 vPu; varying vec3 vTi, vMu, vNm; varying float vAl, vVe;
     vec4 hilo(int b,int k,int f){ return f>=${VIVA}?texelFetch(tViva,ivec2(b*3+k,f-${VIVA}),0):texelFetch(tPose,ivec2((f&1)*72+b*3+k,f>>1),0); }
     vec3 bytes(uint q){ return vec3(float(q&255u),float((q>>8)&255u),float((q>>16)&255u))-128.; }
@@ -48,6 +51,9 @@ const gentio = (() => {
         if(mz>.004){ X+=hilo(B[j],0,f1)*W[j]*mz; Y+=hilo(B[j],1,f1)*W[j]*mz; Z+=hilo(B[j],2,f1)*W[j]*mz; } }
       P=vec3(dot(X,vec4(p,1.)),dot(Y,vec4(p,1.)),dot(Z,vec4(p,1.)))*iP.w; N=vec3(dot(X.xyz,n),dot(Y.xyz,n),dot(Z.xyz,n));
       vAl=P.y;
+      #ifdef TRAS_VIDRIO
+      { float c=cos(iR.z), s=sin(iR.z), z=uSol.x*iR.x+uSol.z*iR.y; vLo=P+iV.xyz; vSe=vec4(uSol.x*iR.y-uSol.z*iR.x,uSol.y*c+z*s,z*c-uSol.y*s,iV.w); }
+      #endif
       if((banderas&2)==2){                              // en un vehículo gira con él: ladeo y cabeceo
         float c=cos(iR.w), s=sin(iR.w); P=vec3(P.x*c-P.y*s,P.x*s+P.y*c,P.z); N=vec3(N.x*c-N.y*s,N.x*s+N.y*c,N.z);
         c=cos(iR.z); s=sin(iR.z); P=vec3(P.x,P.y*c-P.z*s,P.y*s+P.z*c); N=vec3(N.x,N.y*c-N.z*s,N.y*s+N.z*c); vAl=1.;
@@ -60,20 +66,85 @@ const gentio = (() => {
     const U = ciudad.U;
     return unif || (unif = {
       tVer: { value: tex.ver }, tInd: { value: tex.ind }, tPose: { value: tex.pose }, tViva: { value: tex.viva }, tPiel: { value: tex.piel }, uAcc: { value: CAPAS - 1 }, uCorte: { value: .06 },
-      uNoche: U.uNoche, uMojado: U.uMojado, uMapa: U.uMapa || { value: null }, uCaja: U.uCaja || { value: new THREE.Vector2(1, 1) }, uSol: U.uSol, uPant: { value: new THREE.Vector2(1, 1) }, uFuerza: { value: 0 },
+      uNoche: U.uNoche, uMojado: U.uMojado, uMapa: U.uMapa || { value: null }, uCaja: U.uCaja || { value: new THREE.Vector2(1, 1) }, uSol: U.uSol, uPant: { value: new THREE.Vector2(1, 1) }, uFuerza: { value: 0 }, uCab: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) },
     });
+  }
+  // Interior de los vehículos (cabinas.js): se resuelve aparte y corto, sin las luces completas. Va antes de lo que es solo de personas
+  const GLSL_INTERIOR = `
+    varying vec3 vLo; flat varying vec4 vSe; uniform vec3 uSol; uniform vec4 uCab[24];
+    // ¿Entra el sol hasta aquí? Se sigue el rayo: lo tapan el techo y, de la cintura para abajo, las puertas
+    float rayoSol(vec3 p){
+      if(vSe.y<.02) return 0.;
+      int k=int(vSe.w+.5)*2; vec4 T=uCab[k], V=uCab[k+1]; vec2 r=vSe.xz/vSe.y, a=p.xz+r*max(T.w-p.y,0.), b=p.xz+r*max(V.w-p.y,0.);
+      float techo=smoothstep(-.02,.05,min(T.x-abs(a.x),min(a.y-T.y,T.z-a.y))), vano=smoothstep(-.02,.05,min(V.x-abs(b.x),min(b.y-V.y,V.z-b.y)));
+      return (1.-techo)*vano; }
+    float sombraSol(){
+      float s=1.;
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 1
+      vec3 q=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w, p=vDirectionalShadowCoord[1].xyz/vDirectionalShadowCoord[1].w;
+      if(max(abs(q.x-.5),abs(q.y-.5))<.47) s=texture2DCompare(directionalShadowMap[0],q.xy,q.z-.0004);
+      else if(max(abs(p.x-.5),abs(p.y-.5))<.47) s=texture2DCompare(directionalShadowMap[1],p.xy,p.z-.0004);
+      #endif
+      return s; }
+    bool enBus(){ float t=floor(vSe.w+.5); return t==5.||t==6.||t==9.; }
+    vec3 lampara(){ return enBus()?vec3(.80,.92,1.)*.34*uNoche:vec3(0.); } // los buses llevan la luz de adentro prendida
+    float onda(float x){ float i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(fract(sin(i*91.7)*437.5),fract(sin((i+1.)*91.7)*437.5),f); }
+    vec3 interior(float tp){
+      vec3 n=normalize(vNm), v=normalize(vMu-cameraPosition), cielo=vec3(.5), claro=cielo, sol=vec3(0.), a, sale;
+      #ifdef ENVMAP_TYPE_CUBE_UV
+      cielo=textureCubeUV(envMap,vec3(0.,1.,0.),1.).rgb*envMapIntensity;
+      #endif
+      #if NUM_DIR_LIGHTS > 0
+      sol=directionalLights[0].color;
+      #endif
+      vec3 calle=vec3(1.,.80,.55)*max(texture2D(uMapa,vMu.xz/uCaja*.5+.5).r,.07)*uNoche;
+      if(abs(tp-13.)<.5){                             // lo que se alcanza a ver por la ventana del otro lado: calzada, fachadas y cielo, sin detalle
+        #ifdef ENVMAP_TYPE_CUBE_UV
+        claro=textureCubeUV(envMap,normalize(v+vec3(0.,.06,0.)),.2).rgb*envMapIntensity;
+        #endif
+        float az=atan(v.x,v.z)*3.+dot(vMu.xz,vec2(.021,.017)), alto=.10+.34*onda(az), sh=.35+.65*sombraSol();
+        vec3 tono=mix(vec3(.42,.39,.35),vec3(.26,.17,.12),smoothstep(.55,.72,onda(az*2.1+4.))); // fachada clara, ladrillo o follaje
+        tono=mix(tono,vec3(.115,.135,.085),smoothstep(.60,.78,onda(az*3.1+31.))*smoothstep(alto+.02,alto-.10,v.y));
+        float pisos=abs(fract(v.y/max(length(v.xz),.2)*8.)-.5), vanos=abs(fract(az*3.7)-.5);
+        tono*=1.-.42*smoothstep(.14,.26,pisos)*smoothstep(.12,.24,vanos);
+        vec3 muro=(cielo+sol*.22*sh)*tono*(.8+.4*onda(az*4.3+9.)), piso=(cielo+sol*max(uSol.y,0.)*sh)*vec3(.115,.115,.12);
+        a=mix(piso+calle*.10,mix(muro+calle*.14,claro,smoothstep(alto-.03,alto+.03,v.y)),smoothstep(-.09,.0,v.y));
+        sale=a*.58*smoothstep(.0,.07,min(vPu.y,1.-vPu.y)); // el marco queda oscuro
+      } else {
+      float h=vLo.y-uCab[int(vSe.w+.5)*2+1].w, claridad=mix(.09,.42,smoothstep(-.55,.25,h));
+      if(tp<10.5){ // tela o cuero, con el panel del centro más claro y sus costuras
+        float u=abs(vPu.x-.5), c=smoothstep(.012,.0,abs(u-.30));
+        a=vTi*(u<.30?1.12+.10*sin(vPu.y*44.):.92)*(1.-.5*c);
+      } else if(tp<11.5) a=vec3(.030,.031,.034);
+      else if(tp<12.5) a=vec3(.30,.29,.27);
+      else if(tp<14.5) a=vec3(.62);
+      else a=enBus()?vec3(.46,.31,.03):vec3(.20);
+      vec3 luz=cielo*claridad*(.72+.28*n.y)+sol*max(dot(n,uSol),0.)*rayoSol(vLo)*sombraSol()*.55+calle*claridad*1.6+lampara()*(.75+.25*n.y);
+      sale=a*luz+(abs(tp-14.)<.5?vec3(.85,.95,1.)*uNoche*1.1:vec3(0.));
+      }
+      return sale;
+    }
+    void main() {`;
+  function interior(s) {
+    s.fragmentShader = s.fragmentShader.replace('void main() {', GLSL_INTERIOR).replace('#include <map_fragment>', `
+          if(vPu.w>9.5){
+            if(vVe>.01&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<vVe) discard;
+            gl_FragColor=vec4(interior(floor(vPu.w+.5))*.46,1.); return; }
+          #include <map_fragment>`);
   }
   function creaMaterial(trasVidrio) {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: trasVidrio ? THREE.FrontSide : THREE.DoubleSide });
     if (trasVidrio) {
       // el vidrio de los vehículos deja en el destino cuánto tapa (movimiento.js); aquí se completa con quien va detrás de él
       Object.assign(m, { transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.DstAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
+      m.defines.TRAS_VIDRIO = 1;
     } else m.alphaToCoverage = true;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uniformes());
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + GLSL_PERSONA)
         .replace('#include <beginnormal_vertex>', 'vec3 pPos, objectNormal; persona(pPos,objectNormal); vMu=pPos; vNm=objectNormal;')
         .replace('#include <begin_vertex>', 'vec3 transformed=pPos;');
+      if (trasVidrio) interior(s);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vPu; varying vec3 vTi, vMu, vNm; varying float vAl, vVe; uniform highp sampler2DArray tPiel; uniform sampler2D uMapa; uniform vec2 uCaja; uniform float uNoche, uMojado, uCorte;
         float gSol=1., gPiel=0., gPelo=0.;`)
@@ -90,7 +161,7 @@ const gentio = (() => {
           float moja=uMojado*(1.-gPiel)*smoothstep(-.25,.65,vNm.y); diffuseColor.rgb*=1.-.34*moja; rug=mix(rug,.42,moja*.7);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rug;')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(gPelo>.5) normal=normalize(vNormal);')
-        .replace('#include <lights_fragment_begin>', CON_SOL())
+        .replace('#include <lights_fragment_begin>', trasVidrio ? CON_SOL().replace('directLight.color *= sh; gSol', 'sh *= rayoSol(vLo) * .75; directLight.color *= sh; gSol') : CON_SOL())
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           // piel: la luz entra un poco y suaviza el borde de la sombra; abajo y entre la ropa llega menos cielo
           #if NUM_DIR_LIGHTS > 0
@@ -102,8 +173,8 @@ const gentio = (() => {
         .replace('#include <emissivemap_fragment>', `
           float lz=max(texture2D(uMapa,vMu.xz/uCaja*.5+.5).r,.07)*(.46+.54*normalize(vNm).y);
           totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*max(lz,.03)*uNoche*2.6;`)
-        .replace('#include <output_fragment>', trasVidrio ? 'gl_FragColor=vec4(outgoingLight*.46,1.);' : 'gl_FragColor=vec4(outgoingLight,diffuseColor.a);');
-      if (trasVidrio) s.fragmentShader = s.fragmentShader.replace('fwidth(tx.a)', '.22').replace('a<uCorte', 'a<.5');
+        .replace('#include <output_fragment>', trasVidrio ? 'gl_FragColor=vec4((outgoingLight+diffuseColor.rgb*lampara())*.46,1.);' : 'gl_FragColor=vec4(outgoingLight,diffuseColor.a);');
+      if (trasVidrio) s.fragmentShader = s.fragmentShader.replace('fwidth(tx.a)', '.22').replace('a<uCorte', 'a<.5').replace('uNoche*2.6', 'uNoche*1.2').replace('reflectedLight.indirectDiffuse*=ao;', 'ao*=.62; reflectedLight.indirectDiffuse*=ao;');
     };
     m.customProgramCacheKey = () => 'persona' + !!trasVidrio;
     return m;
@@ -140,6 +211,7 @@ const gentio = (() => {
   }
   function creaTexturas() {
     gl = ren.getContext();
+    for (let i = 0; i < 9 && gl.getError(); i++); // un error anterior de otra parte no es de estas texturas: dejaba la ciudad sin gente
     const suelta = (tipo, w, h, formato, capas, niveles = 1) => {
       const t = gl.createTexture();
       ren.state.activeTexture(gl.TEXTURE0);
@@ -150,12 +222,12 @@ const gentio = (() => {
       gl.texParameteri(tipo, gl.TEXTURE_MAG_FILTER, capas ? gl.LINEAR : gl.NEAREST);
       return t;
     };
-    const T2 = gl.TEXTURE_2D, L = poco ? 256 : 512, n = { ver: suelta(T2, ANCHOV, ALTOV, gl.RGBA32UI), ind: suelta(T2, ANCHOI, ALTOI, gl.R16UI), pose: suelta(T2, 144, 1640, gl.RGBA32F), piel: suelta(gl.TEXTURE_2D_ARRAY, L, L * 2, gl.SRGB8_ALPHA8, CAPAS, Math.log2(L * 2) + 1) };
+    const T2 = gl.TEXTURE_2D, L = poco ? 256 : 512, n = { ver: suelta(T2, ANCHOV, ALTOV + cabinas.FILAS_V, gl.RGBA32UI), ind: suelta(T2, ANCHOI, ALTOI + cabinas.FILAS_I, gl.R16UI), pose: suelta(T2, 144, 1640, gl.RGBA32F), piel: suelta(gl.TEXTURE_2D_ARRAY, L, L * 2, gl.SRGB8_ALPHA8, CAPAS, Math.log2(L * 2) + 1) };
     const an = gl.getExtension('EXT_texture_filter_anisotropic');
     if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(poco ? 2 : 4, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     const e = gl.getError();
     if (e) throw new Error('texturas de personas: ' + e);
-    const viva = new THREE.DataTexture(new Float32Array(72 * VIVAS * 4), 72, VIVAS, THREE.RGBAFormat, THREE.FloatType);
+    const viva = new THREE.DataTexture(new Float32Array(72 * (VIVAS + FIJAS) * 4), 72, VIVAS + FIJAS, THREE.RGBAFormat, THREE.FloatType);
     viva.needsUpdate = true;
     tex = { n, L, viva, ver: presta(n.ver, THREE.Texture), ind: presta(n.ind, THREE.Texture), pose: presta(n.pose, THREE.Texture), piel: presta(n.piel, THREE.DataArrayTexture), filaV: 0, filaI: 0, capa: 0 };
   }
@@ -232,7 +304,7 @@ const gentio = (() => {
     return capas[clave] = c;
   }
   // Acoples: qué lleva puesto cada quien. obra: casco y chaleco; moto: casco integral
-  const PIEZAS = { obra: (k, s) => ['casco_' + s, 'chaleco_' + k], chaleco: k => ['chaleco_' + k], moto: (k, s) => ['moto_' + s], motochaleco: (k, s) => ['moto_' + s, 'chaleco_' + k], bici: k => ['chaleco_' + k] };
+  const PIEZAS = { obra: (k, s) => ['casco_' + s, 'chaleco_' + k], chaleco: k => ['chaleco_' + k], moto: (k, s) => ['moto_' + s], motochaleco: (k, s) => ['moto_' + s, 'chaleco_' + k], bici: k => ['chaleco_' + k], puno: () => [] };
   const COLOR_CASCO = { sara: 0, andres: 1, laura: 2, mateo: 3, mensajero: 1 }; // blanco, negro, rojo, gris
   const CUPO = { obra: 'obra', moto: 'moto', motochaleco: 'moto', bici: 'obra' };
   // Pide una persona: 'sara', 'sara+obra'. Devuelve su ficha cuando ya está en la tarjeta gráfica
@@ -398,7 +470,7 @@ const gentio = (() => {
     const [clave, acople] = nombre.split('+'), L = PERSONAS.lista[clave], s = L.esq === 'f' ? 'f' : 'm';
     const m = await trae(clave);
     // en moto y en bici las manos siempre van cerradas; quien maneja además camina, y lleva unas segundas manos para el timón
-    const agarrado = /moto|bici/.test(acople || ''), maneja = acople === 'chaleco' || !acople && TIMONEROS.includes(clave), cerrada = agarrado || maneja ? await empuna(m, L.esq) : null, base = agarrado ? cerrada : m;
+    const agarrado = /moto|bici|puno/.test(acople || ''), maneja = acople === 'chaleco' || !acople && TIMONEROS.includes(clave), cerrada = agarrado || maneja ? await empuna(m, L.esq) : null, base = agarrado ? cerrada : m;
     let partes = [base];
     if (acople) {
       if (!PERSONAS.recibidas.accesorios) await guion('datos/personas-accesorios.js');
@@ -508,9 +580,9 @@ const gentio = (() => {
   const junta = (A, B, k) => k < .003 ? A : interpola(A, A.q, 0, A.t, 0, B.q, 0, B.t, 0, k);
   const lugar = (G, b) => [G[b * 12 + 3], G[b * 12 + 7], G[b * 12 + 11]];
   const resta = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], suma = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], punto = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], largo = a => Math.hypot(a[0], a[1], a[2]), unidad = a => { const l = largo(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], largo = a => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), unidad = a => { const l = largo(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
   function eje(u, a) { // matriz de giro alrededor de u
-    const c = Math.cos(a), s = Math.sin(a), t = 1 - c, [x, y, z] = u;
+    const c = Math.cos(a), s = Math.sin(a), t = 1 - c, x = u[0], y = u[1], z = u[2];
     return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
   }
   function lleva(a, b) { // giro mínimo que lleva la dirección a hasta b
@@ -689,15 +761,16 @@ const gentio = (() => {
 
   // ================================================================ lotes
   class Lote {
-    constructor(material, tri, tope) {
+    constructor(material, tri, tope, extra) {
       const g = new THREE.InstancedBufferGeometry(), v = new Float32Array(tri * 3); // con enteros, ANGLE recompila el sombreador en el primer dibujo y traba la imagen
       for (let i = 0; i < v.length; i++) v[i] = i;
       const a = new THREE.BufferAttribute(v, 1);
       g.setAttribute('aV', a);
       g.setAttribute('position', a);
-      this.b = new THREE.InstancedInterleavedBuffer(new Float32Array(tope * 20), 20, 1);
+      const p = this.paso = extra ? 24 : 20;
+      this.b = new THREE.InstancedInterleavedBuffer(new Float32Array(tope * p), p, 1);
       this.b.setUsage(THREE.DynamicDrawUsage);
-      ['iP', 'iR', 'iA', 'iT', 'iC'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.b, 4, i * 4)));
+      ['iP', 'iR', 'iA', 'iT', 'iC', ...extra ? [extra] : []].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.b, 4, i * 4)));
       g.instanceCount = 0;
       this.m = new THREE.Mesh(g, material);
       Object.assign(this.m, { frustumCulled: false, receiveShadow: true, castShadow: false, visible: false, matrixAutoUpdate: false });
@@ -706,21 +779,22 @@ const gentio = (() => {
       this.n = 0;
       esc3.add(this.m);
     }
-    pon(t, nivel, ind, x, y, z, s, c, pz, px, esc, f0, f1, mz, r, g, b, banderas, vela = 0) {
+    pon(t, nivel, ind, x, y, z, s, c, pz, px, esc, f0, f1, mz, r, g, b, banderas, vela = 0, sitio, tipo) {
       if (this.n >= this.tope) return false;
-      const A = this.b.array, o = this.n++ * 20;
+      const A = this.b.array, o = this.n++ * this.paso;
       A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = esc;
       A[o + 4] = s; A[o + 5] = c; A[o + 6] = pz; A[o + 7] = px;
       A[o + 8] = f0; A[o + 9] = f1; A[o + 10] = mz; A[o + 11] = vela;
       A[o + 12] = t.base; A[o + 13] = ind.o; A[o + 14] = ind.n; A[o + 15] = t.capa * 4 + nivel;
       A[o + 16] = r; A[o + 17] = g; A[o + 18] = b; A[o + 19] = banderas;
+      if (sitio) { A[o + 20] = sitio[0]; A[o + 21] = sitio[1]; A[o + 22] = sitio[2]; A[o + 23] = tipo; }
       return true;
     }
     cierra(ve) {
       const n = ve ? this.n : 0;
       this.m.visible = n > 0;
       this.g.instanceCount = n;
-      if (n) { this.b.updateRange.count = n * 20; this.b.needsUpdate = true; }
+      if (n) { this.b.updateRange.count = n * this.paso; this.b.needsUpdate = true; }
       this.n = 0;
     }
   }
@@ -790,10 +864,113 @@ const gentio = (() => {
     _L[1] = sz / w * .42;
     return _L;
   }
-  function dibujaTrasVidrio(t, x, y, z, s, c, cab, lad, f, banderas = 2) {
-    // de qué lado se mira, en el espacio de la persona
-    const a = vista.x - x, b = vista.z - z, k = Math.round(Math.atan2(a * c - b * s, a * s + b * c) / .785398 + 8) & 7;
-    vidrio.pon(t, 1, t.vidrio ? t.vidrio[k] : t.ind[1], x, y, z, s, c, cab, lad, 1, f[0], f[1], f[2], 1, 1, 1, banderas);
+  // ---- vehículos por dentro. Cada uno se anota y se pintan al cierre, del más cercano al más lejano: en cada punto gana lo primero que llega
+  const TAPICES = [[.045, .045, .048], [.080, .080, .085], [.10, .10, .10], [.20, .165, .12], [.055, .055, .065], [.125, .115, .105], [.045, .045, .048], [.15, .15, .155]], TAPIZ_BUS = [[.045, .075, .16], [.05, .10, .13], [.13, .13, .14]];
+  const FIJAS = 5, TOPE_ADENTRO = poco ? TOPE_VIDRIO : 170; // FIJAS: filas de pose que siguen a las vivas y nunca cambian, la quieta de los interiores y las de los pasajeros
+  const QUIETA = VIVA + VIVAS, PASAJERO = { f: QUIETA + 1, m: QUIETA + 3 }, TRI_VIDRIO = TRI[1] + aro.I.length / 3;
+  const adentro = { n: 0, l: [], orden: [], filaV: 0, filaI: 0, listas: new Map() };
+  // Filas que no cambian: la identidad, para los interiores, y dos maneras de ir sentado con las manos en las piernas
+  function filasQuietas() {
+    const S = tex.viva.image.data, G = new Float32Array(288);
+    S.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], VIVAS * 288);
+    for (const e of ['f', 'm']) for (let v = 0; v < 2; v++) {
+      const k = PASAJERO[e] + v - VIVA, E = PERSONAS.esq[e];
+      poseSentada(e, { cadera: [0, 0, 0], tronco: -.03, curva: v * .10, pies: [[.11, -.37, .44, .04], [-.12, -.37, .41 + v * .05, .04]], abre: .12, manos: [1, -1].map(l => [[l * .115, .125, .25 + (l > 0 ? .03 : 0)], [1, 0, l * -.25]]), codo: .45, mira: v ? .62 : -.08, ca: v ? .10 : 0 }, G);
+      for (let b = 0; b < 24; b++) PERSONAS._x(G, b * 12, E.inv, b * 12, S, k * 288 + b * 12);
+      ponTimon(S, k * 288, 0, 0, 0, 0, 0, 0);                          // sin timón: queda en un punto
+    }
+    tex.viva.needsUpdate = true;
+  }
+  // Sube los vértices de un interior la primera vez, en renglones aparte de los de las personas
+  function preparaInterior(k) {
+    const t = cabinas.tipo(k);
+    if (!t || t.base !== undefined) return t;
+    const h = Math.ceil(t.n / (ANCHOV / 2)), W = new Uint32Array(h * ANCHOV * 4), u16 = v => Math.round(clamp(v, 0, 1) * 65535), b = v => Math.round(v * 127) + 128;
+    if (adentro.filaV + h > cabinas.FILAS_V) return cabinas.olvida(k);
+    let j = 0;
+    for (const p of t.piezas) for (let i = 0; i < p.P.length; i++, j += 8) {
+      const [x, y, z] = p.P[i].map(v => Math.round(v / t.esc * 16384) + 32768), n = (b(p.N[i][0]) | b(p.N[i][1]) << 8 | b(p.N[i][2]) << 16) >>> 0;
+      W.set([(x | y << 16) >>> 0, (z | p.m << 16) >>> 0, (u16(p.U[i][0]) | u16(p.U[i][1]) << 16) >>> 0, 0, 255, n, n, n], j);
+    }
+    const fila = ALTOV + adentro.filaV;
+    escribe(gl.TEXTURE_2D, tex.n.ver, 4, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, fila, ANCHOV, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, W));
+    adentro.filaV += h;
+    t.capa = 0;
+    uniformes().uCab.value[k * 2].fromArray(t.sol, 0);
+    unif.uCab.value[k * 2 + 1].fromArray(t.sol, 4);
+    t.base = fila * ANCHOV / 2;
+    return t;
+  }
+  // Triángulos de adelante hacia atrás para este ojo, en el marco del vehículo. Hay pocas órdenes distintas por tipo: cada una se arma una vez
+  function listaInterior(t, x, y, z) {
+    const clave = cabinas.clave(t, x, y, z);
+    let L = adentro.listas.get(clave);
+    if (L) return L;
+    const I = [], cortes = [], pon = p => { for (let i = 0; i < p.I.length; i++) I.push(p.I[i] + p.base); };
+    for (const q of cabinas.recorre(t, x, y, z)) {
+      if (q.sitio === undefined) { pon(q); continue; }
+      const de = I.length;
+      if (q.si) pon(q.si);                                             // sin conductor, el timón va solo
+      cortes.push([q.sitio, de, I.length]);
+    }
+    const h = Math.ceil(I.length / ANCHOI);
+    if (adentro.filaI + h > cabinas.FILAS_I) return null;
+    const d = new Uint16Array(h * ANCHOI), fila = ALTOI + adentro.filaI;
+    d.set(I);
+    escribe(gl.TEXTURE_2D, tex.n.ind, 2, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, fila, ANCHOI, h, gl.RED_INTEGER, gl.UNSIGNED_SHORT, d));
+    adentro.filaI += h;
+    adentro.listas.set(clave, L = { o: fila * ANCHOI, n: I.length, cortes });
+    return L;
+  }
+  function anotaVehiculo(tipo, azar, x, y, z, s, c, cab, lad, d, vela) {
+    const l = adentro.l, q = l[adentro.n] || (l[adentro.n] = { quien: [], fila: [], velas: [] });
+    adentro.n++;
+    q.quien.length = 0;
+    q.tipo = tipo === 8 ? 0 : tipo; q.azar = azar; q.x = x; q.y = y; q.z = z; q.s = s; q.c = c; q.cab = cab; q.lad = lad; q.d = d; q.vela = vela; q.propio = false;
+    return q;
+  }
+  function sienta(q, i, t, fila, vela = 0) { q.quien[i] = t; q.fila[i] = fila; q.velas[i] = Math.max(q.vela, vela); }
+  const pieza = { o: 0, n: 0 }, ORIGEN = [0, 0, 0];
+  function pintaVehiculo(q) {
+    const t = preparaInterior(q.tipo), cc = Math.cos(q.cab), ss = Math.sin(q.cab), dx = vista.x - q.x, dy = vista.y - q.y, dz = vista.z - q.z, lz = dx * q.s + dz * q.c;
+    const L = t && listaInterior(t, dx * q.c - dz * q.s, dy * cc + lz * ss, lz * cc - dy * ss);
+    if (!L) return;
+    const tapiz = q.propio ? TAPICES[2] : t.bus ? TAPIZ_BUS[Math.floor(q.azar * 41) % TAPIZ_BUS.length] : TAPICES[Math.floor(q.azar * 53) % TAPICES.length];
+    const trozo = (a, b) => {
+      for (; a < b; a += pieza.n) {
+        pieza.o = L.o + a;
+        pieza.n = Math.min(b - a, TRI_VIDRIO * 3);
+        vidrio.pon(t, 1, pieza, q.x, q.y, q.z, q.s, q.c, q.cab, q.lad, t.esc, QUIETA, QUIETA, 0, tapiz[0], tapiz[1], tapiz[2], 2, q.vela, ORIGEN, q.tipo);
+      }
+    };
+    let a = 0;
+    for (const [i, de, hasta] of L.cortes) {
+      const p = q.quien[i];
+      if (!p) continue;
+      trozo(a, de);
+      a = hasta;
+      const g = t.gente[i], S = q.propio ? ORIGEN : (SITIO[0] = g.x, SITIO[1] = g.y, SITIO[2] = g.z, SITIO), oy = S[1] * cc - S[2] * ss, oz = S[1] * ss + S[2] * cc, x = q.x + S[0] * q.c + oz * q.s, z = q.z - S[0] * q.s + oz * q.c;
+      // de qué lado se mira, en el espacio de la persona
+      const e = vista.x - x, f = vista.z - z, k = Math.round(Math.atan2(e * q.c - f * q.s, e * q.s + f * q.c) / .785398 + 8) & 7, T = i && !q.propio ? TINTES[Math.floor(q.azar * 97 + i * 3) % TINTES.length] : BLANCO;
+      vidrio.pon(p, 1, p.vidrio ? p.vidrio[k] : p.ind[1], x, q.y + oy, z, q.s, q.c, q.cab, q.lad, 1, q.fila[i], q.fila[i], 0, T[0], T[1], T[2], 2, q.velas[i], S, q.tipo);
+    }
+    trozo(a, L.n);
+  }
+  const SITIO = [0, 0, 0];
+  function pintaVehiculos() {
+    const A = adentro;
+    if (!A.n) return;
+    if (A.filaI > cabinas.FILAS_I * .7) { A.filaI = 0; A.listas.clear(); } // se llenó de órdenes que ya no se usan
+    A.orden.length = 0;
+    for (let i = 0; i < A.n; i++) {
+      // cuenta el punto más cercano de la cabina, no su centro: junto a un bus largo, un carro del otro lado no puede ir primero
+      const q = A.l[i], V = cabinas.tipo(q.tipo)?.sol, dx = vista.x - q.x, dz = vista.z - q.z, lx = dx * q.c - dz * q.s, lz = dx * q.s + dz * q.c;
+      q.cerca = V ? Math.hypot(Math.max(Math.abs(lx) - V[4], 0), Math.max(V[5] - lz, lz - V[6], 0)) : q.d;
+      A.orden.push(q);
+    }
+    A.orden.sort((a, b) => a.cerca - b.cerca);
+    for (const q of A.orden) pintaVehiculo(q);
+    A.n = 0;
   }
   // Un error aquí no puede detener la imagen: se vuelve a las figuras de siempre
   function cae(e) {
@@ -803,6 +980,7 @@ const gentio = (() => {
     for (const l of [...mallas, sombra, vidrio]) l?.cierra(false);
     for (const M of cambiados) cambiaFigura(M, false);
     J.tipo = null;
+    adentro.n = 0;
     controlJuego.solidos = [];
     console.warn('Vuelven las figuras de siempre:', e.message, e.stack);
     return false;
@@ -816,6 +994,7 @@ const gentio = (() => {
   yo.personaje = (q, clave, dt, habla, mirar) => { try { return personaje(q, clave, dt, habla, mirar); } catch (e) { return cae(e); } };
   yo.monta = (azar, x, y, z, s, c, p, d, v) => { try { return monta(azar, x, y, z, s, c, p, d, v); } catch (e) { return cae(e); } };
   yo.maneja = (azar, tipo, x, y, z, s, c, p, d) => { try { maneja(azar, tipo, x, y, z, s, c, p, d); } catch (e) { cae(e); } };
+  yo.interior = (azar, tipo, x, y, z, s, c, p, d, conGente) => { try { interiorSolo(azar, tipo, x, y, z, s, c, p, d, conGente); } catch (e) { cae(e); } };
   function cierra() {
     const como = `${!!est.juego}${!!est.andar}`;
     if (como !== visto) { visto = como; J.pide = ''; reparte(); }
@@ -823,6 +1002,7 @@ const gentio = (() => {
     cuadroJugador();
     renueva();
     cuadroQuietos();
+    pintaVehiculos();
     for (const l of [...mallas, sombra, vidrio]) l.cierra(true);
     vivas = 1;
     abierto = false;
@@ -1046,16 +1226,16 @@ const gentio = (() => {
     const M = Marcha.M;
     if (!est.bici || !M || !est.andar) { J.tipo = null; return; }
     if (!recordada) recuerda();
-    const nombre = traje(yo.elegida, est.andar), adentro = est.andar === 'carro' || est.andar === 'volqueta', clave = nombre + (adentro ? '|vidrio' : '');
+    const nombre = traje(yo.elegida, est.andar), dentro = est.andar === 'carro' || est.andar === 'volqueta', clave = nombre + (dentro ? '|vidrio' : '');
     let t = yo.tipos[nombre];
-    if (!t || adentro && !t.vidrio) {
+    if (!t || dentro && !t.vidrio) {
       if (J.pide !== clave) { J.pide = clave; traeJugador(); } // a pie y en carro el traje es el mismo, pero en el carro falta ordenarlo para verlo tras el vidrio
       // mientras llega, sirve otro traje de la misma persona o, si apenas se eligió, quien venía jugando: el vehículo nunca va vacío
       const l = Object.values(yo.tipos).filter(q => q.clave === yo.elegida);
-      t = t || l.find(q => adentro ? q.vidrio : est.andar === 'pie' || q.nombre.includes(est.andar)) || l[0] || J.ultimo || null;
+      t = t || l.find(q => dentro ? q.vidrio : est.andar === 'pie' || q.nombre.includes(est.andar)) || l[0] || J.ultimo || null;
     }
     // la figura anterior se queda hasta que la nueva termina de aparecer
-    if (t && !M.conPersona && M.g.visible && nCuadro - (J.vieja || -9) < 3 && !tapado() && !adentro) { if (!(J.vela > 0)) J.vela = 1; }
+    if (t && !M.conPersona && M.g.visible && nCuadro - (J.vieja || -9) < 3 && !tapado() && !dentro) { if (!(J.vela > 0)) J.vela = 1; }
     J.vela = t && J.vela > 0 && !tapado() ? J.vela - vista.dt / .4 : 0;
     if (!t && M.g.visible) J.vieja = nCuadro;
     if (J.vela > 0) J.vieja = nCuadro; else cambiaFigura(M, !!t);
@@ -1063,6 +1243,7 @@ const gentio = (() => {
     J.tipo = t;
     if (t) J.ultimo = t;
     if (!t || !M.g.visible) return;
+    if (ciudad.emboladores?.ocupado) return;           // está sentada en un puesto y la dibuja emboladores.js
     if (!antes) yo.camina(0);
     abre();
     const primera = Marcha.vista === 2, pie = est.andar === 'pie', dt = vista.dt, R = M.g.rotation, Q = M.g.position;
@@ -1071,11 +1252,15 @@ const gentio = (() => {
     const f = [guardaViva(0, G, t.e), VIVA, 0], g = B.g * rad, d = seVe(Q.x, Q.y, Q.z);
     if (pie) for (let i = 0; i < 2; i++) PISADA[VIVA * 10 + i * 5 + 4] = PIES[i].alto;
     if (pie) return dibuja(t, Math.min(d < 0 ? 3 : d, vista.lim[0] * .9 / vista.k), { x: Q.x, y: Q.y, z: Q.z, s: Math.sin(g), c: Math.cos(g), pz: Math.tan(B.cabeceo || 0), esc: talla(t), piso: Q.y + .02, vela: J.vela }, f, BLANCO, 4);
-    const K = adentro ? M.cuerpo.rotation : { x: 0, z: 0 }, cab = R.x + K.x, lad = R.z + K.z;
+    const K = dentro ? M.cuerpo.rotation : { x: 0, z: 0 }, cab = R.x + K.x, lad = R.z + K.z;
     if (est.andar === 'bici') yelmo(M, G, t);
-    if (adentro && !primera) { const T = M.timon; ponTimon(tex.viva.image.data, 0, T.x, T.y, T.z, T.r / RADIO, T.inclina, T.gira()); }
-    if (adentro && !primera) return dibujaTrasVidrio(t, Q.x, Q.y, Q.z, Math.sin(g), Math.cos(g), cab, lad, f);
-    dibuja(t, 1, { x: Q.x, y: Q.y, z: Q.z, s: Math.sin(g), c: Math.cos(g), pz: cab, px: lad, vela: J.vela, ind: adentro ? t.timonel : null }, f, BLANCO, 2 + (primera ? 1 : 0));
+    if (dentro && !primera) { const T = M.timon; ponTimon(tex.viva.image.data, 0, T.x, T.y, T.z, T.r / RADIO, T.inclina, T.gira()); }
+    if (dentro && !primera) {
+      const q = anotaVehiculo(est.andar === 'carro' ? cabinas.SEDAN : cabinas.VOLQUETA, 0, Q.x, Q.y, Q.z, Math.sin(g), Math.cos(g), cab, lad, Math.max(d, 0), 0);
+      q.propio = true;
+      return sienta(q, 0, t, f[0]);
+    }
+    dibuja(t, 1, { x: Q.x, y: Q.y, z: Q.z, s: Math.sin(g), c: Math.cos(g), pz: cab, px: lad, vela: J.vela, ind: dentro ? t.timonel : null }, f, BLANCO, 2 + (primera ? 1 : 0));
   }
   const talla = t => t.s === 'f' ? .95 : t.e === 'n' ? 1 : .965;
   // Muestra la persona o la figura de siempre: se apagan por capas, sin tocar la visibilidad que maneja andar.js
@@ -1147,7 +1332,7 @@ const gentio = (() => {
 
   // ================================================================ peatones
   // Quiénes caminan. Quien juega no aparece repetido por la calle; en el juego, un personaje con nombre tampoco sale cerca de donde está él mismo
-  const CALLE = ['paola', 'gilberto', 'mensajero', 'laura', 'mateo', 'escolar', 'sara', 'andres', 'medico', 'amparo', 'wilson', 'ofelia', 'ruben', 'elias', 'carolina', 'yuliana', 'obrero', 'gloria', 'luzmarina'];
+  const CALLE = ['paola', 'gilberto', 'mensajero', 'laura', 'mateo', 'escolar', 'sara', 'andres', 'ofelia', 'ruben', 'elias', 'medico', 'amparo', 'wilson', 'carolina', 'yuliana', 'obrero', 'gloria', 'luzmarina'];
   const presentes = new Set();
   let revisado = -1e9;
   function miraPresentes() {
@@ -1183,7 +1368,7 @@ const gentio = (() => {
       if (d < 13) costo[t.nombre] += 1.5 - d / 13;
       if (cerca < 9) costo[t.nombre] += (1 - cerca / 9) * (1 - s / 20);
     }
-    for (const q of quietos || []) if (q.k && costo[q.k] !== undefined) { const d = Math.hypot(q.x - x, q.z - z); if (d < 13) costo[q.k] += 1.5 - d / 13; }
+    for (const q of [...quietos || [], ...ciudad.emboladores?.gente || []]) if (q.k && costo[q.k] !== undefined) { const d = Math.hypot(q.x - x, q.z - z); if (d < 13) costo[q.k] += 1.5 - d / 13; }
     return total;
   }
   function saca(i, x, z, hx, hz, v) {
@@ -1324,7 +1509,7 @@ const gentio = (() => {
   function armaQuietos() {
     quietos = [];
     const lejosDeMision = (x, z) => typeof MISIONES === 'undefined' || MISIONES.every(m => Math.hypot(m.en[0] - x, m.en[1] - z) > 5 && m.pasos.every(s => (s.puntos || []).every(p => { const [a, b] = Array.isArray(p) ? p : [p.x ?? p.ed?.[0], p.z ?? p.ed?.[1]]; return !(Math.hypot(a - x, b - z) < 4.5); })));
-    const libre = (x, z) => { const v = ciudad.viaMasCercana(x, z, 30); return ciudad.edificioEn(x, z) < 0 && !(v && v.d < v.w / 2 + 2.2) && lejosDeMision(x, z) && !(ciudad.pilas || []).some(p => Math.hypot(p[0] - x, p[2] - z) < 2) && quietos.every(q => Math.hypot(q.x - x, q.z - z) > 3.2) && Math.hypot(1697 - x, 92 - z) > 5; };
+    const libre = (x, z) => { const v = ciudad.viaMasCercana(x, z, 30); return ciudad.edificioEn(x, z) < 0 && !(v && v.d < v.w / 2 + 2.2) && lejosDeMision(x, z) && !(ciudad.pilas || []).some(p => Math.hypot(p[0] - x, p[2] - z) < 2) && quietos.every(q => Math.hypot(q.x - x, q.z - z) > 3.2) && !(ciudad.emboladores?.puestos || []).some(p => Math.hypot(p.x - x, p.z - z) < 4) && Math.hypot(1697 - x, 92 - z) > 5; };
     for (const L of LUGARES) for (let [cx, cz, r0, R, pares, solas] = L, plano = r0 ? nivelLago() : null, i = 0; i < pares + solas; i++) for (let k = 0; k < 20; k++) {
       const a = Math.random() * 6.283, r = Math.sqrt(r0 * r0 + Math.random() * (R * R - r0 * r0)), x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, g = Math.random() * 6.283;
       if (!libre(x, z)) continue;
@@ -1345,7 +1530,7 @@ const gentio = (() => {
       if (!q.k || !yo.tipos[q.k] || oculto && !sirve(q.k)) {
         if (!oculto) continue;
         // otra que no esté ya a menos de 14 m
-        const l = CALLE.filter(k => sirve(k) && k !== q.par?.k), lejos = k => { let m = 60; for (const o of quietos) if (o !== q && o.k === k) m = Math.min(m, Math.hypot(o.x - q.x, o.z - q.z)); return m; };
+        const l = CALLE.filter(k => sirve(k) && k !== q.par?.k), lejos = k => { let m = 60; for (const o of [...quietos, ...ciudad.emboladores?.gente || []]) if (o !== q && o.k === k) m = Math.min(m, Math.hypot(o.x - q.x, o.z - q.z)); return m; };
         let k = null, mejor = -1;
         for (const c of l) { const m = lejos(c) * (.7 + .3 * (PESO[c] || 1)) + Math.random() * 12; if (m > mejor) { mejor = m; k = c; } }
         if (!k) continue;
@@ -1396,13 +1581,12 @@ const gentio = (() => {
       dibuja(t, d, PT, f, q.tinte);
     }
     // no se atraviesan. En el juego, misiones.js rehace la lista en cada cuadro y aquí se completa
-    if (est.juego) controlJuego.solidos.push(...solidos); else controlJuego.solidos = solidos;
+    if (est.juego) controlJuego.solidos.push(...solidos); else controlJuego.solidos = solidos.concat(ciudad.emboladores?.solidos || []);
   }
 
   // ================================================================ motociclistas y conductores del tráfico
   const PILOTOS = ['mensajero+moto', 'laura+moto', 'mateo+moto', 'sara+moto', 'andres+moto'], TIMONEROS = ['gilberto', 'paola', 'mateo', 'laura', 'mensajero', 'andres', 'sara'];
-  // Ojos de quien maneja, por tipo de vehículo de movimiento.js: compacto, sedán, camioneta, platón, furgón, bus, articulado, moto, taxi
-  const OJO = { 0: [.34, 1.19, .02], 1: [.36, 1.17, -.10], 2: [.37, 1.36, .10], 3: [.38, 1.37, .42], 4: [.42, 1.50, .92], 5: [.62, 1.98, 3.62], 6: [.62, 1.98, 3.80 + 3.75], 8: [.34, 1.19, .02] };
+  const OJO = cabinas.OJO;                             // ojos de quien maneja, por tipo de vehículo
   const elegido = (lista, n, extra) => { let c = 0; for (const k of lista) if (yo.tipos[k] && (!extra || yo.tipos[k].vidrio) && k.split('+')[0] !== yo.elegida) c++; if (!c) return null; let q = Math.floor(n * c) % c; for (const k of lista) if (yo.tipos[k] && (!extra || yo.tipos[k].vidrio) && k.split('+')[0] !== yo.elegida && q-- === 0) return yo.tipos[k]; return null; };
   // Verdadero si puede poner a alguien sobre la moto (y entonces la moto se dibuja sola)
   const monta = (azar, x, y, z, s, c, p, d, v) => {
@@ -1414,15 +1598,40 @@ const gentio = (() => {
     dibuja(t, Math.max(d, 3), { x, y, z, s, c, pz: -Math.atan(p), px: 0 }, [f, f, 0], TINTES[Math.floor(azar * 97) % TINTES.length], 2);
     return true;
   };
+  // Hasta dónde se ve el interior de un vehículo; al final del tramo se desvanece por puntos. La distancia es al centro: a los buses se les cuenta su largo
+  const LARGOS = [cabinas.BUS, cabinas.ARTICULADO, cabinas.REMOLQUE], lejosAdentro = tipo => est.cal === 'baja' ? LARGOS.includes(tipo) ? 26 : 22 : 45;
   const maneja = (azar, tipo, x, y, z, s, c, p, d) => {
-    const o = OJO[tipo];
-    if (!yo.listo || !o || d > (est.cal === 'baja' ? 22 : 45)) return;
+    const lim = lejosAdentro(tipo);
+    if (!yo.listo || !OJO[tipo] || d > lim) return;
     const t = elegido(TIMONEROS, azar, true);
     if (!t) return;
-    abre();
-    const f = EXTRA[t.e] + 2, a = -Math.atan(p), oy = o[1] * Math.cos(a) - o[2] * Math.sin(a), oz = o[1] * Math.sin(a) + o[2] * Math.cos(a);
-    dibujaTrasVidrio(t, x + o[0] * c + oz * s, y + oy, z - o[0] * s + oz * c, s, c, a, 0, [f, f, 0]);
+    const largo = tipo === cabinas.ARTICULADO ? 3.8 : 0;              // el módulo de adelante no está en el centro del bus
+    const q = anotaVehiculo(tipo, azar, x + s * largo, y + p * largo, z + c * largo, s, c, -Math.atan(p), 0, d, clamp((d / lim - .82) / .18, 0, 1));
+    sienta(q, 0, t, EXTRA[t.e] + 2);
+    pasajeros(q, tipo, 1);
   };
+  // Sin nadie al timón: los parqueados y, con gente, el segundo módulo del articulado
+  const interiorSolo = (azar, tipo, x, y, z, s, c, p, d, conGente) => {
+    const lim = lejosAdentro(tipo);
+    if (!yo.listo || d > lim) return;
+    const q = anotaVehiculo(tipo, azar, x, y, z, s, c, -Math.atan(p), 0, d, clamp((d / lim - .82) / .18, 0, 1));
+    if (conGente) pasajeros(q, tipo, 0);
+  };
+  // Quién más va: en los buses, hasta nueve personas (cuatro en teléfonos); en los demás, a veces un acompañante o quien pidió el taxi
+  const fraccion = v => v - Math.floor(v);
+  function pasajeros(q, tipo, desde) {
+    const T = cabinas.tipo(q.tipo), lim = est.cal === 'baja' ? T?.bus ? 16 : 11 : 28, vela = clamp((q.d / lim - .78) / .22, 0, 1);
+    if (!T || !(q.d < lim)) return;
+    const cabe = T.bus ? .52 : tipo === 8 ? .30 : tipo === 4 ? .30 : .18;
+    for (let i = desde, n = 0; i < T.gente.length && n < (T.bus ? poco ? 4 : 9 : poco ? 1 : 3); i++) {
+      const h = fraccion(q.azar * 811.3 + i * .618034);
+      if (h > cabe) continue;
+      const t = elegido(TIMONEROS, fraccion(q.azar * 37.7 + n * (poco ? .5 : .618034)), true); // salteados: en un teléfono solo hay dos personas distintas y se turnan
+      if (!t) return;
+      sienta(q, i, t, PASAJERO[t.e] + (fraccion(h * 91.3) > .6 ? 1 : 0), vela);
+      n++;
+    }
+  }
 
   // ================================================================ elija su personaje: en la portada y en la pausa
   function armaSelector() {
@@ -1467,6 +1676,13 @@ const gentio = (() => {
   }
   armaSelector();
 
+  // Para quien necesita poses propias (js/emboladores.js): el esqueleto, la cinemática inversa y el dibujo de una persona
+  yo.oficio = {
+    pide, sirve, tapado, abre, seVe, dibuja, guardaViva, muestra, junta, pose, dura, cuadro, gira, dobla, orienta, eje, lleva, mueve, mira, lugar, ejesDe, ojos, empuna, talla, RAMA, TRONCO, VIVA, pocas: poco,
+    fila: () => vivas < VIVAS ? vivas++ : -1, respira,
+    reabre() { const dt = vista.dt, iba = abierto; abierto = false; abre(); if (iba) vista.dt = dt; }, // otra cámara en este mismo cuadro
+  };
+
   // ================================================================ arranque
   yo.enCalle = 0;
   async function arranca() {
@@ -1483,7 +1699,7 @@ const gentio = (() => {
     mallas = TRI.map((n, i) => new Lote(m, n, TOPE[i]));
     sombra = new Lote(creaMaterialSombra(), TRI[1], TOPE_SOMBRA);
     sombra.m.renderOrder = 1;
-    vidrio = new Lote(creaMaterial(true), TRI[1] + aro.I.length / 3, TOPE_VIDRIO);
+    vidrio = new Lote(creaMaterial(true), TRI_VIDRIO, TOPE_ADENTRO, 'iV');
     vidrio.m.renderOrder = -1;
     // los sombreadores se compilan de a uno y en paralelo, sin detener la imagen, mientras llegan las poses y las mallas
     const programas = (async () => {
@@ -1503,6 +1719,8 @@ const gentio = (() => {
     await traeCapa('accesorios');
     const primero = await pide(yo.elegida + '+obra');  // como sale al reconstruir la ciudad
     if (!primero) throw new Error('no llegó la persona elegida');
+    filasQuietas();
+    preparaInterior(cabinas.SEDAN);
     marca('jugador');
     await programas;
     yo.listo = true;
@@ -1517,6 +1735,7 @@ const gentio = (() => {
     marca('calle');
     await pide(yo.elegida + '+chaleco', !poco);
     for (const k of poco ? PILOTOS.slice(0, 2) : PILOTOS) await pide(k);
+    for (const k of cabinas.TIPOS) { preparaInterior(k); await respira(); } // antes que quienes manejan: así nadie va en el aire
     for (const k of poco ? TIMONEROS.slice(0, 2) : TIMONEROS) { await pide(k, true); await respira(); }
     marca('todo');
     // sin afán: quienes faltan de las misiones y los demás trajes de quien juega, para que ningún cambio se note
@@ -1581,6 +1800,6 @@ const gentio = (() => {
   };
   setTimeout(mirador, 500);
   ciudad.gentio = yo;
-  Object.assign(yo, { J, vista, depura: { pide, tex: () => tex, poseSentada, OJO, quietos: () => quietos, Q: () => Q } });
+  Object.assign(yo, { J, vista, depura: { pide, tex: () => tex, poseSentada, OJO, quietos: () => quietos, Q: () => Q, adentro } });
   return yo;
 })();

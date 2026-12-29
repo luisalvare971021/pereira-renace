@@ -38,7 +38,7 @@ const DESPEJE_HITOS = [
   const GRADO = Math.PI / 180;
   const TIPO = {
     liso: 0, ladrillo: 1, lamina: 2, teja: 3, cortina: 4, ventana: 5, concreto: 6, adoquin: 7,
-    cesped: 8, luz: 9, asientos: 10, panel: 11, placa: 12, plaza: 13, pista: 14, estanque: 15, corrugado: 16, puerta: 17
+    cesped: 8, luz: 9, asientos: 10, panel: 11, placa: 12, plaza: 13, pista: 14, estanque: 15, corrugado: 16, puerta: 17, vitral: 18, vivienda: 19
   };
 
   // ---------------------------------------------------------------- constructor de mallas
@@ -493,16 +493,49 @@ const DESPEJE_HITOS = [
       return mix(clamp((w*.5-d)/max(f,1e-4)+.5,0.,1.), w/p, smoothstep(.3,.8,f/p));
     }
     float tapa1(float d, float f){ return clamp(d/max(f,1e-4)+.5,0.,1.); }
+    #ifdef SALAS
+    // Lo que se ve de noche detrás de un vidrio encendido: una caja con paralaje, su luminaria, muebles y caída de luz.
+    // q: punto en el vano (m); d: avance lateral por metro de fondo; e: ancho y alto; z: azar del cuarto; f: ancho del píxel
+    vec3 cuartoNoche(vec2 q, vec2 d, vec2 e, vec3 z, bool ofi, float f){
+      vec2 h=step(0.,d), tt=(h*e-q)/(d+(h*2.-1.)*1e-4);
+      float prof=ofi?4.6+2.6*z.y:3.+1.6*z.y, th=clamp(min(tt.x,tt.y),0.,prof), b=f*1.6+.006, zm=.9+.9*z.z;
+      bool fondo=th>prof-.001, plano=!fondo&&tt.y<tt.x;
+      vec3 p=vec3(q+d*th,th), k=max(min(p,vec3(e,prof)-p),0.), l=vec3(e.x*.5,e.y-.45,prof*.45)-p;
+      vec3 c=ofi?vec3(.58,.59,.56):mix(vec3(.62,.54,.40),vec3(.50,.54,.48),step(.5,z.z));
+      float luz=(ofi?.66+.34*p.y/e.y:2.2/(1.+.60*dot(l,l)))*(1.-.36*clamp(exp(-4.*k.x)+exp(-4.*k.y)+exp(-4.*k.z)-1.,0.,1.));
+      if(fondo){ // puerta, y tablero o cuadro
+        c=mix(c,vec3(.17,.115,.075),tapa1(.45-abs(p.x-e.x*(.22+.56*z.x)),b)*tapa1(2.05-p.y,b));
+        c=mix(c,ofi?vec3(.78):vec3(.20,.19,.14),tapa1((ofi?.70:.34)-abs(p.x-e.x*(.80-.56*z.x)),b)*tapa1((ofi?.40:.27)-abs(p.y-1.62),b));
+      } else if(plano&&d.y>0.){ // cielo raso: tubos en la oficina, plafón en la vivienda
+        vec2 g=ofi?abs(fract(p.xz/vec2(1.5,2.1))-.5)*vec2(1.5,2.1)-vec2(.15,.60):vec2(length(p.xz-vec2(e.x*.5,prof*.45))-.20);
+        c=vec3(.72,.71,.68)+(ofi?3.8:3.6)*tapa1(-g.x,b)*tapa1(-g.y,b)+.30*exp(-5.*max(max(g.x,g.y),0.));
+      } else if(plano) c=ofi?vec3(.24,.24,.23):vec3(.30,.20,.12);
+      vec2 m=q+d*zm;
+      if(zm<th&&m.y<1.3){ // muebles a contraluz: escritorio con pantalla y silla, o sofá
+        float x=mod(m.x+z.x*3.,ofi?1.8:2.6)-(ofi?.9:1.3), a=abs(x), s;
+        if(ofi) s=max(max(tapa1(.75-a,b)*tapa1(.025-abs(m.y-.73),b),tapa1(.02-abs(a-.72),b)*tapa1(.73-m.y,b)),max(tapa1(.27-abs(x-.22),b)*tapa1(.16-abs(m.y-1.0),b),tapa1(.22-abs(x+.38),b)*tapa1(.30-abs(m.y-.70),b)));
+        else s=max(tapa1(1.-a,b)*tapa1(.50-m.y,b),tapa1(.88-a,b)*tapa1(.82-m.y,b));
+        c=mix(c,vec3(.075,.07,.065),s);
+      }
+      return c*luz*(1.-.22*th/prof);
+    }
+    #endif
     vec3 acabado(vec3 n){
-      int t=int(vHK.x+.5); vec2 u=vHU, w=fwidth(u); float f=max(w.x,w.y), s=vHC.a, br=vHK.w/255.;
+      int t=int(vHK.x+.5); vec2 u=vHU, w=fwidth(u); float f=max(w.x,w.y), s=floor(vHC.a*255.+.5)/255., br=vHK.w/255.; // sin redondear, el azar de cada cuarto cambia de un píxel a otro
+      #ifdef SALAS
+      // hacia dónde avanza la mirada sobre la textura por cada metro que entra en la fachada
+      vec3 dx=dFdx(-vViewPosition), dy=dFdy(-vViewPosition), nv=cross(dx,dy), r1=cross(dy,nv), r2=cross(nv,dx);
+      vec2 rayo=-(dFdx(u)*dot(vViewPosition,r1)+dFdy(u)*dot(vViewPosition,r2))/max(length(nv)*abs(dot(vViewPosition,nv)),1e-20);
+      #endif
       vec3 c=pow(vHC.rgb,vec3(2.2));
       hRug=vHK.y/255.; hMet=vHK.z/255.; hAlt=0.; hVid=0.; hEmi=vec3(0.); hGiro=vec3(0.);
+      bool vitral=t==18, vivienda=t==19; if(t>17) t=5;
       vec4 g1=texture2D(uRuido,u*.097+s*3.1), g2=texture2D(uRuido,u.yx*.61);
       float cerca=1.-smoothstep(.02,.12,f), fino=1.-smoothstep(.006,.03,f), man=g1.r*.62+g2.r*.38;
-      bool pared=abs(n.y)<.4&&(t<3||t==6||t==11||t==12);
-      if(pared){ // polvo, escurrimientos y grano del revoque o de la piedra
+      float pared=t<3||t==6||t==11||t==12?1.-smoothstep(.28,.46,abs(n.y)):0.; // gradual: en una escultura, un corte seco deja una costura de puntos claros
+      if(pared>0.){ // polvo, escurrimientos y grano del revoque o de la piedra
         float ch=texture2D(uRuido,vec2(u.x*.31+s,u.y*.017+s*.7)).r*.6+texture2D(uRuido,vec2(u.x*.9,u.y*.05)).a*.4;
-        c*=(1.-.30*smoothstep(.46,.74,ch))*(.93+.14*mix(.5,g2.g,fino)); hAlt+=(g2.r*.0035+g2.g*.0010)*fino;
+        c*=mix(1.,(1.-.30*smoothstep(.46,.74,ch))*(.93+.14*mix(.5,g2.g,fino)),pared); hAlt+=(g2.r*.0035+g2.g*.0010)*fino*pared;
       }
       if(t==0){ c*=.93+.14*man; }
       else if(t==1){ // ladrillo a la vista; con semilla alta lleva mechinales
@@ -544,8 +577,29 @@ const DESPEJE_HITOS = [
           vec3 tela=mix(vec3(.36,.34,.29),vec3(.25,.27,.28),step(.6,h1(id+47.)))*pl;
           c=mix(c,mix(fondoC,tela*.45,lado*(t==5?.9:.35)),vano*cerca);
         }
-        float on=step(1.-br,r), dl=.55+.45*h1(cuarto+5.); vec3 cl=mix(vec3(1.,.62,.30),vec3(.86,.93,1.),step(.6,h1(cuarto+9.)));
-        hEmi=cl*mix(on*dl,br*.72,smoothstep(1.2,4.,f))*(1.-m*.85)*uNoche*.62;
+        float z1=h1(cuarto+5.), on=step(1.-br,r), dl=.55+.45*z1; vec3 cl=mix(vec3(1.,.62,.30),vec3(.86,.93,1.),step(.6,h1(cuarto+9.)));
+        vec3 sala=vec3(1.);
+        #ifdef SALAS
+        float detalle=(1.-smoothstep(.05,.34,f))*step(abs(n.y),.35)*uNoche;
+        if(vitral){ // la nave alumbra parejo todos sus vitrales, partidos en piezas de tono desigual
+          float pieza=h1(floor(u/vec2(.19,.27))+s*7.), plomo=max(raya(u.x,.19,.014,w.x),raya(u.y,.27,.014,w.y));
+          on=mix(on,br*.72,detalle); dl=mix(dl,1.,detalle); sala=mix(sala,mix(vec3(1.05,.86,.62),vec3(.80,.92,1.05),pieza)*(.62+.72*pieza)*(1.-.8*plomo),detalle);
+        } else if(detalle>.01&&br>0.){
+          bool ofi=!vivienda; vec3 z=vec3(z1,h1(cuarto+19.),h1(cuarto+23.)); vec2 e=vec2(t==4?4.5:3.6,3.), adentro=u-cuarto*e;
+          vec2 pc=u+rayo*.10; float yc=pc.y-id.y*3., baja=step(.62,h1(id+s*17.+61.))*tapa1(yc-3.+(.5+2.1*h1(id+67.)),f), abre=ofi?0.:step(.45,h1(id+71.))*step(fract(pc.x/p.x),.22+.3*h1(id+73.)); // persiana a medio bajar o cortina recogida
+          float tela=max(baja,abre)*.94, pl=mix(.86,baja>.5?.80+.20*sin(pc.y*118.):.80+.20*sin(pc.x*46.+sin(pc.x*9.)*2.),1.-smoothstep(.006,.03,f));
+          float tenue=on+(1.-on)*.07*step(r,.14); // a unas pocas salas apagadas les llega la luz del pasillo
+          if(tenue>0.) sala=mix(cuartoNoche(adentro,rayo,e,z,ofi,f)*1.7,vec3(.50,.46,.39)*pl*(.75+.65*exp(-1.4*(yc-2.1)*(yc-2.1))),tela)*(1.+.40*smoothstep(.02,.15,f)); // de lejos recupera la luz media
+          cl=mix(cl,ofi?mix(vec3(1.,.84,.62)*.90,vec3(.86,.93,1.),step(.6,h1(cuarto+9.))):cl,detalle);
+          on=mix(on,tenue,detalle); dl=mix(dl,.32+.91*z1,detalle); sala=mix(vec3(1.),sala,detalle);
+        }
+        #else
+        sala*=mix(1.,1.30-.75*length(fract(u/vec2(t==4?4.5:3.6,3.))-vec2(.5,.8)),1.-smoothstep(.02,.10,f)); // sin cuartos, al menos la luz cae hacia los bordes
+        #endif
+        hEmi=cl*mix(on*dl,br*.72,smoothstep(1.2,4.,f))*sala*(1.-m*.85)*uNoche*.62;
+        #ifdef SALAS
+        hEmi+=vec3(1.,.76,.54)*detalle*(1.-m)*.0045*(.5+g1.r)*(1.6-fract(q.y))*(.6+.8*h1(id+81.)); // la calle se adivina en el vidrio
+        #endif
       }
       else if(t==6){ // concreto encofrado con escurrimientos
         float j=max(raya(u.x,2.4,.03,w.x),raya(u.y,1.5,.03,w.y));
@@ -643,10 +697,11 @@ const DESPEJE_HITOS = [
       }
       return c;
     }`;
-  // obra (opcional): { uObraH, uDesde } de un lugar en reconstrucción
-  function material(U, danado, obra) {
+  // obra (opcional): { uObraH, uDesde } de un lugar en reconstrucción. salas: con los cuartos que se ven de noche
+  function material(U, danado, obra, salas) {
     const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     if (obra) m.defines = { ...m.defines, OBRA: '' };
+    if (salas) m.defines = { ...m.defines, SALAS: '' };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uNoche: U.uNoche, uMojado: U.uMojado, uTinteH: danado ? U.uTinte : { value: 0 }, uRuido: U.uRuido, uSolH: U.uSol, uMapa: U.uMapa, uCaja: U.uCaja }, obra);
       s.vertexShader = s.vertexShader
@@ -713,7 +768,7 @@ const DESPEJE_HITOS = [
   function catedral(o) {
     const lad = estilo(LAD, TIPO.ladrillo, .92, 0, .3, .9), ladF = estilo(LADO, TIPO.ladrillo, .92, 0, .3, .3);
     const oliva = estilo(OLIVA, TIPO.lamina, .7, .1, .3), corn = estilo(CORN, 0, .6, .15, .3), negro = estilo(0x16120f, 0, .9), porton = estilo(0x5d3a22, TIPO.puerta, .62);
-    const vit = estilo(0x2b3438, TIPO.ventana, .2, .35, .22, .3);
+    const vit = estilo(0x2b3438, TIPO.vitral, .2, .35, .22, .3);
     const W = 29.5, R = W / 2, PB = 5.9;
     const usa = t => { o.t = t; return o; };
     // --- cuerpo: naves y muros laterales (x de -62 a 0)
@@ -1154,7 +1209,7 @@ const DESPEJE_HITOS = [
         const y = i * h;
         for (const s of [-1, 1]) {
           const zf = s < 0 ? Z0 : Z1;
-          o.pintar(0x26292c, TIPO.ventana, .16, .4, .36, .2 + n * .3).cara([[X0, y, zf - s * .9], [X1, y, zf - s * .9], [X1, y + h, zf - s * .9], [X0, y + h, zf - s * .9]], [[X0, y], [X1, y], [X1, y + h], [X0, y + h]], [0, 0, s]);
+          o.pintar(0x26292c, TIPO.vivienda, .16, .4, .36, .2 + n * .3).cara([[X0, y, zf - s * .9], [X1, y, zf - s * .9], [X1, y + h, zf - s * .9], [X0, y + h, zf - s * .9]], [[X0, y], [X1, y], [X1, y + h], [X0, y + h]], [0, 0, s]);
           o.pintar(0xe6e6e2, 0, .8).caja((X0 + X1) / 2, y - .14, zf - s * .42, X1 - X0, 1.28, .95, false);
           o.pintar(0x54595d, 0, .5, .4);
           for (const k of [.27, .5, .73]) o.caja(X0 + (X1 - X0) * k, y + 1.1, zf - s * .8, .22, 1.8, .22);
@@ -1585,7 +1640,7 @@ const DESPEJE_HITOS = [
     o.pintar(0x4e5558, TIPO.cortina, .14, .45, .45, .6).cara([[x0 - .05, .3, -zz + 1], [x0 - .05, .3, zz - 1], [x0 - .05, h - .2, zz - 1], [x0 - .05, h - .2, -zz + 1]], 0, [-1, 0, 0]);
     for (let i = 1; i <= 6; i++) {
       const y = i * h + .4;
-      o.pintar(0x4e5558, TIPO.ventana, .14, .45, .3, .3).cara([[x0 - .06, y, -zz + .8], [x0 - .06, y, zz - .8], [x0 - .06, y + h - .4, zz - .8], [x0 - .06, y + h - .4, -zz + .8]], [[0, 0], [13.8, 0], [13.8, 3], [0, 3]], [-1, 0, 0]);
+      o.pintar(0x4e5558, TIPO.ventana, .14, .45, .3, .3).cara([[x0 - .06, y, -zz + .8], [x0 - .06, y, zz - .8], [x0 - .06, y + h - .4, zz - .8], [x0 - .06, y + h - .4, -zz + .8]], [[0, i * 3], [13.8, i * 3], [13.8, i * 3 + 3], [0, i * 3 + 3]], [-1, 0, 0]);
       o.pintar(0xd8cfb4, TIPO.liso, .8, 0, .05).caja(x0 - 1.05, y - .3, 0, 2.1, .32, zz * 2 - .3, false);
       o.pintar(0xe6e4dc, 0, .5, .2);
       for (const e of [.45, .8, 1.1]) o.viga([x0 - 2.02, y + e, -zz + .2], [x0 - 2.02, y + e, zz - .2], .05, .05);
@@ -1594,7 +1649,7 @@ const DESPEJE_HITOS = [
     for (const s of [-1, 1]) o.pintar(...pied).caja(x0 - 1.05, 0, s * (zz - .12), 2.2, H1 + .4, .5);
     o.pintar(...pied).losa(F, H1 - .2, H1 + .9, .15);
     // ventanas corridas en los costados
-    const franja = (X0, X1, z, y, k, sem) => o.pintar(0x4e5558, TIPO.ventana, .14, .45, .3, sem).cara([[X0, y, z], [X1, y, z], [X1, y + k, z], [X0, y + k, z]], [[0, .6], [X1 - X0, .6], [X1 - X0, 2.6], [0, 2.6]], [0, 0, Math.sign(z)]);
+    const franja = (X0, X1, z, y, k, sem, u = Math.round(X0 / 3.6) * 3.6, v = Math.round(y / h) * 3) => o.pintar(0x4e5558, TIPO.ventana, .14, .45, .3, sem).cara([[X0, y, z], [X1, y, z], [X1, y + k, z], [X0, y + k, z]], [[u, v + .6], [u + X1 - X0, v + .6], [u + X1 - X0, v + 2.6], [u, v + 2.6]], [0, 0, Math.sign(z)]);
     for (let i = 1; i < 7; i++) for (const s of [-1, 1]) franja(x0 + 3, -12.5, s * (zz + .04), i * h + 1.3, 1.7, .2);
     // cuerpo alto retrocedido con remate escalonado
     const T = rect(-11, x1, -zz, zz), H2 = 10 * h;
@@ -1787,7 +1842,7 @@ const DESPEJE_HITOS = [
     const P = aLocal(o, p), h = 3, H = 60;
     zocalo(o, P, min, .1);
     o.pintar(0x2c3338, TIPO.cortina, .12, .5, .6, .5).muros(crecer(P, -.6), 0, 5.8);
-    bloque(o, P, 6, H, 18, { banda: 0xe9e8e3, vuelo: .3, ante: .4, luz: .36, semilla: .8 });
+    bloque(o, P, 6, H, 18, { banda: 0xe9e8e3, vuelo: .3, ante: .4, luz: .36, semilla: .8, tipoVidrio: TIPO.vivienda });
     P.forEach((a, i) => {
       const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = Math.atan2(b[1] - a[1], b[0] - a[0]) / GRADO;
       if (L < 3) return;
@@ -1814,7 +1869,7 @@ const DESPEJE_HITOS = [
     o.pintar(0x5f7a48, TIPO.liso, .95).tapa(crecer(P, -3), 7.7);
     [[2, -32, 118], [-8, 18, 32]].forEach(([x, z, g], n) => o.con(x, 7.4, z, g, () => {
       const q = [[-13, -8], [-4, -8], [-4, -10], [4, -10], [4, -8], [13, -8], [13, 8], [4, 8], [4, 10], [-4, 10], [-4, 8], [-13, 8]], h = 2.9, H = 25 * h;
-      bloque(o, q, 0, H, 25, { banda: n ? 0xdedad0 : 0xe2dfd6, vuelo: .3, ante: .36, luz: .4, semilla: .3 + n * .3 });
+      bloque(o, q, 0, H, 25, { banda: n ? 0xdedad0 : 0xe2dfd6, vuelo: .3, ante: .36, luz: .4, semilla: .3 + n * .3, tipoVidrio: TIPO.vivienda });
       for (const X of [-13, 13]) o.pintar(0x96604c, TIPO.ladrillo, .9, 0, .03, .3).caja(X, 0, 0, .9, H + 1.2, 9);
       for (const s of [-1, 1]) for (const X of [-4.2, 4.2]) o.pintar(0x96604c, TIPO.ladrillo, .9, 0, .03, .3).caja(X, 0, s * 8.7, .8, H + 1.2, 2.2);
       o.pintar(0xd2cec3, 0, .8).caja(0, H, 0, 9, 4, 6);
@@ -1840,7 +1895,7 @@ const DESPEJE_HITOS = [
       const a = s < 0 ? [0, -W / 2] : [-L, W / 2], b = s < 0 ? [-L, -W / 2] : [0, W / 2];
       const n = Math.floor(L / 5.6);
       o.t = muro;
-      o.muroEntre(a, b, 0, h, l => Array.from({ length: n }, (_, i) => ({ x: l / n * (i + .5), y: 2.6, w: 1.4, h: h * .52, arco: 1, d: .35, fondo: estilo(0x33424a, TIPO.ventana, .2, .35, .3), aro: trazo, anchoAro: .2 })));
+      o.muroEntre(a, b, 0, h, l => Array.from({ length: n }, (_, i) => ({ x: l / n * (i + .5), y: 2.6, w: 1.4, h: h * .52, arco: 1, d: .35, fondo: estilo(0x33424a, TIPO.vitral, .2, .35, .3), aro: trazo, anchoAro: .2 })));
       o.t = trazo;
       for (let i = 0; i <= n; i++) o.caja(-L * i / n, -4, s * (W / 2 + .35), .7, h + 3.2, .9);
       o.caja(-L / 2, h - .35, s * W / 2, L, .5, .7, false);
@@ -1859,7 +1914,7 @@ const DESPEJE_HITOS = [
   function claret(o, suelo) { // neogótica: fachada al parque (sur), torre a un costado
     const y0 = suelo(1231, -30);
     o.lugar(1231.6, y0, -31.2, 185.7);
-    const muro = estilo(0xe8d9a8, 0, .85, 0, .18), piedra = estilo(0xa9a596, 0, .85, 0, .1), vit = estilo(0x33424a, TIPO.ventana, .2, .35, .35), W = 20.2;
+    const muro = estilo(0xe8d9a8, 0, .85, 0, .18), piedra = estilo(0xa9a596, 0, .85, 0, .1), vit = estilo(0x33424a, TIPO.vitral, .2, .35, .35), W = 20.2;
     naveIglesia(o, 53, W, 10.5, 6.2, muro, piedra);
     // fachada: piñón con portal, rosetón y cruz
     o.con(0, 0, W / 2, -90, () => {
@@ -2190,6 +2245,11 @@ const DESPEJE_HITOS = [
       // el piso de la plaza queda siempre por encima del adoquín general de vias.js
       const matP = material(this.U, false);
       Object.assign(matP, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+      // Los cuartos que se ven de noche cuestan compilar y la carga no los espera: se preparan en segundo plano, como las
+      // fachadas completas, y entran con ellas (salasHitos). En calidad baja no se usan.
+      const conSalas = est.cal !== 'baja';
+      this.salas = [{ lista: material(this.U, false, null, true), mats: [mat, matP] }, { lista: material(this.U, true, null, true), mats: [matD] }];
+      if (conSalas) this.porCompilar?.push(...this.salas.map(s => [s.lista]));
       const poner = (o, padre, m = mat, capa = 'hitos', g = o.geometria()) => {
         const malla = new THREE.Mesh(g, m);
         malla.castShadow = malla.receiveShadow = true;
@@ -2233,7 +2293,7 @@ const DESPEJE_HITOS = [
       // p: punto dentro del edificio; hoy: lo que se retira; sano: lo que queda; alto: hasta dónde llega el andamio; desde: fracción que nunca se cae
       const [invA, joseA] = oAntes.tramos, [invD, catD, palD] = oHoy.tramos, [gob, tea] = oDan.tramos, joseD = [0, mJose.geometry.index.count];
       this.obraHitos = {
-        mat, crea: u => material(this.U, true, u),
+        mat, crea: u => material(this.U, true, u, conSalas),
         lista: [
           { nombre: 'Edificio Invico', p: [[2181, 726]], alza: 1, hoy: [mHoy, invD], sano: [mAntes, invA], alto: 46, total: 57, desde: 0 },
           { nombre: 'Iglesia San José', p: [[2028, 616]], alza: 0, hoy: [mJose, joseD], sano: [mAntes, joseA], alto: 18, total: 34, desde: .54 },
@@ -2251,6 +2311,17 @@ const DESPEJE_HITOS = [
         nombre, x, z, y: (nombre.startsWith('Viaducto') ? this.viaducto.y : suelo(x, z)) + h, texto, estado, fuente, fuenteTexto: FUENTE_TEXTO[nombre],
         vista: { x: v[0], z: v[1], d: v[2], g: v[3], i: v[4] }, aprox
       }));
+    }
+
+    // Pone o quita los cuartos en un grupo de hitos. Falso si el navegador todavía no termina de compilarlos
+    salasHitos({ lista, mats }, si) {
+      if (si && !this.compilado(lista)) return false;
+      for (const m of mats) {
+        const { SALAS, ...resto } = m.defines;
+        m.defines = si ? { ...resto, SALAS: '' } : resto;
+        m.needsUpdate = true; // toma el programa que ya está listo: no compila de nuevo
+      }
+      return true;
     }
 
     megacable(mat, suelo) {
@@ -2287,7 +2358,7 @@ const DESPEJE_HITOS = [
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(L, 3));
       grupo.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2f3335, transparent: true, opacity: .55 })));
-      this.cabinas = new THREE.InstancedMesh(cabina(), mat, 50);
+      this.cabinas = new THREE.InstancedMesh(cabina(), material(this.U, false), 50); // material aparte: no tienen cuartos que mostrar y así no se compilan de más
       this.cabinas.frustumCulled = false;
       this.cabinas.castShadow = true;
       grupo.add(this.cabinas);

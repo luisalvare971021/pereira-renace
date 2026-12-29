@@ -508,7 +508,7 @@ function creaMoto() {
 function creaCabina(M, padre, c) {
   const g = grupo(padre), malla = armador(M.material, g), P = [.038, .040, .043, 2], P2 = [.024, .025, .028, 2], TELA = [.10, .10, .10, 2];
   let p = new Pieza();
-  const w = c.ancho, tab = c.tablero, z0 = c.zTablero, zv = c.zVidrio;
+  const w = c.ancho, tab = c.tablero, z0 = c.zTablero, zv = c.zVidrio, zf = c.zFondo ?? c.zAtras, yp = c.ojo[1] - c.piso - .11; // zf: hasta dónde llega por detrás; yp: alto del piso
   p.tubo([[-w, tab - .10, z0, .10, .13], [w, tab - .10, z0, .10, .13]], 16, P); // tablero
   p.caja(0, tab - .035, (z0 + zv) / 2 + .02, w * 2, .05, zv - z0 + .06, P2);
   p.caja(0, tab - .36, z0 + .06, w * 2, .46, .16, P2);
@@ -517,8 +517,8 @@ function creaCabina(M, padre, c) {
   p.caja(c.x > 0 ? c.x - .42 : c.x + .42, tab - .09, z0 - .125, .20, .10, .02, [.016, .026, .030, 6]);
   for (const s of [-1, 1]) {
     p.tubo([[s * w, tab - .02, zv + .02, .035, .05], [s * c.anchoTecho, c.techo, c.zTecho, .035, .045]], 8, P); // paral
-    p.tubo([[s * w, tab + .01, zv, .05, .035], [s * w, tab + .01, c.zAtras, .05, .035]], 8, P);
-    p.caja(s * (w + .01), tab - .30, (zv + c.zAtras) / 2, .06, .60, zv - c.zAtras, P2);
+    p.tubo([[s * w, tab + .01, zv, .05, .035], [s * w, tab + .01, zf, .05, .035]], 8, P);
+    p.caja(s * (w + .01), (tab + yp) / 2, (zv + zf) / 2, .06, tab - yp + .04, zv - zf, P2); // la puerta baja hasta el piso
     p.tubo([[s * c.anchoTecho, c.techo, c.zTecho, .035, .03], [s * c.anchoTecho, c.techo + .02, c.zAtras, .035, .03]], 8, TELA);
   }
   p.caja(0, c.techo + .035, (c.zTecho + c.zAtras) / 2, c.anchoTecho * 2, .04, c.zTecho - c.zAtras, TELA);
@@ -528,8 +528,18 @@ function creaCabina(M, padre, c) {
     p.caja(0, c.techo - .10, c.zTecho, .25, .062, .022, P2);
     p.caja(0, c.techo - .10, c.zTecho - .0125, .235, .050, .003, [.11, .13, .15, 3]);
   }
-  p.caja(0, c.ojo[1] - c.piso - .11, (zv + c.zAtras) / 2 - .04, w * 2, .04, zv - c.zAtras - .02, TELA); // piso
-  p.caja(c.x, c.ojo[1] - .80, c.ojo[2] - .16, .50, .16, .54, TELA); // cojín
+  p.caja(0, yp, (zv + zf) / 2 - .04, w * 2, .04, zv - zf - .02, TELA); // piso
+  p.caja(0, (tab + yp) / 2 - .04, zv - .02, w * 2, tab - yp - .08, .04, P2); // delante de los pies
+  if (c.banca) {
+    p.caja(0, tab - .03, zf + .16, w * 2, .04, .34, P2); // bandeja bajo el vidrio trasero
+    for (const s of [-1, 1]) p.caja(s * (w - .07), (yp + .66) / 2, -1.34, .16, .66 - yp, .70, P2); // la rueda de atrás no asoma
+  } else { // pared de atrás
+    p.caja(0, (tab + yp) / 2, zf, w * 2, tab - yp + .04, .05, P2);
+    p.caja(0, (tab + c.techo) / 2, zf, c.anchoTecho * 2, c.techo - tab + .08, .05, TELA);
+  }
+  for (const s of [-1, 1]) p.tubo([[s * w, tab - .02, zf, .045, .06], [s * c.anchoTecho, c.techo + .02, c.zAtras, .04, .05]], 8, P);
+  cabinas.viste(p, TELA, c.ojo);                       // sillas de adelante, las mismas que se ven desde afuera
+  if (c.banca) cabinas.visteBanca(p, TELA, ...c.banca);
   malla(p, g, 50);
   const eje = grupo(g, c.x, tab - c.bajaTimon, z0 - .24);
   eje.rotation.x = c.inclina;
@@ -630,7 +640,7 @@ function creaCarro() {
     if (delante) M.frente.push(eje);
   }
   M.ojo = [.36, 1.17, -.10];
-  M.cabina = creaCabina(M, cuerpo, { ancho: .80, tablero: .955, zTablero: .66, zVidrio: 1.00, zTecho: .30, zAtras: -.95, techo: 1.375, anchoTecho: .575, x: .36, ojo: M.ojo, timon: .175, bajaTimon: .09, inclina: .42, tronco: -.05, piso: .94, vueltas: 3.2, espejo: true });
+  M.cabina = creaCabina(M, cuerpo, { ancho: .80, tablero: .955, zTablero: .66, zVidrio: 1.00, zTecho: .30, zAtras: -.95, techo: 1.375, anchoTecho: .575, x: .36, ojo: M.ojo, timon: .175, bajaTimon: .09, inclina: .42, tronco: -.05, piso: .94, vueltas: 3.2, espejo: true, zFondo: -1.50, banca: [-.82, 1.185, .72, 1.0, [.37, 0, -.37]] });
   M.posa = dt => {
     M.r.forEach(r => r.rotation.x += B.v * dt / .31);
     M.frente.forEach(e => e.rotation.y = B.volante);
@@ -640,12 +650,14 @@ function creaCarro() {
 }
 
 // ---- volqueta de dos ejes
+const CABINA_VOLQUETA = [[1.22, 1.08, .74, 1.62, 2.60, .98, 0, 0, 0], [1.28, 1.14, .70, 1.64, 2.72, 1.02, 0, 0, 0], [1.50, 1.14, .66, 1.64, 2.77, 1.03, 0, 0, 0], [1.58, 1.14, .66, 1.64, 2.775, 1.03, 1, 0, 0], [2.42, 1.14, .66, 1.62, 2.76, 1.03, 2, 0, 0], [2.50, 1.14, .66, 1.60, 2.755, 1.03, 1, 0, 0], [2.74, 1.14, .66, 1.56, 2.70, 1.02, 1, 1, 0], [3.03, 1.13, .68, 1.46, 1.50, 1.04, 0, 0, 1], [3.09, 1.07, .72, 1.36, 1.38, .96, 0, 0, 0]];
+cabinas.anota(cabinas.VOLQUETA, CABINA_VOLQUETA);
 function creaVolqueta() {
   const material = pinturaPropia([.66, .65, .62], .34), g = new THREE.Group(), cuerpo = grupo(g), malla = armador(material, cuerpo), M = { g, material, cuerpo };
   const R = .50, zD = 1.98, zT = -1.72, w = 1.14, CHASIS = [.030, .031, .033, 2];
   let p = new Pieza();
   // cabina adelantada
-  p.carroceria([[1.22, 1.08, .74, 1.62, 2.60, .98, 0, 0, 0], [1.28, w, .70, 1.64, 2.72, 1.02, 0, 0, 0], [1.50, w, .66, 1.64, 2.77, 1.03, 0, 0, 0], [1.58, w, .66, 1.64, 2.775, 1.03, 1, 0, 0], [2.42, w, .66, 1.62, 2.76, 1.03, 2, 0, 0], [2.50, w, .66, 1.60, 2.755, 1.03, 1, 0, 0], [2.74, w, .66, 1.56, 2.70, 1.02, 1, 1, 0], [3.03, w - .01, .68, 1.46, 1.50, 1.04, 0, 0, 1], [3.09, w - .07, .72, 1.36, 1.38, .96, 0, 0, 0]], true);
+  p.carroceria(CABINA_VOLQUETA, true);
   p.caja(0, .66, 3.06, 2.24, .30, .16, GRIS); // parachoques
   placa(p, 0, .66, 3.148, .34, .14, 1, ['TPL 482']);
   for (let i = 0; i < 4; i++) p.caja(0, .98 + i * .085, 3.095, 1.15, .040, .03, NEGRO);

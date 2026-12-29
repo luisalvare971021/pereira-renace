@@ -18,6 +18,10 @@ La base de datos geográfica derivada de OpenStreetMap se ofrece bajo la **ODbL 
 
 Las cifras citadas pertenecen a los medios y entidades que se nombran junto a cada una.
 
+Palomas de la Plaza de Bolívar: no provienen de datos ni de modelos de terceros. La malla, el plumaje, el movimiento y el sonido se generan en `js/palomas.js` y `js/sonido.js`. Que haya palomas en la plaza, en los mangos y en el Bolívar Desnudo es real; cuántas se ven, dónde se posan, qué hacen y el maíz en el piso son simulados.
+
+Emboladores de la Plaza de Bolívar: la prensa local informa que trabajan allí (El Diario, agosto de 2026). Los puestos se modelaron en `js/emboladores.js`, sin copiar marcas ni personas reales; su lugar exacto, la cantidad, quienes aparecen, sus gestos y sus frases son simulados.
+
 ## Biblioteca
 
 `lib/three.min.js`: [three.js](https://threejs.org) r150, MIT, con una modificación menor señalada al inicio del archivo. El texto está en `lib/LICENSE-three.txt`.

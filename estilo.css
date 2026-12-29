@@ -435,7 +435,10 @@ body.tactil #vehiculos kbd { display: none; }
 #avisoE b { font-weight: 600; }
 #avisoE small { font-size: 13px; color: #b9c8cf; }
 #avisoE small:empty { display: none; }
-#avisoEP { --p: 0; width: 42px; height: 42px; border-radius: 50%; display: none; place-items: center; background: conic-gradient(#46c69a calc(var(--p) * 1turn), #ffffff30 0); }
+/* el avance va en un trazo: con conic-gradient la imagen se detenía medio segundo la primera vez que aparecía el aviso */
+#avisoEP { --p: 0; position: relative; width: 42px; height: 42px; border-radius: 50%; display: none; place-items: center; background: #ffffff30; }
+#avisoEP svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: #46c69a; stroke-width: 4; stroke-dasharray: var(--p) 2; }
+#avisoEP kbd { position: relative; }
 #avisoEP kbd { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #14232b; display: grid; place-items: center; font-size: 16px; }
 .con-tecla #avisoEP { display: grid; }
 #avisoE:not(.con-tecla) { padding-left: 18px; }

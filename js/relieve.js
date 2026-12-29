@@ -214,6 +214,18 @@
       return tope;
     }
 
+    // Plaza de Bolívar: el modelo de elevación le pone lomas que no tiene. Por dentro queda tendida entre las alturas de su borde.
+    allanaPlaza() {
+      const P = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]], { nx, hx, hz, nz } = this.m, H = this.H, dentro = [];
+      this.cercaDe(1703, 75, 60, k => {
+        const x = -hx + k % nx * 2 * hx / (nx - 1), z = -hz + Math.floor(k / nx) * 2 * hz / (nz - 1);
+        let margen = 1e9;
+        P.forEach((a, i) => { const b = P[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]); margen = Math.min(margen, ((x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0])) / l); });
+        if (margen > 6) dentro.push(k);
+      });
+      for (let v = 0; v < 200; v++) for (const k of dentro) H[k] = (H[k - 1] + H[k + 1] + H[k - nx] + H[k + nx]) / 4;
+    }
+
     asientaPista() {
       const [x0, z0, x1, z1] = [-2305.2, -59.7, -4304.6, 586.2], L = Math.hypot(x1 - x0, z1 - z0), n = 70, h = [];
       for (let i = 0; i <= n; i++) h.push(this.suelo(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n));
@@ -309,6 +321,7 @@
       this.quitaLomaViaducto();
       this.asientaVias();
       this.enderezaVias();
+      this.allanaPlaza();
       this.asientaPista();
       this.asientaRios();
 

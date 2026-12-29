@@ -146,7 +146,17 @@ class Pieza {
   const COMPACTO = 0, SEDAN = 1, CAMIONETA = 2, PLATON = 3, FURGON = 4, BUS = 5, ARTICULADO = 6, MOTO = 7, TAXI = 8, REMOLQUE = 9, MOTOSOLA = 10;
   const LARGO = [3.6, 4.4, 4.4, 5.1, 4.7, 9.4, 17.6, 2, 3.6, 7.4, 2], ANCHO = [1.6, 1.72, 1.84, 1.84, 1.8, 2.44, 2.54, .7, 1.6, 2.54, .6], ALTO = [1.5, 1.46, 1.7, 1.78, 1.95, 3, 3.2, 1.6, 1.5, 3.2, 1.1];
   const PLAN = 5; // tramos que cada vehículo lleva decididos por delante
+  const SUELTA = 2.5; // metros que la cola se aleja de un cruce antes de dejarlo libre: ahí todavía estorba a quien sale por otro lado
   const NIVEL = 3; // metros de diferencia de altura desde los que se está en otra vía: encima o debajo de un puente
+  const VISTA = 200; // metros alrededor de quien mira donde cada vehículo comprueba con su forma real que su camino esté libre
+  // Metros que se montan dos rectángulos, o 0. De cada uno: centro, rumbo (seno y coseno), medio largo y medio ancho
+  const montan = (x, z, s, c, l, a, X, Z, S, C, L, A) => {
+    const dx = X - x, dz = Z - z, R = l + a + L + A;
+    if (dx * dx + dz * dz > R * R) return 0;
+    const cos = Math.abs(s * S + c * C), sen = Math.abs(s * C - c * S);
+    return Math.max(0, Math.min(l + L * cos + A * sen - Math.abs(dx * s + dz * c), a + L * sen + A * cos - Math.abs(dx * c - dz * s),
+      L + l * cos + a * sen - Math.abs(dx * S + dz * C), A + l * sen + a * cos - Math.abs(dx * C - dz * S)));
+  };
   const NEGRO = [.022, .022, .024, 2], FARO = [.75, .78, .8, 4], COLA = [.34, .012, .012, 5], METAL = [.5, .51, .53, 3], VIDRIO = [.012, .016, .02, 1];
 
   function ruedas(p, zs, r, w, fino, ancho = .2) {
@@ -535,6 +545,55 @@ class Pieza {
         l.push(e, k);
       }
     }
+    // Calles que en los datos se cruzan sin compartir un nudo (casi todas, un puente que en el relieve quedó a la misma altura):
+    // el tráfico las trata como un cruce más. G.oculto: por tramo y sentido, [{ nodo, s: metros desde el inicio, medio }]
+    crucesOcultos() {
+      const G = this.red, K = this.cruce, LADO = 24, rej = new Map(), vistos = new Set();
+      G.oculto = {};
+      const anota = (e, s, nodo, medio) => {
+        for (const d of [1, 0]) if (d || !G.uni[e]) (G.oculto[e * 2 + d] ||= []).push({ nodo, s: d ? s : G.L[e] - s, medio });
+      };
+      for (let e = 0; e < G.ini.length; e++) for (let k = G.ini[e] + 1; k < G.ini[e] + G.n[e]; k++) {
+        const ax = G.x[k - 1], az = G.z[k - 1], bx = G.x[k], bz = G.z[k], ux = bx - ax, uz = bz - az;
+        for (let i = Math.floor(Math.min(ax, bx) / LADO); i <= Math.floor(Math.max(ax, bx) / LADO); i++) for (let j = Math.floor(Math.min(az, bz) / LADO); j <= Math.floor(Math.max(az, bz) / LADO); j++) {
+          const c = i * 8192 + j, l = rej.get(c);
+          if (!l) { rej.set(c, [e, k]); continue; }
+          for (let q = 0; q < l.length; q += 2) {
+            const f = l[q], n = l[q + 1];
+            if (f === e || G.a[f] === G.a[e] || G.a[f] === G.b[e] || G.b[f] === G.a[e] || G.b[f] === G.b[e]) continue;
+            const cx = G.x[n - 1], cz = G.z[n - 1], vx = G.x[n] - cx, vz = G.z[n] - cz, det = ux * vz - uz * vx;
+            if (!det) continue;
+            const t = ((cx - ax) * vz - (cz - az) * vx) / det, u = ((cx - ax) * uz - (cz - az) * ux) / det;
+            if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+            const y = G.y[k - 1] + (G.y[k] - G.y[k - 1]) * t - G.y[n - 1] - (G.y[n] - G.y[n - 1]) * u, clave = f * 65536 + e;
+            if (Math.abs(y) > 3.3 || vistos.has(clave) || !this.tramoLibre(e) || !this.tramoLibre(f)) continue;
+            vistos.add(clave);
+            const sen = Math.max(.35, Math.abs(det) / Math.hypot(ux, uz) / Math.hypot(vx, vz)), nodo = K.dentro.push(null) - 1;
+            anota(e, G.s[k - 1] + (G.s[k] - G.s[k - 1]) * t, nodo, (G.w[f] / 2 + .8) / sen);
+            anota(f, G.s[n - 1] + (G.s[n] - G.s[n - 1]) * u, nodo, (G.w[e] / 2 + .8) / sen);
+          }
+          l.push(e, k);
+        }
+      }
+    }
+    // Retira los parqueados que quedaron sobre un carril en uso, como los que dejaban sin paso al Megabús
+    despejaCarriles() {
+      const G = this.red;
+      for (const q of this.parqueados || []) {
+        const x = q[0], z = q[2], t = q[6], i0 = Math.floor(x / 40), j0 = Math.floor(z / 40);
+        for (let i = i0 - 1; i <= i0 + 1 && !q.fuera; i++) for (let j = j0 - 1; j <= j0 + 1 && !q.fuera; j++) {
+          const l = G.rej.get(i * 1000 + j) || [];
+          for (let n = 0; n < l.length && !q.fuera; n += 2) {
+            const e = l[n], k = l[n + 1], ax = G.x[k - 1], az = G.z[k - 1], dx = G.x[k] - ax, dz = G.z[k] - az, L = Math.hypot(dx, dz) || 1, s = ((x - ax) * dx + (z - az) * dz) / L;
+            if (s < -1 || s > L + 1) continue;
+            const la = ((z - az) * dx - (x - ax) * dz) / L, sen = Math.abs(q[3] * dz - q[4] * dx) / L, cos = Math.abs(q[3] * dx + q[4] * dz) / L;
+            const junto = LARGO[t] / 2 * sen + ANCHO[t] / 2 * cos + (G.mega[e] ? 1.27 : .92) + .05;
+            if (Math.abs(la) > G.w[e] / 2 + 2 || Math.abs(G.y[k] - q[1]) > NIVEL) continue;
+            for (let c = 0; c < G.carr[e]; c++) if (Math.abs(la - this.lateral(e, c, 0)) < junto || !G.uni[e] && Math.abs(la + this.lateral(e, c, 0)) < junto) q.fuera = true;
+          }
+        }
+      }
+    }
     // Dos calzadas que se juntan casi en paralelo ya se montan antes del nodo: metros del nodo hacia atrás, por el tramo e,
     // hasta donde quien espera queda por fuera del recorrido de la otra
     dondeSeSeparan(e, d, f, df) {
@@ -595,7 +654,8 @@ class Pieza {
           let libre = k <= n;
           for (const o of [.95, 1.35]) if (libre) {
             this.punto(e, 1, s, lado * (G.w[e] / 2 + o), PO);
-            if (this.edificioEn(PO.x, PO.z) >= 0 && o < 1 && k % 3 === 1) libre = false;
+            const b = this.edificioEn(PO.x, PO.z);
+            if (b >= 0 && (o < 1 && k % 3 === 1 || (this.dm[b] & 15) === 3)) libre = false; // un lote con escombros cierra el andén que tapa
             for (const puente of [false, true]) { // una calzada encima, salvo que pase por arriba o por debajo
               const q = libre && this.enCalzada?.(PO.x, PO.z, null, puente, .12);
               if (q && (!puente && !G.br[e] || Math.abs(q.s.t.Y[q.s.i - 1] + (q.s.t.Y[q.s.i] - q.s.t.Y[q.s.i - 1]) * q.t - PO.y) < NIVEL)) libre = false;
@@ -694,8 +754,8 @@ class Pieza {
       const N = this.nCarro = baja ? 320 : 1000, M = this.nGente = baja ? 220 : 850;
       const F = n => new Float32Array(n), I = n => new Int32Array(n).fill(-1);
       this.reloj = 0;
-      this.car = { t: new Uint8Array(N), e: I(N), d: new Int8Array(N), s: F(N), c: new Uint8Array(N), v: F(N), vm: F(N), j: F(N), j0: F(N), cede: F(N), pe: I(N), pd: new Int8Array(N), pc: new Uint8Array(N), ne: I(N), nd: new Int8Array(N), nc: new Uint8Array(N), sg: I(N * PLAN), sc: new Uint8Array(N * PLAN), odo: F(N), para: F(N), esp: F(N), quieto: F(N), ve: new Uint8Array(N), fr: F(N), col: F(N * 3), sem: F(N), px: F(N), py: F(N), pz: F(N), h: F(N).fill(99) };
-      this.gen = { e: I(M), d: new Int8Array(M), s: F(M), l: new Int8Array(M), v: F(M), j: F(M), f: F(M), pe: I(M), pd: new Int8Array(M), ne: I(M), nd: new Int8Array(M), col: F(M * 3), a: F(M), b: F(M), c: F(M), al: F(M), x: F(M), y: F(M), z: F(M), ox: F(M), oz: F(M), hx: F(M), hz: F(M), esp: F(M), la: F(M), lv: F(M), fr: F(M).fill(1), fm: F(M).fill(1), em: F(M) };
+      this.car = { t: new Uint8Array(N), e: I(N), d: new Int8Array(N), s: F(N), c: new Uint8Array(N), v: F(N), vm: F(N), j: F(N), j0: F(N), cede: F(N), gi: F(N), tapa: F(N), pe: I(N), pd: new Int8Array(N), pc: new Uint8Array(N), ne: I(N), nd: new Int8Array(N), nc: new Uint8Array(N), sg: I(N * PLAN), sc: new Uint8Array(N * PLAN), odo: F(N), para: F(N), esp: F(N), quieto: F(N), ve: new Uint8Array(N), fr: F(N), col: F(N * 3), sem: F(N), px: F(N), py: F(N), pz: F(N), h: F(N).fill(99) };
+      this.gen = { e: I(M), d: new Int8Array(M), s: F(M), l: new Int8Array(M), v: F(M), j: F(M), f: F(M), pe: I(M), pd: new Int8Array(M), ne: I(M), nd: new Int8Array(M), col: F(M * 3), a: F(M), b: F(M), c: F(M), al: F(M), x: F(M), y: F(M), z: F(M), ox: F(M), oz: F(M), hx: F(M), hz: F(M), esp: F(M), la: F(M), lv: F(M), fr: F(M).fill(1), fm: F(M).fill(1), em: F(M), ab: F(M), am: F(M) };
       this.sitioG = new Map();
       this.orden = new Float64Array(N);
       this.ocupa = new Float32Array(this.red.ini.length * 2); // metros de vehículo por tramo y sentido
@@ -704,8 +764,17 @@ class Pieza {
       this.primero = new Map();
       this.cruce = { dentro: this.red.sal.map(() => null), pide: new Float32Array(this.red.sal.length) }; // quiénes tienen paso en cada cruce y quién lleva rato pidiéndolo
       this.pasos = Array.from({ length: N }, () => []); // cruces apartados por cada vehículo: { nodo, en: odómetro al llegar, sale: carril por el que sigue }
-      this.trazos = new Array(N).fill(null);            // recorrido por el cruce: { x, z, en }
+      this.trazos = new Array(N).fill(null);            // poses por el cruce: ver trazaPaso
       this.enPaso = [];                                 // personas que van por la calzada
+      this.bultos = { n: 0, i: new Int16Array(420), x: F(420), y: F(420), z: F(420), s: F(420), c: F(420), l: F(420), a: F(420), v: F(420) }; // cuerpos de los vehículos cercanos
+      this.ceden = new Map(); // vehículos que se arriman para abrirle paso a quien juega -> corrimiento al que van
+      this.traba = new Int32Array(N).fill(-1); // quién le tapa el paso al que tiene apartado un cruce
+      this.recula = new Set(); // los que retroceden un poco porque quedaron atravesados o pegados detrás
+      this.trabados = new Set();
+      this.ladoCede = new Map(); // a qué lado se arrimó cada uno, para que no cambie de idea
+      this.apuro = 0;         // segundos que quien juega lleva queriendo avanzar sin poder
+      this.crucesOcultos();
+      this.despejaCarriles();
       this.zonaV = { x: 1e9, z: 0, r: 0 };
       this.zonaP = { x: 1e9, z: 0, r: 0 };
       this.manchas = this.creaManchas(gV);
@@ -737,7 +806,8 @@ class Pieza {
             else { bool alguien=b.x<.3&&b.y<.3; float d;
               a=(alguien?.72+.08*uNoche:.72)*(1.-smoothstep(-.22,.34,caja(vP,b-.05)));
               if(alguien&&vM.z>.5) d=length(vP-vS*f)-mix(.11,.21,smoothstep(.08,.5,f))*(1.-.5*smoothstep(.76,1.,f)); // piernas, hombros y cabeza
-              else { vec2 h=b*(1.-.16*f), n=vec2(-vS.y,vS.x)/sqrt(max(ll,1e-5)); d=caja(vP-vS*.5,h+abs(vS)*.5); if(ll>1e-4) d=max(d,abs(dot(vP,n))-dot(h,abs(n))); } // caja arrastrada a lo largo del sol
+              else { bool dos=b.x<.3; vec2 S=vS*(dos?.5:1.), h=b*(1.-.16*f), n=vec2(-vS.y,vS.x)/sqrt(max(ll,1e-5)); d=caja(vP-S*.5,h+abs(S)*.5); if(ll>1e-4) d=max(d,abs(dot(vP,n))-dot(h,abs(n))); // caja arrastrada a lo largo del sol
+                if(dos) d=min(d,length(vP-vS*f)-.24*(1.-.45*smoothstep(.76,1.,f))); } // dos ruedas: la máquina llega a media altura; más arriba solo va quien maneja
               float k=1.-smoothstep(-.08,.10+.1*f,d);
               a=(1.-(1.-a)*(1.-k*.45*(1.-uNoche)*(1.-.85*uGris)))*smoothstep(0.,.12,orilla); }
             if(a<.01) discard; gl_FragColor=vec4(0.,0.,0.,a); }`,
@@ -837,7 +907,7 @@ class Pieza {
         if (G.mega[e]) t = ARTICULADO;
         if (t === BUS && G.cl[e] > 1) t = COMPACTO;
         const s0 = Math.min(LARGO[t] / 2 + 4, G.L[e] * .4), s1 = G.L[e] - G.pare[e * 2 + (d > 0 ? 1 : 0)] - LARGO[t] / 2 - 1, s = s0 + Math.random() * (s1 - s0); // nunca encima del cruce
-        if (!(s1 >= s0)) continue;
+        if (!(s1 >= s0) || G.oculto[e * 2 + (d > 0 ? 1 : 0)]?.some(w => Math.abs(w.s - s) < w.medio + LARGO[t] / 2 + 1)) continue;
         this.punto(e, d, s, 0, PO);
         if (!inicial && Math.hypot(PO.x - Z.x, PO.z - Z.z) < Z.r * .6) continue;
         if (est.bici && Math.hypot(PO.x - B.x, PO.z - B.z) < 16) continue;
@@ -848,12 +918,12 @@ class Pieza {
           if (C.e[j] === e ? C.d[j] === d && C.c[j] === c && Math.abs(C.s[j] - s) < m : Math.abs(C.px[j] - PO.x) < m && Math.abs(C.pz[j] - PO.z) < m && (s < m || s > G.L[e] - m)) choca = true;
         }
         if (choca || !inicial && lleno > LARGO[t] + 6 && lleno > G.L[e] * .5) continue; // el carril ya va lleno
-        C.t[i] = t; C.e[i] = e; C.d[i] = d; C.s[i] = s; C.c[i] = c; C.pe[i] = -1; C.esp[i] = C.quieto[i] = 0; C.fr[i] = 0; C.h[i] = 99; C.px[i] = PO.x; C.py[i] = PO.y; C.pz[i] = PO.z;
+        C.t[i] = t; C.e[i] = e; C.d[i] = d; C.s[i] = s; C.c[i] = c; C.pe[i] = -1; C.esp[i] = C.quieto[i] = C.tapa[i] = 0; C.fr[i] = 0; C.h[i] = 99; C.px[i] = PO.x; C.py[i] = PO.y; C.pz[i] = PO.z;
         C.vm[i] = [15, 11.5, 8, 10][G.cl[e]] * (.82 + Math.random() * .34);
         C.v[i] = C.vm[i] * .7;
         C.j[i] = t === MOTO ? (Math.random() - .5) * 1.5 : (Math.random() - .5) * .3;
         C.j0[i] = C.j[i];
-        C.cede[i] = 0;
+        C.cede[i] = C.gi[i] = 0;
         C.sem[i] = Math.random();
         const p = t === TAXI ? [.72, .44, .012] : t === ARTICULADO ? [.055, .30, .075] : t === BUS ? [[.62, .62, .6], [.08, .22, .40], [.42, .045, .04], [.10, .30, .16]][Math.random() * 4 | 0] : PINTURAS[Math.random() * PINTURAS.length | 0], v = .92 + Math.random() * .16;
         C.col[i * 3] = p[0] * v; C.col[i * 3 + 1] = p[1] * v; C.col[i * 3 + 2] = p[2] * v;
@@ -893,27 +963,51 @@ class Pieza {
         l.splice(q, 1);
       }
     }
-    // Recorrido del vehículo por el cruce, en puntos cada 1,2 m hasta que su cola queda libre
+    // Recorrido del vehículo por el cruce: su pose cada 1,2 m hasta que su cola queda libre
     trazaPaso(i, hasta) {
-      const x = [], z = [], en = [], o = this.car.odo[i];
+      const x = [], y = [], z = [], s = [], c = [], en = [], o = this.car.odo[i], sale = this.car.t[i] === ARTICULADO ? 3.8 : 0;
+      for (const p of this.pasos[i]) hasta = Math.max(hasta, p.fin - o); // también cubre los cruces que ya tiene apartados
       for (let a = 0; a <= hasta + 1.19; a += 1.2) {
         this.poseEn(i, a, PC);
-        x.push(PC.x);
-        z.push(PC.z);
+        x.push(PC.x + PC.tx * sale);
+        y.push(PC.y);
+        z.push(PC.z + PC.tz * sale);
+        s.push(PC.tx);
+        c.push(PC.tz);
         en.push(o + a);
       }
-      return { x, z, en, desde: 0 };
+      return { x, y, z, s, c, en, desde: 0, de: (this.car.e[i] * 2 + (this.car.d[i] > 0 ? 1 : 0)) * 4 + this.car.c[i] };
     }
-    // ¿El recorrido p del vehículo i toca lo que le falta por recorrer al vehículo j?
+    // ¿El vehículo i, al hacer el recorrido p, barre el espacio que le falta por barrer al vehículo j?
     seCruzan(i, p, j) {
-      const q = this.trazos[j], C = this.car, cola = C.odo[j] - LARGO[C.t[j]] / 2 - .6, r = (ANCHO[C.t[i]] + ANCHO[C.t[j]]) / 2 + .45;
+      const q = this.trazos[j], C = this.car, ti = C.t[i], tj = C.t[j], l = (ti === ARTICULADO ? 4.9 : LARGO[ti] / 2) + .15, a = ANCHO[ti] / 2 + .1, L = (tj === ARTICULADO ? 4.9 : LARGO[tj] / 2) + .1, A = ANCHO[tj] / 2 + .05, R = (l + a + L + A) ** 2;
       if (!q) return false;
-      while (q.desde < q.en.length && q.en[q.desde] < cola) q.desde++;
-      for (let b = q.desde; b < q.x.length; b++) for (let a = 0; a < p.x.length; a++) {
-        const x = p.x[a] - q.x[b], z = p.z[a] - q.z[b];
-        if (x * x + z * z < r * r) return true;
+      const cola = tj === ARTICULADO ? 9 : 0; // el remolque pasa después por donde ya pasó la cabina
+      while (q.desde + 1 < q.en.length && q.en[q.desde + 1] <= C.odo[j] - cola) q.desde++;
+      const v = C.v[i], u = C.v[j], va = u > 2.5 && C.fr[j] < .4; // el otro ya va saliendo: basta con llegar después de él
+      for (let b = q.desde; b < q.x.length; b++) for (let k = 0; k < p.x.length; k++) {
+        const x = p.x[k] - q.x[b], z = p.z[k] - q.z[b], y = p.y[k] - q.y[b];
+        if (x * x + z * z < R && montan(p.x[k], p.z[k], p.s[k], p.c[k], l, a, q.x[b], q.z[b], q.s[b], q.c[b], L, A) && Math.abs(y) < ALTO[y < 0 ? ti : tj]) {
+          if (va && (Math.sqrt(v * v + 3.4 * Math.max(0, p.en[k] - C.odo[i])) - v) / 1.7 > (q.en[b] + cola - C.odo[j]) / u + .7) continue;
+          return true;
+        }
       }
       return false;
+    }
+    apartaPaso(i, paso) {
+      const l = this.pasos[i];
+      let k = l.length;
+      while (k && l[k - 1].en > paso.en) k--;
+      l.splice(k, 0, paso);
+      (this.cruce.dentro[paso.nodo] ||= []).push(i);
+    }
+    // Pide paso donde otra calle atraviesa el tramo g sin nudo, a acc metros
+    pideOculto(i, o, acc, g) {
+      const medio = LARGO[this.car.t[i]] / 2, fin = acc + o.medio + medio, p = this.trazaPaso(i, fin);
+      for (const j of this.cruce.dentro[o.nodo] || []) if (j !== i && this.traba[j] !== i && this.pasos[j].find(q => q.nodo === o.nodo)?.via >> 1 !== g >> 1 && this.seCruzan(i, p, j)) return false;
+      this.trazos[i] = p;
+      this.apartaPaso(i, { nodo: o.nodo, en: this.car.odo[i] + acc, fin: this.car.odo[i] + fin, sale: -1, via: g });
+      return true;
     }
     // Si el vehículo j toma el mismo carril a la salida del cruce w: metros que le lleva de ventaja al vehículo i. Si no, 0
     vaPrimero(j, w, i) {
@@ -956,19 +1050,105 @@ class Pieza {
         }
         if (hay < falta) return -1;
       }
-      const p = this.trazaPaso(i, junto + largo / 2 + 2.5), de = (C.e[i] * 2 + (C.d[i] > 0 ? 1 : 0)) * 4 + C.c[i];
+      const p = this.trazaPaso(i, junto + largo / 2 + SUELTA);
       for (const w of L) for (const j of K.dentro[w.nodo] || []) {
-        if (j === i || this.trazos[j]?.de === de) continue;
+        if (j === i || this.trazos[j]?.de === p.de || this.traba[j] === i) continue;
         const a = this.vaPrimero(j, w, i);
         if (a > 0) { if (a < (largo + LARGO[C.t[j]]) / 2 + 1.5) return 0; } // van al mismo carril: basta con quedar detrás
         else if (this.seCruzan(i, p, j)) return 0;
       }
-      p.de = de;
       this.trazos[i] = p;
-      for (const w of L) { this.pasos[i].push(w); (K.dentro[w.nodo] ||= []).push(i); }
+      for (const w of L) { w.fin = w.en + largo / 2 + SUELTA; this.apartaPaso(i, w); }
       return 1;
     }
 
+    // ¿Va este vehículo delante del de quien juega, en la misma fila?
+    vaDelante(j, i) {
+      const C = this.car, dx = C.px[i] - j.x, dz = C.pz[i] - j.z, ad = dx * j.s + dz * j.c;
+      return ad > 0 && ad < 45 && Math.abs(dx * j.c - dz * j.s) < 3.5 && j.s * Math.sin(C.h[i]) + j.c * Math.cos(C.h[i]) > .7;
+    }
+    // ¿Cabe el vehículo i si se corre dj metros a su derecha y gira dh, sin salirse de la calzada ni tocar a nadie?
+    cabeAlLado(i, dj, dh) {
+      const C = this.car, G = this.red, b = this.bultos, e = C.e[i], t = C.t[i], s = Math.sin(C.h[i]), c = Math.cos(C.h[i]), S = Math.sin(C.h[i] + dh), Q = Math.cos(C.h[i] + dh), l = LARGO[t] / 2 + .05, a = ANCHO[t] / 2 + .05, x = C.px[i], z = C.pz[i], X = x - c * dj, Z = z + s * dj;
+      const la = this.lateral(e, C.c[i], C.j[i]), tope = G.w[e] / 2 - ANCHO[t] / 2 + (this.ceden.has(i) ? .55 : .2);
+      if (dj && Math.abs(la + dj) > tope && Math.abs(la + dj) > Math.abs(la)) return false;
+      let libre = true;
+      const choca = (qx, qz, qs, qc, ql, qa) => {
+        const h = montan(X, Z, S, Q, l, a, qx, qz, qs, qc, ql, qa);
+        if (h && h > montan(x, z, s, c, l, a, qx, qz, qs, qc, ql, qa) + .002) libre = false;
+      };
+      for (let k = 0; k < b.n && libre; k++) {
+        const dx = b.x[k] - x, dz = b.z[k] - z;
+        if (b.i[k] === i || Math.abs(dx) > 12 || Math.abs(dz) > 12 || Math.abs(b.y[k] - C.py[i]) > NIVEL) continue;
+        if (b.i[k] === -2 && this.ceden.has(i)) continue; // de quien juega se está apartando, aunque ya lo toque
+        choca(b.x[k], b.z[k], b.s[k], b.c[k], b.l[k], b.a[k]);
+      }
+      if (libre) this.parqueadosCerca?.(x, z, 8, q => { if (Math.abs(q[1] - C.py[i]) < NIVEL) choca(q[0], q[2], q[3], q[4], LARGO[q[6]] / 2, ANCHO[q[6]] / 2); });
+      return libre;
+    }
+    // ¿Puede el vehículo i retroceder d metros sin tocar a nadie?
+    cabeAtras(i, d) {
+      const b = this.bultos;
+      for (let k = 0; k < b.n; k++) if (b.i[k] === i) for (let q = 0; q < b.n; q++) {
+        if (b.i[q] === i || Math.abs(b.x[q] - b.x[k]) > 14 || Math.abs(b.z[q] - b.z[k]) > 14 || Math.abs(b.y[q] - b.y[k]) > NIVEL) continue;
+        const X = b.x[k] - b.s[k] * d, Z = b.z[k] - b.c[k] * d, h = montan(X, Z, b.s[k], b.c[k], b.l[k], b.a[k], b.x[q], b.z[q], b.s[q], b.c[q], b.l[q], b.a[q]);
+        if (h && h > montan(b.x[k], b.z[k], b.s[k], b.c[k], b.l[k], b.a[k], b.x[q], b.z[q], b.s[q], b.c[q], b.l[q], b.a[q])) return false;
+      }
+      return true;
+    }
+    // Quien juega insiste en avanzar (o en retroceder) y el tráfico no lo deja: los que tiene al frente se reparten a los dos lados
+    // de su camino, apretándose contra el de al lado y contra el borde, hasta dejarle por dónde pasar
+    abrePaso(jug, dt) {
+      const C = this.car, G = this.red, b = this.bultos, q = jug && est.andar !== 'pie' ? B.quiere || 0 : 0, M = this.ceden, A = this.recula;
+      this.apuro = q && Math.abs(jug.v) < 1 ? Math.min(4, this.apuro + dt) : Math.max(0, this.apuro - dt * .5);
+      M.clear();
+      A.clear();
+      for (const i of this.trabados) A.add(i);
+      this.trabados.clear();
+      this.alFrente = 99; // metros libres hasta el vehículo que tiene delante en su mismo sentido (lo usa la ayuda de manejo de andar.js)
+      if (jug && est.andar !== 'pie') for (let k = 0; k < b.n; k++) {
+        const dx = b.x[k] - jug.x, dz = b.z[k] - jug.z, ad = dx * jug.s + dz * jug.c;
+        if (b.i[k] >= 0 && ad > 0 && ad < 25 && jug.s * b.s[k] + jug.c * b.c[k] > 0 && Math.abs(dx * jug.c - dz * jug.s) < jug.a + b.a[k] && Math.abs(b.y[k] - jug.y) < NIVEL) this.alFrente = Math.min(this.alFrente, ad - jug.l - b.l[k]);
+      }
+      if (!this.apuro) { this.abre = false; this.ladoCede.clear(); }
+      else if (this.apuro > .35) this.abre = true; // no se cierran apenas arranca: hay que dejarlo pasar
+      if (!this.abre || !q) return;
+      const s = q < 0 ? -1 : 1, via = ciudad.viaMasCercana(jug.x, jug.z), L = [];
+      let hx = jug.s * s, hz = jug.c * s;
+      if (via && via.d < via.w / 2 + 1) { // el camino que le abren va con la calle, aunque él esté maniobrando un poco atravesado
+        const k = via.tx * hx + via.tz * hz;
+        if (Math.abs(k) > .6) { hx = via.tx * Math.sign(k); hz = via.tz * Math.sign(k); }
+      }
+      for (let k = 0; k < b.n; k++) {
+        const i = b.i[k], dx = b.x[k] - jug.x, dz = b.z[k] - jug.z, ad = dx * hx + dz * hz, cos = hx * b.s[k] + hz * b.c[k];
+        if (i < 0 || ad < -jug.l || ad > 17 || Math.abs(b.y[k] - jug.y) > NIVEL) continue;
+        if (Math.abs(cos) < .8 || C.t[i] === ARTICULADO) { // atravesado en su camino
+          if (C.v[i] < .4 && ad < jug.l + 9 && Math.abs(dx * hz - dz * hx) < jug.a + b.l[k] + .3) A.add(i);
+          continue;
+        }
+        if (q < 0 && cos < 0 && C.v[i] < .4 && ad < jug.l + 11 && Math.abs(dx * hz - dz * hx) < jug.a + b.a[k] + 1) A.add(i); // viene detrás: le deja campo para retroceder
+        const sen = Math.sqrt(1 - Math.min(1, cos * cos)), la = dx * hz - dz * hx; // la: a la izquierda de su camino
+        if (Math.abs(la) > 8) continue;
+        const e = C.e[i], der = Math.sign(cos), lat = this.lateral(e, C.c[i], C.j[i]), tope = G.w[e] / 2 - ANCHO[C.t[i]] / 2 + .55;
+        // cuánto puede correrse hacia la izquierda y hacia la derecha del camino
+        L.push({ i, ad, la, a: b.a[k] + b.l[k] * sen * .5, l: b.l[k], der, izq: Math.max(0, der > 0 ? lat + tope : tope - lat), dch: Math.max(0, der > 0 ? tope - lat : lat + tope) });
+      }
+      L.sort((p, r) => Math.abs(p.la) - Math.abs(r.la));
+      const puestos = [], prueba = (p, d) => { // d: 1 izquierda, -1 derecha. Devuelve el sitio más cercano en el que queda por fuera del camino y de los demás
+        let x = Math.max(p.la * d, jug.a + p.a + .12);
+        for (const o of puestos) if (o.d === d && Math.abs(o.ad - p.ad) < o.l + p.l + .4) x = Math.max(x, o.x + o.a + p.a + .07);
+        return { x, cabe: x - p.la * d <= (d > 0 ? p.izq : p.dch) + .02 };
+      };
+      for (const p of L) {
+        let d = this.ladoCede.get(p.i) || (p.la >= 0 ? 1 : -1), r = prueba(p, d);
+        if (!r.cabe && Math.abs(p.la) < 1.6) { const o = prueba(p, -d); if (o.cabe) { d = -d; r = o; } }
+        this.ladoCede.set(p.i, d);
+        const corre = Math.min(r.x - p.la * d, d > 0 ? p.izq : p.dch);
+        puestos.push({ ad: p.ad, l: p.l, a: p.a, d, x: r.x });
+        if (corre > .02) M.set(p.i, C.j[p.i] - corre * d * p.der);
+        else if (Math.abs(p.la) < jug.a + p.a + 1) M.set(p.i, C.j[p.i]); // ya le dejó campo: ahí se queda hasta que pase
+      }
+    }
     // ¿Viene el vehículo de quien juega detrás de este, en la misma calle?
     vaDetras(j, i) {
       const C = this.car, hx = Math.sin(C.h[i]), hz = Math.cos(C.h[i]), dx = j.x - C.px[i], dz = j.z - C.pz[i], ad = dx * hx + dz * hz;
@@ -998,7 +1178,9 @@ class Pieza {
       P.clear();
       for (let k = n - 1; k >= 0; k--) P.set(Math.floor(o[k] / 33554432), o[k] % 1024);
       if (this.candV.E.length) this.revisaCarga();
-      const jug = this.jugador(), S = this.sem, ya = this.reloj;
+      const jug = this.jugador(), S = this.sem, ya = this.reloj, ojo = cam.position;
+      this.juntaBultos(ojo, jug);
+      this.abrePaso(jug, dt);
       for (let q = 0; q < K.pide.length; q++) if (K.pide[q] > 0) K.pide[q] -= dt;
       for (let k = n - 1; k >= 0; k--) {
         const i = o[k] % 1024, carril = Math.floor(o[k] / 33554432), e = C.e[i], L = G.L[e], t = C.t[i], v = C.v[i], resta = L - C.s[i], ne = C.ne[i], fin0 = e * 2 + (C.d[i] > 0 ? 1 : 0);
@@ -1009,13 +1191,14 @@ class Pieza {
           vl = C.v[j];
         } else for (let m = 0, a = resta; m < PLAN && a < 48; m++) { // el último de la fila por la que va a seguir
           const g = C.sg[i * PLAN + m];
-          if (g < 0) break;
-          const j = P.get(g * 4 + C.sc[i * PLAN + m]);
+          if (g < 0 && (m || G.uni[e])) break;
+          const j = P.get(g < 0 ? (fin0 ^ 1) * 4 + C.c[i] : g * 4 + C.sc[i * PLAN + m]); // sin salida: da la vuelta detrás del que la dio antes
           if (j !== undefined && j !== i) {
             hueco = a + C.s[j] - (LARGO[t] + LARGO[C.t[j]]) / 2;
             vl = C.v[j];
             break;
           }
+          if (g < 0) break;
           a += G.L[g >> 1];
         }
         let para = 1e3; // metros hasta donde piensa detenerse: lo mira quien espera para cruzar a pie
@@ -1036,6 +1219,14 @@ class Pieza {
         for (let m = -1, a = resta, g = fin0; ;) {
           const q = g >> 1, nodo = g & 1 ? G.b[q] : G.a[q], frente = a - G.pare[g] - LARGO[t] / 2, sigue = m + 1 < PLAN ? C.sg[i * PLAN + m + 1] : -1;
           if (frente > 75) break;
+          let niega = false;
+          if (G.oculto[g]) for (const w of G.oculto[g]) {
+            const acc = a - G.L[q] + w.s, h = acc - w.medio - LARGO[t] / 2;
+            if (niega || acc < -w.medio - LARGO[t] / 2 || h > 1.5 + frena2 || pasos.some(p => p.nodo === w.nodo)) continue;
+            // no se detiene encima: entra si el de adelante le deja dónde quedar del otro lado
+            if (hueco + Math.min(vl * 1.3, 8) < acc + w.medio + LARGO[t] / 2 + 1 && h > -.5 || C.tapa[i] < 0 || !this.pideOculto(i, w, acc, g)) { detiene(Math.max(h, 0)); niega = true; }
+          }
+          if (niega) break;
           const luz = S ? G.sem[g] : -1;
           let alto = false;
           if (luz >= 0 && frente > -1.3) { // se detiene en la línea; con el verde, cada quien tarda un poco en arrancar
@@ -1058,6 +1249,7 @@ class Pieza {
             v0 = Math.min(v0, Math.sqrt(vg * vg + 2 * 1.6 * Math.max(0, a - 4)));
             if (!pasos.some(p => p.nodo === nodo && p.en > C.odo[i])) {
               if (frente > 1.5 + frena2) break; // todavía no le toca pedir paso
+              if (C.tapa[i] < 0) { detiene(Math.max(frente, 0)); break; }
               // la fila en la que va quien juega avanza primero
               const urge = jug && est.andar !== 'pie' && this.vaDetras(jug, i), r = this.pideCruce(i, nodo, a, m, C.esp[i] > 5 || urge);
               if (r < 1) {
@@ -1103,18 +1295,54 @@ class Pieza {
             }
           }
         }
-        // si lleva un rato detenido frente a alguien, se abre despacio y sigue: así nadie queda encerrado
+        let tapa = -1;
+        if (hueco > .4 && (C.px[i] - ojo.x) ** 2 + (C.pz[i] - ojo.z) ** 2 < VISTA * VISTA) {
+          const h = this.caminoLibre(i, Math.min(hueco, 3 + v * .9 + v * v / 5));
+          if (h < hueco) {
+            hueco = h; vl = LIBRE.v;
+            if (LIBRE.i === -2) porJug = true;
+            else if (h < .4 && v < .1 && C.quieto[i] > 4 && LIBRE.atras) this.trabados.add(LIBRE.i); // quedaron trabados de lado: retrocede el de atrás
+          }
+          tapa = h < 2.6 ? LIBRE.i : -1;
+        }
+        // Tiene apartado un cruce pero está detenido. Si otro le tapa el paso, ese otro puede entrar sin esperarlo; y si
+        // no ha pasado su línea, suelta el cruce. Sin esto se quedan esperándose el uno al otro
+        this.traba[i] = -1;
+        if (C.tapa[i] < 0) C.tapa[i] = Math.min(0, C.tapa[i] + dt);
+        else if (v < .1 && pasos.length) {
+          const afuera = C.odo[i] + LARGO[t] / 2 + G.pare[fin0];
+          C.tapa[i] += dt;
+          if (C.tapa[i] > 1) this.traba[i] = tapa;
+          if (C.tapa[i] > 3 && pasos[pasos.length - 1].en > afuera) { this.sueltaCruce(i, afuera); C.tapa[i] = -1.5; }
+        } else C.tapa[i] = 0;
+        // se corre hacia un lado: porque quien juega necesita pasar, o porque lleva un rato detenido detrás de él y lo rodea
+        const arrima = this.ceden.get(i);
         if (tapado && v < .4) C.cede[i] += dt; else if (!tapado) C.cede[i] = Math.max(0, C.cede[i] - dt * .5);
-        if (tapado && C.cede[i] > 2.5 && t !== ARTICULADO && t !== BUS) C.j[i] = clamp(C.j[i] + tapado * dt * .8, C.j0[i] - 2.8, C.j0[i] + 2.8);
-        else if (!tapado && C.cede[i] <= 0) C.j[i] += clamp(C.j0[i] - C.j[i], -dt * .6, dt * .6);
+        let lado = 0;
+        if (arrima !== undefined) lado = arrima - C.j[i];
+        else if (tapado && C.cede[i] > 2.5 && t !== ARTICULADO && t !== BUS) lado = clamp(C.j[i] + tapado, C.j0[i] - 2.8, C.j0[i] + 2.8) - C.j[i];
+        else if (!tapado && C.cede[i] <= 0 && !this.apuro) lado = C.j0[i] - C.j[i];
+        if (Math.abs(lado) > .01) {
+          const m = dt * ((arrima !== undefined ? .9 : .35) + Math.min(.35, v * .4)), paso = clamp(lado, -m, m);
+          const gira = clamp(-paso / dt / Math.max(v, 4), -.22, .22);
+          const h = (gira - C.gi[i]) * Math.min(1, dt * 5);
+          if (this.cabeAlLado(i, paso, h)) { C.j[i] += paso; C.gi[i] += h; }
+          else if (this.cabeAlLado(i, paso, 0)) C.j[i] += paso;
+        } else if (C.gi[i] && this.cabeAlLado(i, 0, -C.gi[i] * Math.min(1, dt * 4))) C.gi[i] = Math.abs(C.gi[i]) < .002 ? 0 : C.gi[i] * (1 - Math.min(1, dt * 4));
+        const espacio = arrima !== undefined || this.apuro && this.vaDelante(jug, i) ? .8 : 2; // se arrima también al de adelante
         // modelo de seguimiento (IDM simplificado)
-        const ac = 1.7, z = 2 + v * 1.15 + Math.max(0, v * (v - vl) / 4.4), a = clamp(ac * (1 - Math.pow(v / v0, 4)) - (hueco < 999 ? ac * Math.pow(z / Math.max(.3, hueco), 2) : 0), -7, ac);
+        const ac = 1.7, z = espacio + v * 1.15 + Math.max(0, v * (v - vl) / 4.4), a = clamp(ac * (1 - Math.pow(v / v0, 4)) - (hueco < 999 ? ac * Math.pow(z / Math.max(.3, hueco), 2) : 0), -7, ac);
         C.v[i] = hueco < .4 ? 0 : clamp(v + a * dt, 0, 22);
+        if (this.recula.has(i) && v < .4 && C.s[i] > 1.5 && this.cabeAtras(i, .5)) {
+          C.v[i] = 0;
+          C.s[i] -= .9 * dt;
+          C.odo[i] -= .9 * dt;
+        }
         C.quieto[i] = Math.max(0, C.quieto[i] + (C.v[i] < .5 && !porJug ? dt : -dt * .7)); // demora acumulada en la fila
         C.fr[i] += ((a < -.9 || C.v[i] < .25 ? 1 : 0) - C.fr[i]) * Math.min(1, dt * 9);
         C.s[i] += C.v[i] * dt;
         C.odo[i] += C.v[i] * dt;
-        while (pasos.length && C.odo[i] > pasos[0].en + 2 + LARGO[t] / 2) { // ya salió: deja libre el cruce
+        while (pasos.length && C.odo[i] > pasos[0].fin) { // ya salió: deja libre el cruce
           const l = K.dentro[pasos.shift().nodo], q = l.indexOf(i);
           if (q >= 0) l.splice(q, 1);
         }
@@ -1142,6 +1370,61 @@ class Pieza {
       this.pintaCarros(dt, cam);
     }
 
+    // Cuerpos de los vehículos cercanos a quien mira, tal como quedaron pintados; el articulado son dos. i = -2: quien juega
+    juntaBultos(ojo, jug) {
+      const C = this.car, b = this.bultos;
+      b.n = 0;
+      const pon = (i, x, y, z, s, c, l, a, v) => {
+        const k = b.n;
+        if (k >= b.i.length) return;
+        b.n++;
+        b.i[k] = i; b.x[k] = x; b.y[k] = y; b.z[k] = z; b.s[k] = s; b.c[k] = c; b.l[k] = l; b.a[k] = a; b.v[k] = v;
+      };
+      if (jug) pon(-2, jug.x, jug.y, jug.z, jug.s, jug.c, jug.l, jug.a, jug.v);
+      for (let i = 0; i < this.nCarro; i++) {
+        if (C.e[i] < 0 || C.h[i] > 90 || (C.px[i] - ojo.x) ** 2 + (C.pz[i] - ojo.z) ** 2 > (VISTA + 30) ** 2) continue;
+        const t = C.t[i], s = Math.sin(C.h[i]), c = Math.cos(C.h[i]), x = C.px[i], y = C.py[i], z = C.pz[i];
+        if (t !== ARTICULADO) { pon(i, x, y, z, s, c, LARGO[t] / 2, ANCHO[t] / 2, C.v[i]); continue; }
+        pon(i, x + s * 3.8, y, z + c * 3.8, s, c, 4.9, 1.27, C.v[i]);
+        this.poseRemolque(i, x, z, s, c, PB);
+        pon(i, PB.x, y, PB.z, PB.tx, PB.tz, 3.7, 1.27, C.v[i]);
+      }
+    }
+    // Metros que el vehículo i puede avanzar por su recorrido, hasta tope, sin tocar el cuerpo de otro. En LIBRE deja quién estorba y a qué velocidad se aleja
+    caminoLibre(i, tope) {
+      const C = this.car, b = this.bultos, t = C.t[i], art = t === ARTICULADO, l = art ? 4.9 : LARGO[t] / 2, a = ANCHO[t] / 2 + .06, sale = art ? 3.8 : 0, S = Math.sin(C.h[i]), Q = Math.cos(C.h[i]), x = C.px[i] + S * sale, z = C.pz[i] + Q * sale, y = C.py[i], e = C.e[i], d = C.d[i], c = C.c[i], recto = Math.abs(C.j[i] - C.j0[i]) < .3, largo = this.red.L[e], medio = C.s[i] > 8 && C.s[i] + tope < largo - 6;
+      let n = 0;
+      for (let k = 0; k < b.n; k++) {
+        const j = b.i[k], dx = b.x[k] - x, dz = b.z[k] - z, R = tope + l + b.l[k] + b.a[k], dy = y - b.y[k];
+        if (j === i || dx * dx + dz * dz > R * R || Math.abs(dy) > ALTO[dy < 0 ? t : j < 0 ? BUS : C.t[j]]) continue;
+        const cos = b.s[k] * S + b.c[k] * Q, cola = j >= 0 && C.t[j] === ARTICULADO && b.l[k] < 4; // el remolque va por donde lo lleven: no puede ceder
+        if (dx * S + dz * Q < (cos > .5 && b.v[k] > .3 && !cola ? 0 : -b.l[k] - (cos > .5 ? l * .8 : 0))) continue; // cede el que va atrás, pero al que está quieto al lado no se le echa encima la cola
+        // en su misma calle cada uno va por su carril, y al de adelante ya lo sigue; en las puntas no basta: ahí ya van girando
+        if (j >= 0 && C.e[j] === e && C.d[j] === d && recto && cos > .95 && Math.abs(C.j[j] - C.j0[j]) < .3 && C.s[j] > 8 && C.s[j] < largo - 8 && (C.c[j] === c || medio)) continue;
+        CERCA[n++] = k;
+      }
+      if (!n) return 1e3;
+      for (let p = 0; p <= tope + .8; p += .8) {
+        this.poseEn(i, p, PC);
+        const px = PC.x + PC.tx * sale, pz = PC.z + PC.tz * sale;
+        for (let q = 0; q < n; q++) {
+          const k = CERCA[q];
+          const h = montan(px, pz, PC.tx, PC.tz, l, a, b.x[k], b.z[k], b.s[k], b.c[k], b.l[k], b.a[k]);
+          if (!h) continue;
+          if (!p) { // ya se tocan: si al avanzar se separan, no lo detiene
+            this.poseEn(i, 1, PC);
+            const sigue = montan(PC.x + PC.tx * sale, PC.z + PC.tz * sale, PC.tx, PC.tz, l, a, b.x[k], b.z[k], b.s[k], b.c[k], b.l[k], b.a[k]);
+            this.poseEn(i, 0, PC);
+            if (sigue <= h) { CERCA[q--] = CERCA[--n]; continue; }
+          }
+          LIBRE.i = b.i[k];
+          LIBRE.atras = (b.x[k] - x) * S + (b.z[k] - z) * Q < 0;
+          LIBRE.v = Math.max(0, b.v[k] * (b.s[k] * PC.tx + b.c[k] * PC.tz));
+          return Math.max(0, p - .8);
+        }
+      }
+      return 1e3;
+    }
     poseCarro(i, r) { return this.poseEn(i, 0, r); }
     // Pose que tendrá el vehículo i cuando haya avanzado a metros por su recorrido
     poseEn(i, a, r) {
@@ -1193,7 +1476,7 @@ class Pieza {
         C.px[i] = r.x;
         C.py[i] = r.y;
         C.pz[i] = r.z;
-        let h = Math.atan2(r.tx, r.tz);
+        let h = Math.atan2(r.tx, r.tz) + C.gi[i];
         if (C.h[i] < 90) {
           const q = Math.atan2(Math.sin(h - C.h[i]), Math.cos(h - C.h[i]));
           h = C.h[i] + q * gira;
@@ -1234,23 +1517,31 @@ class Pieza {
         const fino = t === MOTOSOLA || d < (baja ? 18 : 80), f = fino ? this.flotaCerca[t] : this.flotaLejos[t], p = t === TAXI ? [.72, .44, .012] : PINTURAS[q[7] * PINTURAS.length | 0];
         const esc = fino || t === TAXI || t === COMPACTO ? 1 : t === SEDAN ? 1.2 : t === CAMIONETA ? .95 : t === PLATON ? 1.08 : 1;
         f.pon(q[0], q[1] + dy, q[2], q[3], q[4], q[5], 1, fino ? 1 : t === CAMIONETA || t === PLATON ? .9 : 1, esc, p[0], p[1], p[2], 0, 0, q[7], 0);
+        if (fino && t !== MOTOSOLA && d < 45) this.gentio?.interior(q[7], t, q[0], q[1] + dy, q[2], q[3], q[4], q[5], d);
         if (d < 200) this.manchas.pon(q[0], q[1] + dy + .025, q[2], q[3], q[4], q[5], 1, 1, 1, ANCHO[t] / 2, LARGO[t] / 2, ALTO[t], 0, 0, 0, 0);
       });
     }
+    // Centro y rumbo del remolque de un articulado que va en (x, z)
+    poseRemolque(i, x, z, tx, tz, r) {
+      const C = this.car, G = this.red, jx = x - tx * 1.9, jz = z - tz * 1.9, s = C.s[i] - 6.6, e = C.pe[i], la = e >= 0 ? this.lateral(e, C.pc[i], C.j[i]) : 0;
+      // se apoya en la misma curva por la que pasó la cabina: si siguiera la calle recta hasta la esquina, daría un coletazo
+      if (s >= 0) this.poseEn(i, -6.6, r);
+      else if (e >= 0) { if (!this.empalme(e, C.pd[i], la, C.e[i], C.d[i], this.lateral(C.e[i], C.c[i], C.j[i]), s, r)) this.punto(e, C.pd[i], Math.max(0, G.L[e] + s), la, r); }
+      else { r.x = x - tx * 6.6; r.z = z - tz * 6.6; }
+      const ax = jx - r.x, az = jz - r.z, l = Math.hypot(ax, az) || 1;
+      r.tx = ax / l;
+      r.tz = az / l;
+      r.x = jx - r.tx * 3.9;
+      r.z = jz - r.tz * 3.9;
+      return r;
+    }
     pintaArticulado(i, f, fino, r, Y, tx, tz, d) {
-      const C = this.car, G = this.red, k = C.col, j = i * 3, x = r.x, z = r.z, p = r.p;
+      const C = this.car, k = C.col, j = i * 3, x = r.x, z = r.z, p = r.p;
       f.pon(x + tx * 3.8, Y + p * 3.8, z + tz * 3.8, tx, tz, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, C.sem[i], this.guino(i));
       this.manchas.pon(x + tx * 3.8, Y + p * 3.8 + .025, z + tz * 3.8, tx, tz, p, 1, 1, 1, 1.27, 4.9, 3.2, 0, 0, 0, 0);
       // el remolque sigue la vía por detrás de la articulación
-      const jx = x - tx * 1.9, jz = z - tz * 1.9, jy = Y - p * 1.9, s = C.s[i] - 6.6;
-      if (s >= 0) this.punto(C.e[i], C.d[i], s, this.lateral(C.e[i], C.c[i], C.j[i]), PB);
-      else if (C.pe[i] >= 0) this.punto(C.pe[i], C.pd[i], Math.max(0, G.L[C.pe[i]] + s), this.lateral(C.pe[i], C.pc[i], C.j[i]), PB);
-      else { PB.x = x - tx * 6.6; PB.z = z - tz * 6.6; }
-      let ax = jx - PB.x, az = jz - PB.z;
-      const l = Math.hypot(ax, az) || 1;
-      ax /= l;
-      az /= l;
-      const cx = jx - ax * 3.9, cz = jz - az * 3.9;
+      const { x: cx, z: cz, tx: ax, tz: az } = this.poseRemolque(i, x, z, tx, tz, PB), jy = Y - p * 1.9;
+      if (fino && d < 45) this.gentio?.interior(C.sem[i], REMOLQUE, cx, jy - p * 3.9, cz, ax, az, p, d, true);
       (fino ? this.flotaCerca : this.flotaLejos)[REMOLQUE].pon(cx, jy - p * 3.9, cz, ax, az, p, 1, 1, 1, k[j], k[j + 1], k[j + 2], C.fr[i], 0, C.sem[i], this.guino(i));
       this.manchas.pon(cx, jy - p * 3.9 + .025, cz, ax, az, p, 1, 1, 1, 1.27, 3.7, 3.2, 0, 0, 0, 0);
     }
@@ -1267,7 +1558,7 @@ class Pieza {
         this.punto(e, 1, s, 0, PO);
         if (!inicial && Math.hypot(PO.x - Z.x, PO.z - Z.z) < Z.r * .55) continue;
         const d = Math.random() < .5 ? 1 : -1, c = CAMISAS[Math.random() * CAMISAS.length | 0];
-        Q.e[i] = e; Q.d[i] = d; Q.s[i] = d > 0 ? s : G.L[e] - s; Q.l[i] = l * d; Q.v[i] = 1 + Math.random() * .55; Q.j[i] = Q.l[i] * (.2 + Math.random() * .3); Q.f[i] = Math.random() * 6.28; Q.pe[i] = -1; Q.ox[i] = Q.oz[i] = Q.hx[i] = Q.hz[i] = Q.esp[i] = Q.la[i] = Q.lv[i] = 0; Q.fr[i] = 1;
+        Q.e[i] = e; Q.d[i] = d; Q.s[i] = d > 0 ? s : G.L[e] - s; Q.l[i] = l * d; Q.v[i] = 1 + Math.random() * .55; Q.j[i] = Q.l[i] * (.2 + Math.random() * .3); Q.f[i] = Math.random() * 6.28; Q.pe[i] = -1; Q.ox[i] = Q.oz[i] = Q.hx[i] = Q.hz[i] = Q.esp[i] = Q.la[i] = Q.lv[i] = Q.ab[i] = Q.am[i] = 0; Q.fr[i] = 1;
         Q.col.set(c, i * 3);
         Q.a[i] = Math.random(); Q.b[i] = Math.random(); Q.c[i] = Math.random(); Q.al[i] = (Q.c[i] > .5 ? .93 : 1) * (.94 + Math.random() * .12);
         this.gentio?.nace(i);
@@ -1364,6 +1655,20 @@ class Pieza {
         Q.la[i] = n;
       }
     }
+    enLote(x, z) { const b = this.edificioEn(x, z); return b >= 0 && (this.dm[b] & 15) === 3; }
+    // Metros que debe abrirse hacia la calzada quien camina por (x, z) para no rozar la fachada de su lado ni el cerramiento de un lote
+    abreFachada(x, z, hx, hz, l) {
+      for (let o = 0; o < 1.6; o += .3) {
+        let cabe = true;
+        for (let a = 0; a < 1 && cabe; a += .8) {
+          const X = x + hx * a, Z = z + hz * a;
+          if (this.edificioEn(X + hz * l * (o - .32), Z - hx * l * (o - .32)) >= 0) cabe = false;
+          else cabe = !this.enLote(X + hz * l * (o - .8), Z - hx * l * (o - .8));
+        }
+        if (cabe) return o;
+      }
+      return 0;
+    }
     mueveGente(dt, cam) {
       const Q = this.gen, G = this.red, Z = this.zonaP, M = this.nGente;
       if (this.renovarP || !this.candP) {
@@ -1383,6 +1688,7 @@ class Pieza {
         if (l) l.push(i); else S.set(k, [i]);
       }
       this.separa(dt, c);
+      this.turnoP = (this.turnoP || 0) + 1;
       for (let i = 0; i < M; i++) {
         if (i >= this.metaP) { Q.e[i] = -1; continue; }
         if (Q.e[i] < 0) { if (nuevos-- > 0) this.siembraGente(i, this.candP, this.renovarP === 2); continue; }
@@ -1412,6 +1718,16 @@ class Pieza {
           r.z = z;
           r.tx = (hx - hz * u) / n;
           r.tz = (hz + hx * u) / n;
+        }
+        if (!G.br[E] && Math.abs(r.x - c.x) < 150 && Math.abs(r.z - c.z) < 150) {
+          if ((i + this.turnoP) % 5 === 0) Q.am[i] = this.abreFachada(r.x, r.z, hx, hz, Q.l[i]);
+          Q.ab[i] += clamp(Q.am[i] - Q.ab[i], -dt * .7, dt * 1.3);
+          if (Q.ab[i] > .001) {
+            const x = r.x + hz * Q.l[i] * Q.ab[i], z = r.z - hx * Q.l[i] * Q.ab[i];
+            r.y += this.suelo(x, z) - this.suelo(r.x, r.z);
+            r.x = x;
+            r.z = z;
+          }
         }
         if (jug && Math.abs(jug.y - r.y) < NIVEL) this.aparta(i, jug, r, dt);
         r.x += Q.ox[i];
@@ -1483,6 +1799,7 @@ class Pieza {
       for (let j = 1; j < X.length; j++) {
         const l = Math.hypot(X[j] - X[j - 1], Z[j] - Z[j - 1]), p = Math.ceil(l / .7), cebra = cruces.some(c => c.i1 === j);
         U.push(U[j - 1] + l);
+        for (let h = 0; h <= p; h++) if (this.enLote(X[j - 1] + (X[j] - X[j - 1]) * h / p, Z[j - 1] + (Z[j] - Z[j - 1]) * h / p)) return null; // la esquina está tapada por escombros
         if (!cebra) for (let h = 0; h < p; h++) if (this.enCalzada(X[j - 1] + (X[j] - X[j - 1]) * h / p, Z[j - 1] + (Z[j] - Z[j - 1]) * h / p, null, false, -.35)) return null; // la esquina se mete en otra calzada
       }
       return { e, d: Q.d[i], q: q.red[0], dq, c0, c1, X, Z, U, L: Math.max(.1, U[U.length - 1]), cruces, atras: Q.b[i] * 1.1, h: null };
@@ -1679,7 +1996,8 @@ class Pieza {
         const t = C.t[i], s = Math.sin(C.h[i]), c = Math.cos(C.h[i]);
         if (t === ARTICULADO) {
           fn(C.px[i] + s * 3.8, C.pz[i] + c * 3.8, s, c, 4.9, 1.27, i);
-          fn(C.px[i] - s * 5.6, C.pz[i] - c * 5.6, s, c, 3.7, 1.27, i);
+          this.poseRemolque(i, C.px[i], C.pz[i], s, c, PB);
+          fn(PB.x, PB.z, PB.tx, PB.tz, 3.7, 1.27, i);
         } else fn(C.px[i], C.pz[i], s, c, LARGO[t] / 2, ANCHO[t] / 2, i);
       }
     }
@@ -1724,7 +2042,7 @@ class Pieza {
       im.instanceMatrix.needsUpdate = true;
     }
   });
-  const pose = () => ({ x: 0, y: 0, z: 0, tx: 0, tz: 1, p: 0 }), PO = pose(), PA = pose(), PB = pose(), PC = pose();
+  const pose = () => ({ x: 0, y: 0, z: 0, tx: 0, tz: 1, p: 0 }), PO = pose(), PA = pose(), PB = pose(), PC = pose(), CERCA = new Int16Array(420), LIBRE = { i: -1, v: 0 };
   Pieza.material = materialPiezas;
   Pieza.persona = persona;
   // carrocería de un vehículo del tráfico sin las ruedas, para armarlas aparte y que giren

@@ -122,11 +122,9 @@
         float m = step(abs(q.x), e.x) * step(abs(q.y), e.y), b = step(abs(q.x), e.x + .035) * step(abs(q.y), e.y + .035);
         c = mix(c, vec3(.12, .085, .055), b * ver); c = mix(c, tipo > 5.5 ? mix(vec3(.20, .26, .20), vec3(.44, .36, .22), step(q.y, .02 * sin(q.x * 19.))) : vec3(.40, .45, .47) * (.75 + .5 * smoothstep(-.5, .5, q.y + q.x)), m * ver);
         return tipo > 5.5 ? c : mix(c, vec3(.30, .28, .25), step(abs(k.y - .84), .025) * ver); }
-      if (tipo > .5 && tipo < 1.5 || tipo > 2.5 && tipo < 3.5) { // pared de dos tonos con tablero de precios
-        vec3 c = mix(tipo < 2. ? vec3(.52, .50, .45) : vec3(.36, .16, .09), vec3(.56, .50, .38), smoothstep(1.02, 1.05, k.y));
-        vec2 q = vec2(mod(k.x + s, 2.6) - 1.3, k.y - 1.75);
-        float tabla = step(abs(q.x), .85) * step(abs(q.y), .34), letra = step(.45, az2(floor(q * vec2(16., 15.)) + s)) * step(.4, fract(q.y * 7.5)) * step(abs(q.x), .75) * step(abs(q.y), .27);
-        return mix(c, mix(vec3(.05, .06, .055), vec3(.52, .50, .44), letra * ver * .8), tabla); }
+      if (tipo > .5 && tipo < 1.5 || tipo > 2.5 && tipo < 3.5) { // pared de dos tonos, con baldosín o pintura abajo
+        float bald = tipo < 2. ? 1. - .22 * ver * max(step(fract(k.x / .20), .05), step(fract(k.y / .20), .05)) : 1.;
+        return mix((tipo < 2. ? vec3(.50, .49, .45) : vec3(.36, .16, .09)) * bald, vec3(.54, .47, .34), smoothstep(1.02, 1.05, k.y)); }
       // el mismo producto se repite en grupos de varias unidades: botellas, latas o cajas, cada uno con su etiqueta
       bool ropa = tipo > 1.5 && tipo < 2.5, cajas = tipo > 3.5; vec2 e = ropa ? vec2(.085, .98) : cajas ? vec2(.17, .27) : vec2(.10, .37);
       float ix = floor(k.x / e.x), f = floor(k.y / e.y), lote = ropa ? ix : floor((ix + f * 3.) / 5.), z = az3(vec3(lote, f, s)), z2 = fract(z * 37.), z3 = fract(z * 113.), y = k.y - f * e.y, m = fract(k.x / e.x);
@@ -141,18 +139,28 @@
       vec3 fondo = mix(vec3(.24, .20, .155), vec3(.42, .36, .28), step(y, .022) * step(f, ropa ? 2.5 : cajas ? 7.5 : 5.5));
       return mix(vec3(.23, .185, .14), mix(fondo, p, hay), ver); }
     // Caja de habitación con paralaje. q: punto en el plano del vano; d: avance lateral por metro de fondo; e: ancho y alto
+    // local: tipo de local, -1 vivienda o -2 oficina. luz: la que recibe ese punto; de noche se nota de dónde sale
     vec3 interior(vec2 q, vec2 d, vec2 e, float s, vec3 r, float local, float w, out float luz){
       vec2 hacia = step(0., d), tt = (hacia * e - q) / (d + (hacia * 2. - 1.) * 1e-4); // el mismo lado en ambas cuentas: si no, a la altura del horizonte la distancia sale negativa y la sala deslumbra
-      float prof = local > -.5 ? 3. + 2.4 * r.y : 2.6 + 2.2 * r.y, th = clamp(min(tt.x, tt.y), 0., prof), ver = 1. - smoothstep(.03, .14, w);
+      bool ofi = local < -1.5, casa = local < -.5 && !ofi;
+      float prof = local > -.5 ? 3. + 2.4 * r.y : ofi ? 4.6 + 2.6 * r.y : 2.6 + 2.2 * r.y, th = clamp(min(tt.x, tt.y), 0., prof), ver = 1. - smoothstep(.03, .14, w), b = w * 1.6 + .006;
       vec2 h = q + d * th; vec3 c; bool alFondo = th > prof - 1e-3, alLado = !alFondo && tt.x < tt.y;
-      if (local > -.5 && (alFondo || alLado)) c = estante(alFondo ? h : vec2(th + 7., h.y), alFondo ? s : s + 3., local, w);
-      else if (alFondo) { // pared del fondo
-        c = r.z < .5 ? vec3(.44, .41, .34) : vec3(.33, .38, .36);
-        c = mix(c, vec3(.13, .075, .04), step(abs(h.x - e.x * (.25 + .5 * r.x)), .42) * step(h.y, 2.05) * ver);          // puerta o armario
-        c = mix(c, vec3(.20, .16, .12), step(abs(h.x - e.x * (.85 - .5 * r.x)), .34) * step(abs(h.y - 1.55), .24) * ver); // cuadro
-      } else if (alLado) c = vec3(.38, .36, .31);
-      else if (d.y > 0.) { c = vec3(.50, .49, .46); if (local > -.5) c = mix(c, vec3(2.4, 2.5, 2.5), step(abs(h.x - e.x * .5), .55) * step(abs(mod(th, 1.7) - .8), .07)); }
-      else { vec2 b = floor(vec2(h.x, th) / .33); c = mix(vec3(.30, .28, .25), vec3(.24, .16, .12), mix(.5, mod(b.x + b.y, 2.), ver)); }
+      if (local > -.5 && (alFondo || alLado)) {
+        c = estante(alFondo ? h : vec2(th + 7., h.y), alFondo ? s : s + 3., local, w);
+        if (alFondo && (local > .5 && local < 1.5 || local > 2.5 && local < 3.5)) { // tablero con lo que se vende, pintado en el atlas
+          float k = floor(r.x * 21.), carta = k < 13.5 || k > 16.5 && k < 17.5 ? 0. : k < 14.5 ? 1. : k < 15.5 || k > 17.5 && k < 18.5 ? 2. : 3., w2 = w * (1. + th / max(vD, 1.));
+          vec2 t = (h - vec2(e.x * (.32 + .36 * step(.5, r.z)), 1.72)) / vec2(1.34, .80) + .5;
+          vec3 g = textureGrad(uAvisos, vec2(1396. + (carta + 1. - clamp(t.x, 0., 1.)) * 162., 1017. - clamp(t.y, 0., 1.) * 94.) / vec2(2048., 1024.), vec2(w2 * .059, 0.), vec2(0., w2 * .115)).rgb;
+          c = mix(c, g * g, marco(t, vec2(0.), vec2(1.), vec2(b) / vec2(1.34, .80))); }
+      } else if (alFondo) { // pared del fondo
+        c = ofi ? vec3(.44, .45, .43) : r.z < .5 ? vec3(.44, .41, .34) : vec3(.33, .38, .36);
+        c = mix(c, vec3(.13, .075, .04), marco(h, vec2(e.x * (.25 + .5 * r.x) - .42, -1.), vec2(e.x * (.25 + .5 * r.x) + .42, 2.05), vec2(b)) * ver); // puerta o armario
+        c = mix(c, ofi ? vec3(.58) : vec3(.20, .16, .12), marco(h, vec2(e.x * (.85 - .5 * r.x) - .34, 1.31), vec2(e.x * (.85 - .5 * r.x) + .34, 1.79), vec2(b)) * ver); // cuadro o tablero
+      } else if (alLado) c = ofi ? vec3(.42, .43, .41) : vec3(.38, .36, .31);
+      else if (d.y > 0.) { // cielo raso: tubos en locales y oficinas, plafón en viviendas
+        vec2 g = casa ? vec2(length(vec2(h.x - e.x * .5, th - prof * .45)) - .19) : ofi ? abs(vec2(mod(h.x, 1.55) - .775, mod(th, 2.1) - 1.05)) - vec2(.14, .60) : abs(vec2(h.x - e.x * .5, mod(th, 1.7) - .8)) - vec2(.55, .07);
+        c = mix(vec3(.50, .49, .46), vec3(local > -.5 ? 2.5 : mix(.75, casa ? 2.8 : 2.5, uNoche)), tramo(0., g.x, 9., b) * tramo(0., g.y, 9., b)) + .22 * exp(-5. * max(max(g.x, g.y), 0.)) * uNoche; }
+      else { vec2 b = floor(vec2(h.x, th) / .33); c = mix(vec3(.30, .28, .25), vec3(.24, .16, .12), mix(.5, mod(b.x + b.y, 2.), ver * (casa ? .25 : ofi ? 0. : 1.))); }
       if (local > 2.5 && local < 3.5 || local > 4.5) { // mesas con sillas, sillones o camas: siluetas en dos planos
         for (int i = 0; i < 2; i++) {
           float zm = 1. + .35 * r.y + 1.15 * float(i); vec2 m = q + d * zm; if (zm >= th || m.y > 1.2) continue;
@@ -163,7 +171,14 @@
           } else if (local < 5.5) { if (h < .27 && (m.y > .44 && m.y < .58 || m.y > .58 && m.y < 1.02 && h < .22)) k = vec3(.045, .042, .045); else if (h < .04 && m.y < .45 || h < .20 && m.y < .05) k = vec3(.34); }
           else if (h < .95 && (m.y > .10 && m.y < .43 || h > .80 && m.y < .62 && m.y > .1 || m.y < .84 && m.y > .4 && h < .88)) k = mix(r.z < .4 ? vec3(.22, .10, .06) : r.z < .7 ? vec3(.16, .19, .22) : vec3(.33, .29, .22), vec3(.05), step(.30, m.y) * step(m.y, .33) * .6) * (.8 + .3 * step(.43, m.y));
           if (k.x > -.5) { c = k; th = zm; break; } }
-      } else if (local > -.5) { // mostrador a media sala; donde se vende comida es una vitrina con bandejas
+      } else if (local < -.5) { // a contraluz: escritorio con pantalla y silla, o sofá
+        float zm = 1. + .8 * r.z; vec2 m = q + d * zm;
+        if (zm < th && m.y < 1.25) {
+          float x = mod(m.x + r.x * 3., ofi ? 1.8 : 2.6) - (ofi ? .9 : 1.3), n = abs(x);
+          float sil = ofi ? max(max(tramo(n, -1., .75, b) * tramo(m.y, .70, .75, b), tramo(n, .70, .74, b) * tramo(m.y, -1., .73, b)), max(tramo(x, -.05, .49, b) * tramo(m.y, .85, 1.17, b), tramo(x, -.60, -.16, b) * tramo(m.y, .40, 1., b)))
+            : max(tramo(n, -1., 1., b) * tramo(m.y, -1., .50, b), tramo(n, -1., .88, b) * tramo(m.y, -1., .82, b));
+          c = mix(c, vec3(.06, .055, .05), sil * ver); }
+      } else { // mostrador a media sala; donde se vende comida es una vitrina con bandejas
         float zm = 1.25 + .8 * r.y, k = floor(r.x * 21.); vec2 m = q + d * zm; float ancho = e.x * (local > .5 && local < 1.5 ? .62 : .35 + .3 * r.z), lado = step(.5, r.z) * (e.x - ancho);
         if (zm < th && m.y < 1.02 && m.x > lado && m.x < lado + ancho) {
           c = m.y > .97 ? vec3(.45, .43, .40) : local > .5 ? vec3(.24, .15, .09) : vec3(.20, .24, .27) + .04 * step(.5, fract(m.x / .9));
@@ -171,7 +186,9 @@
             vec2 g = vec2(m.x / .13, (m.y - .42) / .26); float z = az3(vec3(floor(g), s)), t = 1. - smoothstep(.36, .46, length((fract(g) - vec2(.5, .30)) * vec2(1., 1.5))); vec3 a = k < 13.5 ? vec3(.46, .27, .10) : k < 14.5 ? vec3(.34, .075, .055) : z < .35 ? vec3(.42, .22, .04) : z < .65 ? vec3(.16, .26, .06) : vec3(.38, .06, .04);
             c = mix(vec3(.30, .30, .28) * (.6 + .5 * fract(g.y)), a * (.7 + .5 * z), t * ver * step(.12, z)); }
           th = zm; } }
-      luz = 1. - .55 * th / prof;
+      vec3 p = vec3(q + d * th, th), k = max(min(p, vec3(e, prof) - p), 0.), l = vec3(e.x * .5, e.y - .45, prof * .45) - p;
+      float cae = (casa ? 2.2 / (1. + .60 * dot(l, l)) : .66 + .38 * p.y / e.y) * (1. - .36 * clamp(exp(-4. * k.x) + exp(-4. * k.y) + exp(-4. * k.z) - 1., 0., 1.));
+      luz = (1. - .55 * th / prof) * mix(1., cae, .25 + .75 * uNoche);
       return c; }
     // Reflejo de la acera de enfrente: hilera de casas de altura desigual, con sus vanos. a = cobertura
     vec4 enfrente(vec3 R, float u, float ag, vec3 n, vec3 t, float S, float pixel){
@@ -317,11 +334,13 @@
       if (O > 0.) {
         bool lamina = clase > 1.5 && clase < 2.5, puerta = clase > .5 && clase < 1.5; float ancho = hi.x - lo.x;
         vec3 carp = oficina ? vec3(.13, .135, .14) : az1(S + 5.) < .42 ? vec3(.56, .56, .54) : az1(S + 7.) < .5 ? vec3(.070, .065, .062) : vec3(.27, .275, .28);
-        vec3 rell = clase > 2.5 ? vec3(.060, .056, .050) * (.7 + .8 * r3) : vec3(.036, .039, .040); float vid = 1., tela = 0.;
+        vec3 rell = clase > 2.5 ? vec3(.060, .056, .050) * (.7 + .8 * r3) : vec3(.036, .039, .040), alumbra = vec3(1.); float vid = 1., tela = 0.;
         if (lamina) { rell = (r < .42 ? vec3(.33, .34, .34) : r < .62 ? vec3(.46, .44, .39) : r < .76 ? vec3(.10, .15, .19) : vec3(.24, .085, .05)) * (1. - .26 * (.5 - .5 * sin(p.y * 73.9)) * (1. - smoothstep(.25, .8, px.y / .085))); vid = 0.; }
         else if (puerta) { rell = r < .4 ? vec3(.15, .078, .042) : r < .60 ? vec3(.40, .39, .36) : r < .80 ? vec3(.055, .095, .075) : vec3(.075, .10, .155); vid = 0.; }
         else {
           if (clase < .5 && F < 6.5 && r3 > .36) { tela = nitido * (oficina ? step(hi.y - (hi.y - lo.y) * (.15 + .7 * r2), p.y) : r3 < .56 ? .5 : r3 > .84 ? 1. : step(ancho * .22, abs(p.x - a * .5))); rell = mix(rell, vec3(.23, .22, .19), tela * .9); }
+          float cercano = 1. - smoothstep(.02, .10, max(px.x, px.y));
+          alumbra = vec3(mix(1., 1.30 - .75 * length((p - mix(lo, hi, vec2(.5, .8))) / (hi - lo)), cercano * (1. - tela))); // de noche la luz cae hacia los bordes
           if (venta) { // sala pintada: pared del fondo con mercancía, piso en fuga, costados en sombra y mostrador
             float h = p.y - lo.y, i = floor(r * 21.), ver = 1. - smoothstep(.02, .09, px.x), x0 = min(p.x - lo.x, hi.x - p.x), hondo = smoothstep(0., .42, x0);
             vec3 k = mix(vec3(.115, .10, .08), vec3(.15, .14, .115), smoothstep(1., 1.03, h));
@@ -335,6 +354,7 @@
             float an = (hi.x - lo.x) * (.36 + .22 * r3), m = p.x - lo.x - .18 - step(.5, r3) * (hi.x - lo.x - an - .36);
             k = mix(k, h > .92 ? vec3(.17, .16, .145) : vec3(.075, .058, .045), nitido * step(0., m) * step(m, an) * step(.12, h) * step(h, .98));
             rell = k * (.50 + .50 * hondo);
+            alumbra = mix(vec3(1.), rell * vec3(5.5, 7., 9.), cercano); // y la misma pintura se ve encendida
           }
           float hojas = clase > 2.5 ? 1.15 : oficina ? 9. : ancho / (ancho > 2.2 ? 3. : 2.) + .001;
           float b = nitido * (clase > 3.5 ? 0. : max(1. - marco(p, lo + .05, hi - .05, px), 1. - franja((p.x - lo.x) / hojas, .03, .97, px.x / hojas)));
@@ -344,7 +364,7 @@
         if (F < .5 && c.y < k + .5 && clase < .5 && r3 < .7) { float reja = .85 * nitido * (1. - franja(p.x / .115, .13, 1., px.x / .115)); rell = mix(rell, vec3(.055, .052, .05), reja); vid *= 1. - reja; }
         sCol = mix(sCol, rell, O); float g = O * vid; sRug = mix(sRug, .06, g); sHueco = O; sVid = g; sF0 = oficina ? .13 : .06;
         if (clase > .5 && clase < 2.5) sEmi = mix(sEmi, rell * farol, O);
-        sEmi = mix(sEmi, (r2 < .66 ? vec3(1., .60, .27) : vec3(.95, .85, .70)) * encendida(oficina ? vec2(floor(c.x / 4.), c.y) : c, S, oficina ? wm * .4 : wm, clase > 2.5 ? .9 : oficina ? .20 : .38) * mix(.55, 1.25, r3) * (1. - .38 * tela) * (.75 + .5 * smoothstep(lo.y, hi.y, p.y)) * uNoche * .58, g);
+        sEmi = mix(sEmi, (r2 < .66 ? vec3(1., .60, .27) : vec3(.95, .85, .70)) * encendida(oficina ? vec2(floor(c.x / 4.), c.y) : c, S, oficina ? wm * .4 : wm, clase > 2.5 ? .9 : oficina ? .20 : .38) * mix(.55, 1.25, r3) * (1. - .38 * tela) * (.75 + .5 * smoothstep(lo.y, hi.y, p.y)) * alumbra * uNoche * .58, g);
       }
       if (clase < .5 && F < 2.5 && !balcon && valido > .5) sCol = mix(sCol, min(pared * 1.2 + .05, vec3(.62)), nitido * marco(p, vec2(lo.x - .1, lo.y - .10), vec2(hi.x + .1, lo.y), px)); // alféizar
       if (venta && r3 > .24) {
@@ -379,8 +399,11 @@
         }
         bastidor *= 1. - lejos; alt = bastidor * .020;
         // --- interior: habitación, oficina o local, con paralaje
-        float w1 = max(px.x, px.y), fondoSala = .5, local = clase > 2.5 && venta ? tipoLocal(floor(r * 21.)) : -1., umbral = clase > 2.5 ? lo.y - .02 : 0.; vec3 sala = vec3(.23, .22, .19);
-        if (cerca > .01) sala = mix(sala, interior(pv - vec2(0., umbral), rayo, vec2(a, clase > 2.5 ? max(2.72 + st - umbral, hi.y - lo.y + .15) : ${PISO}), S + c.x * 7. + c.y * 3., vec3(r, r2, r3), local, w1, fondoSala), cerca);
+        float w1 = max(px.x, px.y), fondoSala = .5, local = clase > 2.5 && venta ? tipoLocal(floor(r * 21.)) : oficina ? -2. : -1., umbral = clase > 2.5 ? lo.y - .02 : 0.; vec3 sala = vec3(.23, .22, .19), pano = vec3(1.), rz = vec3(r, r2, r3);
+        vec2 cuarto = c, sq = vec2(0., a); // sq: dónde empieza este vano dentro de la sala y cuánto mide ella
+        if (oficina) { // cada sala de oficina toma cuatro vanos: comparte muebles, luz y encendido
+          cuarto.x = floor(c.x / 4.); sq = vec2(c.x - cuarto.x * 4., min(4., nv - cuarto.x * 4.)) * a; rz.x = az3(vec3(cuarto, S + 7.)); rz.yz = fract(rz.x * vec2(17.31, 71.7)); }
+        if (cerca > .01) sala = mix(sala, interior(pv + vec2(sq.x, -umbral), rayo, vec2(sq.y, clase > 2.5 ? max(2.72 + st - umbral, hi.y - lo.y + .15) : ${PISO}), S + c.x * 7. + c.y * 3., rz, local, w1, fondoSala), cerca);
         rell = sala * (clase > 2.5 ? .20 : .15) * (.45 + fondoSala);
         // --- cortina, velo o persiana, un poco detrás del vidrio
         if (clase < .5 && F < 6.5) {
@@ -388,16 +411,17 @@
           float pliegue = sin(pc.x * 46. + sin(pc.x * 9. + S) * 2.2) * (1. - smoothstep(.02, .07, w1));
           if (oficina) { tela = step(.45, r3) * step(hi.y - (hi.y - lo.y) * (.15 + .7 * r2), pc.y); ct = vec3(.40, .40, .37) * (.78 + .22 * sin(pc.y * 125.) * (1. - smoothstep(.008, .03, w1))); }
           else if (r3 > .84) { tela = 1.; ct = vec3(.45, .43, .38) * (.72 + .28 * sin(pc.y * 90.) * (1. - smoothstep(.01, .04, w1))); }                    // persiana cerrada
-          else if (r3 > .36) { tela = r3 < .56 ? .55 : max(step(pc.x, lo.x + ancho * abre), step(hi.x - ancho * abre * step(.2, q), pc.x)); ct *= .80 + .24 * pliegue; } // velo completo o cortina recogida
+          else if (r3 > .36) { tela = r3 < .56 ? .55 : max(step(pc.x, lo.x + ancho * abre), step(hi.x - ancho * abre * step(.2, q), pc.x)); ct *= .80 + mix(.24, .15, uNoche) * pliegue; } // velo completo o cortina recogida
           tela *= 1. - lejos; rell = mix(rell, ct * .52, tela * .92); luz = tela;
+          pc -= vec2(a * .5, 1.95); pano = ct * (.95 + 1.15 * exp(-1.1 * dot(pc, pc))); // la tela brilla más frente a la lámpara
         }
         float tela = luz;
         float prob = clase > 2.5 ? .9 : F < 1.5 ? .40 : F < 2.5 ? .40 : oficina ? .20 : F < 4.5 ? .36 : .12;
-        vec2 cuarto = oficina ? vec2(floor(c.x / 4.), c.y) : c; // las oficinas encienden por salas
-        luz = encendida(cuarto, S, oficina ? wm * .4 : wm, prob) * mix(.75, .25 + 1.3 * dot(sala, vec3(.4)) + .4 * fondoSala, cerca) * mix(.55, 1.25, r3) * mix(1., .62, tela);
-        adentro = mix(vec3(1.), sala * 2.4 + .12, cerca * .75 * (1. - tela));
+        float hay = encendida(cuarto, S, oficina ? wm * .4 : wm, prob);
+        luz = max(hay, .07 * cerca * step(fract(rz.x * 5.3), .14)) * mix(.75, (oficina ? 1.3 : 1.5) * mix(fondoSala, .60, tela) * (1. + .65 * smoothstep(25., 100., vD)), cerca) * mix(.55, 1.25, rz.z) * mix(1., .62, tela); // a unas pocas apagadas les llega luz del pasillo
+        adentro = mix(vec3(1.), mix(sala * 2.4, pano, tela), cerca);
         tono = r2 < .66 ? vec3(1., .60, .27) : r2 < .9 ? vec3(1., .80, .54) : vec3(.74, .88, 1.);
-        if (oficina) { tono = vec3(.92, .84, .70); luz *= .62; carp = vec3(.13, .135, .14); f0 = .13; }
+        if (oficina) { tono = mix(vec3(.92, .84, .70), rz.y < .5 ? vec3(.80, .92, 1.) : vec3(.97, .86, .66), cerca); luz *= .62; carp = vec3(.13, .135, .14); f0 = .13; }
         else if (F > 3.5 && F < 4.5) f0 = .075;
         if (clase > 2.5) { // los locales tienen luz propia también de día
           luz *= 2.1; tono = mix(vec3(1., .80, .55), vec3(.88, .95, 1.), step(.55, r2)); propia = sala * mix(vec3(1., .90, .74), vec3(.92, .97, 1.), step(.55, r2)) * (.10 + .34 * fondoSala) * (1. - bastidor) * (venta ? 1. : .45);
@@ -445,8 +469,9 @@
       if (g > .02 && cerca > .01 && uFino > .5) sEnf = enfrente(reflect(V, sNor), u, ag, n, t, S, px.y) * vec4(vec3(1.), cerca);
       // de noche, cerca se distingue el interior encendido; lejos cada vano es un punto de luz
       vec3 noct = tono * luz * uNoche * (clase > 2.5 ? mix(.45, 0., cerca) : 1.05) * adentro;
+      noct += vec3(1., .76, .54) * uNoche * cerca * .0045 * (.5 + r2) * (1.6 - (pv.y - lo.y) / (hi.y - lo.y)); // la calle se adivina en el vidrio
       if (clase > .5 && clase < 2.5) sEmi = mix(sEmi, sCol * farol, hueco);
-      sEmi = mix(sEmi, noct, clase > 3.5 ? hueco : g) + propia * hueco * (1. + 1.5 * uNoche);
+      sEmi = mix(sEmi, noct, clase > 3.5 ? hueco : g) + propia * hueco * (1. + .95 * uNoche);
       } else { sNor = n; sHueco = 0.; }
       // alféizar y su sombra
       if (clase < .5 && F < 2.5 && !balcon && valido > .5) {
@@ -755,6 +780,7 @@
     ['Restaurante', 'Almuerzo del día'], ['Cafetería', 'Café y pasteles'], ['Heladería', 'Helados y jugos'], ['Asadero', 'Pollo a la brasa'], // mesas
     ['Muebles', 'Camas y comedores']];
   const BANDEROLAS = ['Café', 'Jugos', 'Minutos', 'Hotel', 'Parqueo'];
+  const CARTAS = [['Hoy', 'Café con leche', 'Pandebono', 'Buñuelos'], ['Carnes', 'Res y cerdo', 'Pollo', 'Pescado'], ['Jugos', 'Lulo y mora', 'Guanábana', 'Salpicón'], ['Almuerzo', 'Sancocho', 'Frijoles', 'Pollo asado']];
   const PLACAS = ['12-34', '8-15', '20-41', '7-62', '15-08', '3-27', '18-50', '9-11'];
   function pintaAvisos() {
     const l = document.createElement('canvas');
@@ -870,6 +896,19 @@
     g.fillStyle = '#fdf8f2';
     g.font = '800 64px Arial';
     g.fillText('Urgencias', 1066, 973, 620);
+    // tableros de tiza de los locales de comida (interior() escoge cuál)
+    CARTAS.forEach((renglones, i) => {
+      const x = 1396 + i * 162;
+      caja(x, 922, 162, 96, '#4a2f1c');
+      caja(x + 4, 926, 154, 88, '#1d2623');
+      g.fillStyle = 'rgba(255,255,255,.05)';
+      g.fillRect(x + 20, 940, 100, 50);
+      renglones.forEach((r, j) => {
+        g.fillStyle = j ? '#e4e2d6' : '#f0cf7a';
+        g.font = `${j ? 500 : 700} ${j ? 17 : 19}px "Segoe Print","Comic Sans MS",cursive`;
+        g.fillText(r, x + 81, 939 + j * 21, 142);
+      });
+    });
     const t = new THREE.CanvasTexture(l);
     t.flipY = false;
     t.anisotropy = 8;
@@ -1135,13 +1174,14 @@
       if (!F || !this.progCerca || ahora < F.desde) return;
       if (est.cal === 'baja') {
         if (F.corte) { for (const { o, i } of F.mallas) { o.material = F.leve[i]; this.tapaFachada(o, false); } F.corte = 0; }
+        if (F.salas) { for (const s of this.salas) this.salasHitos(s, false); F.salas = 0; }
         return;
       }
       if (!F.pedida) { // se subió la calidad durante la visita; compilar en medio de un cuadro lo rompe, así que espera a que termine
         F.pedida = true; F.desde = ahora + 250;
         setTimeout(() => {
           const cerca = this.porCompilar, prog = this.progCerca;
-          this.porCompilar = [...F.plena, this.matPrevia].map(m => [m]); this.precompilaCerca();
+          this.porCompilar = [...F.plena, this.matPrevia, ...this.salas.map(s => s.lista)].map(m => [m]); this.precompilaCerca();
           this.porCompilar = cerca; this.progCerca = new Set([...prog, ...this.progCerca]);
         });
         return;
@@ -1158,6 +1198,7 @@
       F.activos ||= 0;
       const falta = F.activos < F.plena.length, entra = falta && lista(F.plena[F.activos]);
       if (falta) F.desde = ahora + 500; // el primer uso de cada sombreador cuesta: entran de a uno, cada cual apenas está listo
+      else if ((F.salas ||= 0) < this.salas.length) { if (this.salasHitos(this.salas[F.salas], true)) F.salas++; F.desde = ahora + 500; }
       if (!entra && corte === F.corte && Math.hypot(x - F.x, y - F.y, z - F.z) < 20) return;
       if (entra) F.activos++;
       Object.assign(F, { corte, x, y, z });

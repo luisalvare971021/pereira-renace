@@ -78,6 +78,7 @@ const cielo = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.Shad
   }` })); cielo.frustumCulled = false; cielo.renderOrder = 900; // de último entre lo opaco: solo se calcula donde queda a la vista
  esc3.add(cielo);
 const pmrem = new THREE.PMREMGenerator(ren), escEnv = new THREE.Scene(); let envRT = null, envT = -1e9, luzAmbiente = 1;
+escEnv.background = {}; // el cielo ya cubre todo: sin esto, three crea y borra un sombreador de fondo en cada cambio de hora, y borrarlo a medio compilar deja un error de WebGL
 function entorno(forzar) { // recalcula la luz ambiental que da el cielo
   const t = performance.now(); if (!forzar && t - envT < 700) return false; envT = t;
   escEnv.add(cielo); cielo.material.depthTest = false; cu.env.value = 1; cu.k.value = luzAmbiente; const n = pmrem.fromScene(escEnv, 0, .1, 10); cu.env.value = 0; cu.k.value = 1; cielo.material.depthTest = true; esc3.add(cielo); if (envRT) envRT.dispose(); envRT = n; esc3.environment = n.texture; return true;
