@@ -686,6 +686,10 @@ const DESPEJE_HITOS = [
       #ifdef OBRA
         if(alza) tinte=0.;
       #endif
+      #ifdef LOTE
+        tinte*=smoothstep(60.,220.,length(vViewPosition)); // demolido: rojo de lejos, como los demás lotes (sismo.js); de cerca, su color natural
+        c=mix(c,vec3(.30,.013,.009)*(.25+2.9*dot(c,vec3(.2126,.7152,.0722))),.84*tinte); hEmi+=vec3(.46,.018,.012)*.09*uNoche*tinte; tinte=0.;
+      #endif
       if(tinte>0.){ // la misma marca de «Dañado» que usan los demás edificios
         const vec3 LUM=vec3(.2126,.7152,.0722);
         bool techo=normalize(n).y>.7;
@@ -701,6 +705,7 @@ const DESPEJE_HITOS = [
   function material(U, danado, obra, salas) {
     const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     if (obra) m.defines = { ...m.defines, OBRA: '' };
+    if (danado === 'lote') m.defines = { ...m.defines, LOTE: '' };
     if (salas) m.defines = { ...m.defines, SALAS: '' };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uNoche: U.uNoche, uMojado: U.uMojado, uTinteH: danado ? U.uTinte : { value: 0 }, uRuido: U.uRuido, uSolH: U.uSol, uMapa: U.uMapa, uCaja: U.uCaja }, obra);
@@ -2283,7 +2288,8 @@ const DESPEJE_HITOS = [
       const marcoInvico = o => o.lugar(2179.5, suelo(2179.5, 728.5), 728.5, 53);
       const pisoInvico = Math.min(...INVICO.map(p => suelo(...p))) - suelo(2179.5, 728.5) - 1.5;
       const oAntes = lote(o => { marcoInvico(o); invicoAntes(o, pisoInvico); }, o => sanJose(o, suelo, true)), mAntes = poner(oAntes, this.antes);
-      const oHoy = lote(o => { marcoInvico(o); invicoDespues(o, suelo); }, enCatedral(o => obrasCatedral(o, suelo, yc)), o => palacioJusticia(o, suelo, true)), mHoy = poner(oHoy, this.despues);
+      const mInv = poner(lote(o => { marcoInvico(o); invicoDespues(o, suelo); }), this.despues, material(this.U, 'lote')), invD = [0, mInv.geometry.index.count];
+      const oHoy = lote(enCatedral(o => obrasCatedral(o, suelo, yc)), o => palacioJusticia(o, suelo, true)), mHoy = poner(oHoy, this.despues);
       const mJose = poner(lote(o => sanJose(o, suelo, false)), this.despues, matD);
       // edificios marcados como dañados: misma forma, con tinte y sin luces interiores en «Después»
       const oDan = lote(o => gobernacion(o, suelo), o => teatro(o, suelo)), danados = oDan.geometria();
@@ -2291,11 +2297,11 @@ const DESPEJE_HITOS = [
       const mDan = poner(null, this.despues, matD, 'hitos', danados);
       // Para la reconstrucción imaginada (obra.js): qué parte de cada malla es cada lugar.
       // p: punto dentro del edificio; hoy: lo que se retira; sano: lo que queda; alto: hasta dónde llega el andamio; desde: fracción que nunca se cae
-      const [invA, joseA] = oAntes.tramos, [invD, catD, palD] = oHoy.tramos, [gob, tea] = oDan.tramos, joseD = [0, mJose.geometry.index.count];
+      const [invA, joseA] = oAntes.tramos, [catD, palD] = oHoy.tramos, [gob, tea] = oDan.tramos, joseD = [0, mJose.geometry.index.count];
       this.obraHitos = {
         mat, crea: u => material(this.U, true, u, conSalas),
         lista: [
-          { nombre: 'Edificio Invico', p: [[2181, 726]], alza: 1, hoy: [mHoy, invD], sano: [mAntes, invA], alto: 46, total: 57, desde: 0 },
+          { nombre: 'Edificio Invico', p: [[2181, 726]], alza: 1, hoy: [mInv, invD], sano: [mAntes, invA], alto: 46, total: 57, desde: 0 },
           { nombre: 'Iglesia San José', p: [[2028, 616]], alza: 0, hoy: [mJose, joseD], sano: [mAntes, joseA], alto: 18, total: 34, desde: .54 },
           { nombre: 'Gobernación de Risaralda', p: [[1728, 679], [1724, 628], [1748, 640]], alza: 0, hoy: [mDan, gob], sano: [mDan, gob], alto: [22, 7.6, 7.6], total: 26, desde: 2 },
           { nombre: 'Teatro Santiago Londoño', p: [[1752, 550]], alza: 0, hoy: [mDan, tea], sano: [mDan, tea], alto: 11, total: 22, desde: 2 },

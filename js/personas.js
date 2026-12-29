@@ -1588,10 +1588,21 @@ const gentio = (() => {
   const PILOTOS = ['mensajero+moto', 'laura+moto', 'mateo+moto', 'sara+moto', 'andres+moto'], TIMONEROS = ['gilberto', 'paola', 'mateo', 'laura', 'mensajero', 'andres', 'sara'];
   const OJO = cabinas.OJO;                             // ojos de quien maneja, por tipo de vehículo
   const elegido = (lista, n, extra) => { let c = 0; for (const k of lista) if (yo.tipos[k] && (!extra || yo.tipos[k].vidrio) && k.split('+')[0] !== yo.elegida) c++; if (!c) return null; let q = Math.floor(n * c) % c; for (const k of lista) if (yo.tipos[k] && (!extra || yo.tipos[k].vidrio) && k.split('+')[0] !== yo.elegida && q-- === 0) return yo.tipos[k]; return null; };
+  // Mientras se le ve, sigue siendo la misma persona aunque entretanto terminen de llegar otras figuras
+  const mismos = new Map();
+  const elMismo = (lista, n, extra) => {
+    const k = (extra ? 2 : 0) + n, v = mismos.get(k);
+    if (v && nCuadro - v.c < 45 && yo.tipos[v.t.nombre] === v.t && v.p === yo.elegida) { v.c = nCuadro; return v.t; }
+    const t = elegido(lista, n, extra);
+    if (!t) return null;
+    if (mismos.size > 1500) mismos.clear();
+    mismos.set(k, { t, c: nCuadro, p: yo.elegida });
+    return t;
+  };
   // Verdadero si puede poner a alguien sobre la moto (y entonces la moto se dibuja sola)
   const monta = (azar, x, y, z, s, c, p, d, v) => {
     if (!yo.listo || d > (est.cal === 'baja' ? 32 : 85)) return false;
-    const t = elegido(PILOTOS, azar);
+    const t = elMismo(PILOTOS, azar);
     if (!t) return false;
     abre();
     const f = EXTRA[t.e] + (v < .3 ? 1 : 0);
@@ -1603,7 +1614,7 @@ const gentio = (() => {
   const maneja = (azar, tipo, x, y, z, s, c, p, d) => {
     const lim = lejosAdentro(tipo);
     if (!yo.listo || !OJO[tipo] || d > lim) return;
-    const t = elegido(TIMONEROS, azar, true);
+    const t = elMismo(TIMONEROS, azar, true);
     if (!t) return;
     const largo = tipo === cabinas.ARTICULADO ? 3.8 : 0;              // el módulo de adelante no está en el centro del bus
     const q = anotaVehiculo(tipo, azar, x + s * largo, y + p * largo, z + c * largo, s, c, -Math.atan(p), 0, d, clamp((d / lim - .82) / .18, 0, 1));
@@ -1626,7 +1637,7 @@ const gentio = (() => {
     for (let i = desde, n = 0; i < T.gente.length && n < (T.bus ? poco ? 4 : 9 : poco ? 1 : 3); i++) {
       const h = fraccion(q.azar * 811.3 + i * .618034);
       if (h > cabe) continue;
-      const t = elegido(TIMONEROS, fraccion(q.azar * 37.7 + n * (poco ? .5 : .618034)), true); // salteados: en un teléfono solo hay dos personas distintas y se turnan
+      const t = elMismo(TIMONEROS, fraccion(q.azar * 37.7 + n * (poco ? .5 : .618034)), true); // salteados: en un teléfono solo hay dos personas distintas y se turnan
       if (!t) return;
       sienta(q, i, t, PASAJERO[t.e] + (fraccion(h * 91.3) > .6 ? 1 : 0), vela);
       n++;

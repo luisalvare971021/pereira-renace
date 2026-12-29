@@ -1673,11 +1673,17 @@ class Pieza {
       const Q = this.gen, G = this.red, Z = this.zonaP, M = this.nGente;
       if (this.renovarP || !this.candP) {
         this.candP = this.candidatos(Z, true);
-        this.metaP = Math.min(M, Math.round(this.candP.suma));
+        this.metaQ = Math.min(M, Math.round(this.candP.suma));
+        if (this.renovarP === 2 || !(this.metaP > this.metaQ)) this.metaP = this.metaQ;
       }
       let nuevos = this.renovarP === 2 ? M : 12;
       const c = cam.position, m = cam.matrixWorld.elements, fx = -m[8], fy = -m[9], fz = -m[10], cerca = est.cal === 'baja' ? 25 : 55, dy = this.alzaAnden(), abre = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .05));
       const jug = this.jugador();
+      // si al avanzar sobra gente, se retira de a poco y solo a quien no está a la vista
+      for (let i = this.metaP - 1; i >= this.metaQ; i--) {
+        if (Q.e[i] >= 0) { const x = Q.x[i] - c.x, y = Q.y[i] - c.y, z = Q.z[i] - c.z, d = Math.hypot(x, y, z); if (d < 220 && (d < 6 || x * fx + y * fy + z * fz > d * abre)) break; Q.e[i] = -1; }
+        this.metaP = i;
+      }
       this.genteDelante = 1e3;
       this.enPaso.length = 0;
       // ante alguien quieto basta con haberse hecho a un lado para seguir; si se mueve, se le espera
