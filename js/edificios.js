@@ -1353,7 +1353,7 @@
       const k = e.b * 3, tc = this.tc, r = lineal[tc[k]], g = lineal[tc[k + 1]], b = lineal[tc[k + 2]], v = .82 + e.s1 * .36, gris = (r + g + b) / 3, t = e.techo; let c;
       if (t === TEJA) { const w = e.s2; c = [r * (.46 + .12 * w), g * (.27 + .06 * w), b * (.195 + .05 * w)]; }
       else if (t === FIBROCEMENTO) c = [(r + gris * 2) * .158, (g + gris * 2) * .155, (b + gris * 2) * .149];
-      else if (t === ZINC) c = e.s2 < .10 ? [.10, .20, .15] : e.s2 < .18 ? [.30, .09, .06] : [gris * .66, gris * .68, gris * .70];
+      else if (t === ZINC) c = e.s2 < .10 ? [.10, .20, .15] : e.s2 < .18 ? [.155, .082, .062] : /* óxido: el rojo vivo queda solo para lo colapsado */ [gris * .66, gris * .68, gris * .70];
       else if (t === TERRAZA) c = [r * .55, g * .54, b * .53];
       else c = e.s2 < .10 ? [.13, .22, .29] : [gris * .78 + r * .05, gris * .80 + g * .03, gris * .83];
       const tope = Math.min(1, .46 / (Math.max(...c) * v)); // las cubiertas viejas nunca llegan a blanco puro

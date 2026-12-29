@@ -1329,7 +1329,7 @@ class Pieza {
           if (this.cabeAlLado(i, paso, h)) { C.j[i] += paso; C.gi[i] += h; }
           else if (this.cabeAlLado(i, paso, 0)) C.j[i] += paso;
         } else if (C.gi[i] && this.cabeAlLado(i, 0, -C.gi[i] * Math.min(1, dt * 4))) C.gi[i] = Math.abs(C.gi[i]) < .002 ? 0 : C.gi[i] * (1 - Math.min(1, dt * 4));
-        const espacio = arrima !== undefined || this.apuro && this.vaDelante(jug, i) ? .8 : 2; // se arrima también al de adelante
+        const espacio = arrima !== undefined || jug && this.apuro && this.vaDelante(jug, i) ? .8 : 2; // se arrima también al de adelante
         // modelo de seguimiento (IDM simplificado)
         const ac = 1.7, z = espacio + v * 1.15 + Math.max(0, v * (v - vl) / 4.4), a = clamp(ac * (1 - Math.pow(v / v0, 4)) - (hueco < 999 ? ac * Math.pow(z / Math.max(.3, hueco), 2) : 0), -7, ac);
         C.v[i] = hueco < .4 ? 0 : clamp(v + a * dt, 0, 22);

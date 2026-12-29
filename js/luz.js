@@ -85,29 +85,35 @@ function entorno(forzar) { // recalcula la luz ambiental que da el cielo
 }
 // lluvia: gotas fijas al mundo que se repiten alrededor de la cámara; caen en la tarjeta gráfica
 const lluvia = (() => {
-  const N = 9000, P = new Float32Array(N * 6), K = new Float32Array(N * 2), g = new THREE.BufferGeometry();
+  // cada gota es una tira con grosor: una línea mide siempre un píxel y en pantallas de alta densidad no se ve
+  const N = 20000, P = new Float32Array(N * 12), K = new Float32Array(N * 8), I = new Uint32Array(N * 6), g = new THREE.BufferGeometry();
   for (let i = 0; i < N; i++) {
-    const p = [Math.random(), Math.random(), Math.random()];
-    P.set([...p, ...p], i * 6);
-    K[i * 2 + 1] = 1;
+    const p = [Math.random(), Math.random(), Math.random()], v = i * 4;
+    P.set([...p, ...p, ...p, ...p], i * 12);
+    K.set([0, -1, 0, 1, 1, -1, 1, 1], i * 8); // [cola, costado]
+    I.set([v, v + 1, v + 2, v + 1, v + 3, v + 2], i * 6);
   }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('cola', new THREE.BufferAttribute(K, 1));
+  g.setAttribute('punta', new THREE.BufferAttribute(K, 2));
+  g.setIndex(new THREE.BufferAttribute(I, 1));
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { uT: cu.t, uVel: { value: new THREE.Vector3() }, uLuz: { value: 1 } },
-    vertexShader: `attribute float cola; uniform float uT; uniform vec3 uVel; varying float vA;
+    transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    uniforms: { uT: cu.t, uVel: { value: new THREE.Vector3() }, uLuz: { value: 1 }, uPant: { value: new THREE.Vector2(1280, 720) } },
+    vertexShader: `attribute vec2 punta; uniform float uT; uniform vec3 uVel; uniform vec2 uPant; varying float vA, vL;
       void main(){
         vec3 caja=vec3(36.,26.,36.), cae=vec3(-1.1,-11.-3.*fract(position.x*37.),.5);
         vec3 p=fract(position+(cae*mod(uT,997.)-cameraPosition)/caja)-.5;
         float borde=max(abs(p.x),max(abs(p.y),abs(p.z)))*2.;
         vec3 w=cameraPosition+p*caja; float d=length(p*caja);
-        w-=(cae-uVel)*.030*cola;                     // el trazo sigue la velocidad vista desde la cámara
-        vA=(1.-smoothstep(.75,1.,borde))*smoothstep(.8,2.6,d)*(1.-.6*cola)*(.35+.65*smoothstep(18.,3.,d));
-        gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: 'varying float vA; uniform float uLuz; void main(){ gl_FragColor=vec4(vec3(.72,.80,.88)*uLuz,vA*.42); }',
+        vec4 a=projectionMatrix*viewMatrix*vec4(w,1.), b=projectionMatrix*viewMatrix*vec4(w-(cae-uVel)*.046,1.); // el trazo sigue la velocidad vista desde la cámara
+        vec2 v=(b.xy/b.w-a.xy/a.w)*uPant; float ancho=uPant.y*.0052/d, px=max(ancho,1.3);
+        vA=(1.-smoothstep(.75,1.,borde))*smoothstep(.8,2.6,d)*(1.-.6*punta.x)*(.45+.55*smoothstep(18.,3.,d))*sqrt(ancho/px); vL=punta.y;
+        if(a.w<.2||b.w<.2){ gl_Position=vec4(2.,2.,2.,1.); return; }
+        gl_Position=punta.x>.5?b:a;
+        gl_Position.xy+=vec2(-v.y,v.x)/max(length(v),1e-4)*punta.y*px/uPant*gl_Position.w; }`,
+    fragmentShader: 'varying float vA, vL; uniform float uLuz; void main(){ gl_FragColor=vec4(vec3(.74,.82,.90)*uLuz,vA*(1.-.7*vL*vL)*.62); }',
   });
-  const o = new THREE.LineSegments(g, m);
+  const o = new THREE.Mesh(g, m);
   o.frustumCulled = false;
   o.visible = false;
   esc3.add(o);
@@ -136,7 +142,7 @@ function ambiente() {
   sol.color = noche > .6 ? C(.50, .64, 1) : mz(C(1, .955, .87), C(1, .53, .24), dorado); sol.intensity = noche > .6 ? .10 * (1 - f) : 3.1 * luz * clamp(y * 4 + .12, 0, 1); if (nub > .8) sol.intensity *= .3;
   const B = post.bruma; B.color.copy(mz(bajo, alto, .18)); B.sol.copy(mz(B.color, C(1.25, .92, .62), (1 - noche) * (1 - f) * .55)); B.dir.copy(dir); B.densidad = nie;
   post.exposicion = noche * 1.25 + (1 - noche) * (.60 + dorado * .16); post.saturacion = 1.1 + dorado * .07; post.fuerzaBrillo = .05 + noche * .16; post.calidez = dorado * .5 + (est.clima === 'sol' ? .15 : -.1);
-  ciudad.U.uNoche.value = noche; ciudad.U.uGris.value = clamp((nub - .5) * 3, 0, 1); ciudad.U.uMojado.value = est.clima === 'lluvia' ? 1 : 0; post.mojado = ciudad.U.uMojado.value; ciudad.U.uSol.value.copy(sd); lluvia.visible = est.clima === 'lluvia'; lluvia.material.uniforms.uLuz.value = .10 + .75 * dia;
+  ciudad.U.uNoche.value = noche; ciudad.U.uGris.value = clamp((nub - .5) * 3, 0, 1); ciudad.U.uMojado.value = est.clima === 'lluvia' ? 1 : 0; post.mojado = ciudad.U.uMojado.value; ciudad.U.uSol.value.copy(sd); lluvia.visible = est.clima === 'lluvia'; lluvia.material.uniforms.uLuz.value = .26 + .62 * dia; lluvia.geometry.setDrawRange(0, { baja: 10000, media: 14000 }[est.cal] * 6 || Infinity);
   if (ciudad.luces) ciudad.luces.material.opacity = noche * .95; envSucio = true;
   // la calle recibe también luz rebotada en fachadas y pavimento, que el mapa de entorno no conoce
   luzAmbiente = 1 + dia * (1.25 + dorado * .9);

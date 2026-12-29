@@ -586,7 +586,7 @@ ciudad.emboladores = (() => {
           else if(cod<6.5){ float c=mix(.5,ru(vec3(p.x*620.,p.y*14.,p.z*620.)),1.-smoothstep(.0006,.003,paso)); b*=.45+1.1*c; b=mix(b,b*.4,.5*n1); rug=.86; }
           else if(cod<7.5){ float s=smoothstep(.60,.72,n2*.55+canto*.40+n3*.10); b=mix(b*(.8+.35*n1),vec3(.42,.42,.41),s*.75); met=mix(.55,.85,s); rug=.30+.25*n2; }
           else if(cod<8.5){ b*=.7+.5*n1; rug=.20+.12*n2; }
-          else if(cod<9.5){ float k=diario(gl_FrontFacing?p.xy:vec2(1.-p.x,p.y),floor(p.z+.5)+(gl_FrontFacing?0.:2.),paso); b*=.90+.14*ru(vec3(p.xy*9.,p.z)); b=mix(b,vec3(.035,.036,.040),k); b*=1.-.10*(1.-smoothstep(.0,.03,abs(p.x-.5))); rug=.88; }
+          else if(cod<9.5){ float k=diario(gl_FrontFacing?vec2(1.-p.x,p.y):p.xy,floor(p.z+.5)+(gl_FrontFacing?0.:2.),paso); b*=.90+.14*ru(vec3(p.xy*9.,p.z)); b=mix(b,vec3(.035,.036,.040),k); b*=1.-.10*(1.-smoothstep(.0,.03,abs(p.x-.5))); rug=.88; }
           else if(cod<10.5){ b*=.75+.7*ru(vec3(p.x*70.,p.y*20.,p.z*150.)); rug=.24; }
           else { b*=.82+.22*n2; b=mix(b,vec3(.09,.05,.03),.75*smoothstep(.62,.74,n1)); b=mix(b,b*.35,step(.5,fract(p.y*90.))*step(.3,az(vec3(floor(p.x*160.),floor(p.y*90.),floor(p.z*160.))))*fino); rug=.8; }
           diffuseColor.rgb=b*(1.-uMojado*.28*step(cod,8.5));`)

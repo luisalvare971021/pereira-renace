@@ -42,7 +42,7 @@ class Post {
         for(int i=-3;i<=3;i++){ vec2 u2=uv+uPx*float(i); float d=lin(texture2D(tProf,u2).x), k=exp(-abs(d-c)/(c*.012+.15))*(1.-abs(float(i))*.16); s+=texture2D(tAO,u2).x*k; w+=k; }
         gl_FragColor=vec4(s/w,0.,0.,1.); }`, { ...this.uP, ...u({ tAO: null, uPx: new THREE.Vector2() }) });
     this.mBaja = mat(`uniform sampler2D tA; uniform vec2 uPx; uniform float uUmbral;
-      vec3 q(vec2 o){ return min(texture2D(tA,uv+o*uPx).rgb,vec3(40.)); }
+      vec3 q(vec2 o){ vec3 t=texture2D(tA,uv+o*uPx).rgb; return t.r+t.g+t.b<2e4?min(t,vec3(40.)):vec3(0.); } // un píxel sin valor válido se agrandaba en una estrella
       void main(){ vec3 c=(q(vec2(-1.,-1.))+q(vec2(1.,-1.))+q(vec2(-1.,1.))+q(vec2(1.,1.)))*.125+q(vec2(0.))*.5;
         if(uUmbral>0.){ float m=max(c.r,max(c.g,c.b)); c*=smoothstep(uUmbral,uUmbral*2.2,m); } gl_FragColor=vec4(c,1.); }`, u({ tA: null, uPx: new THREE.Vector2(), uUmbral: 0 }));
     this.mSube = mat(`uniform sampler2D tA,tB; uniform vec2 uPx;
@@ -62,8 +62,9 @@ class Post {
         float mz=max(c.r,c.b); plano*=(1.-smoothstep(.0,.12,(c.g-mz*1.03)/(mz+.0004)))*(1.-smoothstep(90.,160.,d)); // el prado no refleja, tampoco con poca luz
         plano*=smoothstep(.9965,.9995,texture2D(tCol,uv).a); if(plano<.01) return c; // los pisos que no reflejan anotan .99 en el alfa; menos no, porque lo usa el vidrio de los vehículos (personas.js)
         vec3 w=(uInv*vec4(p,1.)).xyz, v=p/d; float charco=smoothstep(.50,.66,mota(w.xz*.33)*.6+mota(w.xz*1.1+7.)*.4), rugoso=mix(.038,.006,charco), g=az(gl_FragCoord.xy);
-        vec3 nn=normalize(alto+rugoso*.3*(vec3(g,fract(g*7.13),fract(g*3.71))*2.-1.)), r=reflect(v,nn);
-        float t=.25+.12*g, paso=.30; vec3 hay=vec3(0.); float si=0.;
+        vec2 onda=vec2(mota(w.xz*7.),mota(w.xz*7.+31.))*2.-1.; // ondulación continua del agua, que se aquieta a lo lejos: al azar por píxel, el reflejo salía punteado
+        vec3 nn=normalize(alto+rugoso*.34*(1.-smoothstep(8.,34.,d))*vec3(onda.x,0.,onda.y)), r=reflect(v,nn);
+        float t=.25+.04*g, paso=.30; vec3 hay=vec3(0.); float si=0.;
         for(int i=0;i<20;i++){
           vec3 q=p+r*t; if(q.z>-.3) break; vec2 u=q.xy/(-q.z)/uProy.xy*.5+.5; if(u.x<0.||u.x>1.||u.y>1.||u.y<0.) break;
           float zq=texture2D(tProf,u).x, falta=-q.z-lin(zq);
@@ -79,6 +80,7 @@ class Post {
       #endif
       void main(){
         vec3 c=texture2D(tCol,uv).rgb; float z=texture2D(tProf,uv).x;
+        if(!(c.r+c.g+c.b<2e4)){ vec2 e=fwidth(uv)*2.; c=texture2D(tCol,uv+e).rgb; if(!(c.r+c.g+c.b<2e4)) c=texture2D(tCol,uv-e*2.).rgb; if(!(c.r+c.g+c.b<2e4)) c=vec3(0.); }
         if(z<.99999){
           vec3 p=pos(uv); float d=length(p);
           #ifdef MOJADO

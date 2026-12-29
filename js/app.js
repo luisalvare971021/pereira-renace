@@ -247,6 +247,7 @@ function cuadroA(t) {
   const alt = c.y - H(c.x, c.z);
   if (lluvia.visible) { // las gotas se ven venir de frente cuando hay velocidad
     const u = lluvia.material.uniforms.uVel.value;
+    lluvia.material.uniforms.uPant.value.set(post.w, post.h);
     const salto = camAntes.distanceTo(c) > 5;
     u.lerp(camAntes.subVectors(c, camAntes).multiplyScalar(salto ? 0 : 1 / dt).clampLength(0, 20), Math.min(1, dt * 6));
   }
