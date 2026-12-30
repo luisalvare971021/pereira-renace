@@ -31,7 +31,7 @@
   const EJE = [2563.6, -50.5, 2713.1, -479.1];
 
   // Esquinas del piso de la Plaza de Bolívar (las mismas de hitos.js).
-  const PLAZA = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]];
+  const PLAZA = PlazaBolivar.ESQUINAS;
 
   const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const largo = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -208,7 +208,7 @@
           if(cl>1.5&&urb>.5&&fract(sem*23.7)>.5){ float e=hw-abs(u)-.34; b=mix(b,vec3(.19,.184,.17)*(.72+.45*g1.r)*mix(1.,.78+.44*g0.g,cerca)*(1.-.4*cob(1.5-abs(fract(v/3.)-.5)*3.,.01,pasoU.y)),(1.-smoothstep(-ar,ar,e))*.85*fin); b*=1.-.4*cob(abs(e),.01,ar)*fin*cerca; }
           // tapas de alcantarilla
           float ct=floor(v/29.), ht=azar(vec2(ct,floor(sem*211.)));
-          if(ht>.42&&dc>7.){ vec2 q=vec2(u-(fract(ht*17.)-.5)*(w-2.6)*.8,(fract(v/29.)-.5)*29.-(fract(ht*71.)-.5)*15.); float r=length(q), cu=max(abs(q.x),abs(q.y));
+          if(ht>.42&&dc>7.&&bit(vM,${M.br}.)<.5){ vec2 q=vec2(u-(fract(ht*17.)-.5)*(w-2.6)*.8,(fract(v/29.)-.5)*29.-(fract(ht*71.)-.5)*15.); float r=length(q), cu=max(abs(q.x),abs(q.y));
             if(cu<1.){ b=mix(b,vec3(.155,.150,.139)*(.66+.6*g0.r),(1.-smoothstep(.56-ar,.56+ar,cu+(g0.a-.5)*.05))*.80);
               float disco=1.-smoothstep(.325-ar,.325+ar,r); vec2 t2=abs(fract(q/.085)-.5); float rel=step(.30,max(t2.x,t2.y))*(1.-smoothstep(5.,14.,vD));
               b=mix(b,vec3(.062,.058,.054)*(.80+.75*rel)*(.75+.5*g0.r),disco); b*=1.-.75*cob(abs(r-.34),.014,ar)-.4*cob(abs(r-.255),.008,ar)*cerca; gMet=disco*.5; gRug=mix(gRug,.55,disco); } }
@@ -402,6 +402,7 @@
         r.b.v.push([r.a, r.L]);
       }
       for (const r of puentes) if (r.viaducto) [[r.a, r.p[0]], [r.b, r.p[r.p.length - 1]]].forEach(([n, q]) => { n.h = nivelEje(eje(...q)[0]); n.fijo = true; });
+      for (const [x, z, h] of Ciudad.nivelesPuente || []) for (const r of puentes) [[r.a, r.p[0]], [r.b, r.p[r.p.length - 1]]].forEach(([n, q]) => { if (Math.hypot(q[0] - x, q[1] - z) < 1.5) { n.h = h; n.fijo = true; } }); // vías altas de grandes.js
       for (let it = 0; it < 300; it++) for (const q of N.values()) if (q.v.length > 1 && !q.fijo) {
         let s = 0, w = 0;
         for (const [o, l] of q.v) { s += o.h / l; w += 1 / l; }
@@ -1214,26 +1215,47 @@
     bordesPuente(t, lt, dentro, alto) {
       const r = t.r, h = r.w / 2, peatonal = r.cl > 3, d = [0, 0, M.br, t.sem];
       const fondo = peatonal ? .45 : 1.5, tipo = peatonal ? T.sendero : T.concreto;
-      let ant = null;
+      // secciones a lo largo; donde empieza o termina el vano atirantado van dos en el mismo sitio, para que el muro del acceso
+      // termine a plomo y no en una rampa por la que se trepe un carro
+      const vano = (x, z) => !!r.viaducto && this.enVano(x, z, -2, 14), cortes = [], campos = ['X', 'Z', 'NX', 'NZ', 'S', 'Y'];
+      const corte = (i, f, at) => cortes.push([...campos.map(k => f ? t[k][i - 1] + (t[k][i] - t[k][i - 1]) * f : t[k][i]), at]);
       t.X.forEach((x, i) => {
-        const z = t.Z[i], nx = t.NX[i], nz = t.NZ[i], s = t.S[i] + t.s0, fila = [];
+        const at = vano(x, t.Z[i]);
+        if (i && cortes[cortes.length - 1][6] !== at) {
+          let a = 0, b = 1;
+          for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (vano(t.X[i - 1] + (x - t.X[i - 1]) * m, t.Z[i - 1] + (t.Z[i] - t.Z[i - 1]) * m) === at) b = m; else a = m; }
+          corte(i, b, !at);
+          corte(i, b, at);
+        }
+        corte(i, 0, at);
+      });
+      let ant = null, antes = null;
+      cortes.forEach(([x, z, nx, nz, S, Y, atirantado]) => {
+        const s = S + t.s0, fila = [], tapa = antes !== null && antes !== atirantado, hondo = atirantado ? .55 : fondo; // allí las vigas, defensas y barandas son de grandes.js
+        antes = atirantado;
         for (const e of [-1, 1]) {
-          const q = [x + nx * h * e, z + nz * h * e], y = alto(t, t.S[i], q[0], q[1], t.Y[i]) + (peatonal ? ALZA - .09 : ALZA);
+          const q = [x + nx * h * e, z + nz * h * e], y = alto(t, S, q[0], q[1], Y) + (peatonal ? ALZA - .09 : ALZA);
           let ala = peatonal ? .12 : .55, muro = peatonal ? 0 : .85;
           const otra = !peatonal && dentro(q[0] + nx * .5 * e, q[1] + nz * .5 * e, t, true);
           const lado = e > 0 ? 1 : 0;
-          if (otra || t.S[i] < t.ini[lado] - 2 || t.L - t.S[i] < t.fin[lado] - 2) muro = 0;
+          if (otra || S < t.ini[lado] - 2 || t.L - S < t.fin[lado] - 2) muro = 0;
           // en el viaducto la losa llega hasta el eje entre las dos calzadas
-          if (r.viaducto && !peatonal) { const l = this.ladoEje(q[0], q[1]), fuera = this.ladoEje(q[0] + nx * e, q[1] + nz * e); if (Math.abs(fuera) < Math.abs(l)) { ala = clamp(Math.abs(l) + .05, .1, 9); muro = Math.min(muro, .25); } }
+          if (r.viaducto && !peatonal) { const l = this.ladoEje(q[0], q[1]), fuera = this.ladoEje(q[0] + nx * e, q[1] + nz * e); if (Math.abs(fuera) < Math.abs(l)) { ala = clamp(Math.abs(l) + .05, .1, 9); muro = Math.min(muro, atirantado ? 0 : .62); } }
+          if (atirantado) muro = Math.min(muro, .22);
           const v = (o, dy, u) => lt.v(x + nx * (h + o) * e, y + dy, z + nz * (h + o) * e, nx * e, .3, nz * e, u, s, 1, tipo, ...d);
           const a = Math.min(ala, .28);
-          fila.push([v(0, 0, 0), v(a * .35, muro, .5), v(a, muro, .5), v(ala, muro ? .1 : muro, 1), v(ala, -.35, 1), v(-h * .35, -fondo, 1), v(-h, -fondo, 1)]);
-          if (peatonal) fila[fila.length - 1].bar = [lt.v(q[0], y, q[1], 0, 1, 0, 0, s, 1, T.baranda, ...d), lt.v(q[0], y + 1.05, q[1], 0, 1, 0, 1.05, s, 1, T.baranda, ...d)];
+          fila.push([v(0, 0, 0), v(a * .35, muro, .5), v(a, muro, .5), v(ala, muro ? .1 : muro, 1), v(ala, -.35, 1), v(-h * .35, -hondo, 1), v(-h, -hondo, 1)]);
+          if (peatonal && !atirantado) fila[fila.length - 1].bar = [lt.v(q[0], y, q[1], 0, 1, 0, 0, s, 1, T.baranda, ...d), lt.v(q[0], y + 1.05, q[1], 0, 1, 0, 1.05, s, 1, T.baranda, ...d)];
         }
         if (ant) fila.forEach((f, e) => {
           const g = ant[e];
+          if (tapa) { // cabeza del muro
+            const m = atirantado ? g : f;
+            for (const k of [[0, 1, 2], [0, 2, 3]]) lt.I.push(m[k[0]], m[k[1]], m[k[2]], m[k[0]], m[k[2]], m[k[1]]);
+            return;
+          }
           for (let j = 1; j < f.length; j++) lt.I.push(g[j - 1], f[j - 1], g[j], g[j], f[j - 1], f[j]);
-          if (f.bar) lt.J.push(g.bar[0], f.bar[0], g.bar[1], g.bar[1], f.bar[0], f.bar[1]);
+          if (f.bar && g.bar) lt.J.push(g.bar[0], f.bar[0], g.bar[1], g.bar[1], f.bar[0], f.bar[1]);
         });
         ant = fila;
       });
@@ -1249,9 +1271,9 @@
     }
 
     // Vano atirantado del viaducto: lo sostienen los pilones de hitos.js, sin pilas intermedias.
-    enVano(x, z) {
+    enVano(x, z, ini = 20, fin = 20) {
       const [ax, az, bx, bz] = EJE, L = Math.hypot(bx - ax, bz - az), s = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L;
-      return s > 20 && s < L - 20 && Math.abs(this.ladoEje(x, z)) < 26;
+      return s > ini && s < L - fin && Math.abs(this.ladoEje(x, z)) < 26;
     }
 
     indexaTableros(tramos) {
@@ -1316,23 +1338,13 @@
         if (!v.has(k)) { const x = cx + (i - .5) * e, z = cz + (j - .5) * e, c = Math.cos(g), s = Math.sin(g); v.set(k, lt.v(x, this.suelo(x, z) + .33, z, ...sueloN(x, z), (x - cx) * c + (z - cz) * s, (z - cz) * c - (x - cx) * s, 80, T.adoquin, 0, 0, 0, .4)); }
         return v.get(k);
       };
-      for (const k of ok) { const i = Math.round(k / 200), j = k - i * 200, a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); lt.I.push(a, c, b, b, c, d); }
+      const tapado = (i, j) => PlazaBolivar.margen(cx + (i - .5) * e, cz + (j - .5) * e) > .4; // ahí el piso lo pone hitos.js
+      for (const k of ok) { const i = Math.round(k / 200), j = k - i * 200; if (tapado(i, j) && tapado(i + 1, j) && tapado(i, j + 1) && tapado(i + 1, j + 1)) continue; const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); lt.I.push(a, c, b, b, c, d); }
     }
 
-    // Luminarias de la Plaza de Bolívar, simuladas como el resto: por el borde interior y alrededor del monumento.
+    // Luminarias dobles de la Plaza de Bolívar, simuladas como el resto. El poste lo modela hitos.js con la plaza; aquí van su luz y su sitio.
     alumbraPlaza(faroles) {
-      const esquinas = PLAZA, estatua = [1719.6, 81.1];
-      const cx = esquinas.reduce((s, p) => s + p[0], 0) / 4, cz = esquinas.reduce((s, p) => s + p[1], 0) / 4;
-      const pon = (x, z, haciaX, haciaZ, e) => faroles.push([x, this.suelo(x, z) + .44, z, Math.atan2(z - haciaZ, haciaX - x), e]);
-      const borde = esquinas.map(([x, z]) => { const l = Math.hypot(cx - x, cz - z); return [x + (cx - x) / l * 9, z + (cz - z) / l * 9]; });
-      borde.forEach((a, i) => {
-        const b = borde[(i + 1) % 4], n = Math.round(largo(a, b) / 24);
-        for (let j = 0; j < n; j++) pon(a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n, cx, cz, .8);
-      });
-      for (let i = 0; i < 4; i++) {
-        const g = .1 + Math.PI / 4 + i * Math.PI / 2;
-        pon(estatua[0] + Math.cos(g) * 16, estatua[1] + Math.sin(g) * 16, ...estatua, .8);
-      }
+      for (const [x, z, haciaX, haciaZ] of PlazaBolivar.faroles()) faroles.push([x, PlazaBolivar.altura(x, z), z, Math.atan2(z - haciaZ, haciaX - x), .8, 'doble']);
     }
 
     // ---- luminarias, semáforos y mapa de luz
@@ -1345,7 +1357,7 @@
         let e = r.uni ? 1 : t.sem > .5 ? 1 : -1;
         for (let s = Math.max(5, t.ini[1] + 2); s < t.L - Math.max(3, t.fin[1]); s += paso) {
           if (r.cl === 0 && !r.uni) e = -e;
-          const q = this.enTramo(t, s, e * (h + .45)), y = r.br ? q[2] + ALZA : this.suelo(q[0], q[1]) + ANDEN;
+          const q = this.enTramo(t, s, e * (h + (r.viaducto ? 1.05 : .45))), y = r.br ? q[2] + ALZA : this.suelo(q[0], q[1]) + ANDEN;
           if (dentro(q[0], q[1], t, undefined, .2) || (!r.br && this.edificioEn && this.cel && this.edificioEn(q[0], q[1]) >= 0)) continue;
           if (!r.br && !this.hayAnden(t, s, e)) continue;
           if ([t.b0, t.b1].some(b => b?.zona === 1 && Math.abs((b.e ? t.L - s : s) - b.d - 2) < 2)) { s += 4 - paso; continue; } // frente a la cebra no
@@ -1356,7 +1368,7 @@
       }
       this.alumbraPlaza(faroles);
       this.faroles = faroles;
-      const cabeza = f => { const a = 1.9 * f[4]; return [f[0] + Math.cos(f[3]) * a, f[1] + 8.02 * f[4], f[2] - Math.sin(f[3]) * a]; };
+      const cabeza = (f, lado = 1) => { const a = 1.9 * f[4] * lado; return [f[0] + Math.cos(f[3]) * a, f[1] + (f[5] ? 6.12 : 8.02 * f[4]), f[2] - Math.sin(f[3]) * a]; };
 
       // mapa de luz visto desde arriba (R) y lecho de los ríos (G)
       const { hx, hz } = this.m, W = Math.min(typeof tacto === 'object' && tacto.deMano ? 2048 : 3072, ren.capabilities.maxTextureSize), k = W / (2 * hx), A = Math.round(2 * hz * k);
@@ -1376,12 +1388,17 @@
         const R = 26 * f[4];
         c.drawImage(sello, (q[0] + hx - R) * k, (q[2] + hz - R) * k, 2 * R * k, 2 * R * k);
       }
+      for (const [u, v, R] of [[12, 0, 34], [32, 4, 30]]) { // reflectores de las astas, que alumbran la estatua y la explanada
+        const p = PlazaBolivar.mundo(u, v);
+        c.drawImage(sello, (p[0] + hx - R) * k, (p[1] + hz - R) * k, 2 * R * k, 2 * R * k);
+      }
       c.lineJoin = c.lineCap = 'round';
       for (const [w, a] of [[30, 70], [24, 90], [17, 95]]) {
         c.strokeStyle = `rgb(0,${a},0)`;
         c.lineWidth = w * k;
         for (const r of this.rios) if (r.w > 8) { c.beginPath(); r.p.forEach((p, i) => c[i ? 'lineTo' : 'moveTo']((p[0] + hx) * k, (p[1] + hz) * k)); c.stroke(); }
       }
+      for (const [x, z, R] of [...Ciudad.parques.luces(), ...Ciudad.grandes.luces]) c.drawImage(sello, (x + hx - R) * k, (z + hz - R) * k, 2 * R * k, 2 * R * k); // faroles de los parques (js/parques.js)
       const px = c.getImageData(0, 0, W, A).data, rg = new Uint8Array(W * A * 2);
       for (let i = 0; i < W * A; i++) { rg[i * 2] = px[i * 4]; rg[i * 2 + 1] = px[i * 4 + 1]; }
       const mapa = new THREE.DataTexture(rg, W, A, THREE.RGFormat);
@@ -1411,14 +1428,14 @@
       const concreto = new Set();
       for (const t of calles) for (const f of t.postes || []) concreto.add(f);
       this.postes = this.capa('alumbrado', new THREE.Group());
-      const metal = new Cercanos(poste, matPoste, faroles.filter(f => !concreto.has(f)), 520, 900);
+      const metal = new Cercanos(poste, matPoste, faroles.filter(f => !concreto.has(f) && !f[5]), 520, 900);
       metal.castShadow = true;
       this.postes.add(metal);
       this.matPoste = matPoste;
 
       // destello lejano: tamaño físico con mínimo en píxeles, y energía que baja con el área
       const P = [];
-      for (const f of faroles) P.push(...cabeza(f));
+      for (const f of faroles) P.push(...cabeza(f), ...(f[5] ? cabeza(f, -1) : []));
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
       const m = new THREE.ShaderMaterial({

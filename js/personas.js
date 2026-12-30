@@ -8,7 +8,7 @@
 const gentio = (() => {
   const CLAVE = 'pereira-renace.persona', JUGADORES = { sara: 'Sara', andres: 'Andrés', laura: 'Laura', mateo: 'Mateo' };
   const VIVA = 8000;                                  // desde esta fila, la pose está en la textura que se escribe cada cuadro
-  const CAPAS = 23, ANCHOV = 1024, ALTOV = 416, ANCHOI = 1024, ALTOI = 1760, VIVAS = 18; // caben los cuatro jugadores con todos sus trajes
+  const CAPAS = 23, ANCHOV = 1024, ALTOV = 416, ANCHOI = 1024, ALTOI = 1760, ALTOP = 1800, VIVAS = 18; // caben los cuatro jugadores con todos sus trajes
   const TOPE = [18, 110, 900], TRI = [6380, 1900, 520], TOPE_SOMBRA = 60, TOPE_VIDRIO = 60;
   const poco = tacto.deMano;                          // teléfono o tableta: menos personas y textura a la mitad
   const yo = { listo: false, falla: null, elegida: null, tipos: {}, tiempos: {} };
@@ -36,7 +36,7 @@ const gentio = (() => {
       vec3 p=(vec3(float(A.r&65535u),float(A.r>>16),float(A.g&65535u))-32768.)/16384., n=normalize(bytes(nivel==0?D.g:nivel==1?D.b:D.a));
       float acc=float((A.g>>20)&1u);
       vPu=vec4(float(A.b&65535u)/65535.,float(A.b>>16)/65535.*(acc>.5?.5:1.),acc>.5?uAcc:floor((iT.w+.5)*.25),float((A.g>>16)&15u));
-      int banderas=int(iC.w+.5);
+      int banderas=int(floor(iC.w+.5)); float mirada=(iC.w-float(banderas))*2.6; // la fracción lleva cuánto voltea la cabeza, a la izquierda
       ivec4 B=ivec4(int(A.a&255u),int((A.a>>8)&255u),int((A.a>>16)&255u),int(A.a>>24));
       vec4 W=vec4(float(D.r&255u),float((D.r>>8)&255u),float((D.r>>16)&255u),float(D.r>>24))/255.;
       if((banderas&1)==1){                              // vista de primera persona: la cabeza y el cuello de la ropa se recogen en el pecho
@@ -50,6 +50,15 @@ const gentio = (() => {
         X+=hilo(B[j],0,f0)*W[j]*(1.-mz); Y+=hilo(B[j],1,f0)*W[j]*(1.-mz); Z+=hilo(B[j],2,f0)*W[j]*(1.-mz);
         if(mz>.004){ X+=hilo(B[j],0,f1)*W[j]*mz; Y+=hilo(B[j],1,f1)*W[j]*mz; Z+=hilo(B[j],2,f1)*W[j]*mz; } }
       P=vec3(dot(X,vec4(p,1.)),dot(Y,vec4(p,1.)),dot(Z,vec4(p,1.)))*iP.w; N=vec3(dot(X.xyz,n),dot(Y.xyz,n),dot(Z.xyz,n));
+      if(nivel<2&&abs(mirada)>.02){                     // el cuello acompaña y la cabeza completa el giro
+        float k=0.; for(int j=0;j<4;j++) k+=B[j]==5?W[j]:B[j]==4?W[j]*.4:0.;
+        if(k>.01){
+          vec4 q=vec4(0.,1.47,-.02,1.); vec2 o=vec2(dot(hilo(4,0,f0),q),dot(hilo(4,2,f0),q));
+          if(mz>.004) o=mix(o,vec2(dot(hilo(4,0,f1),q),dot(hilo(4,2,f1),q)),mz);
+          o*=iP.w; float c=cos(mirada*k), s=sin(mirada*k); vec2 a=P.xz-o;
+          P.xz=o+vec2(a.x*c+a.y*s,a.y*c-a.x*s); N.xz=vec2(N.x*c+N.z*s,N.z*c-N.x*s);
+        }
+      }
       vAl=P.y;
       #ifdef TRAS_VIDRIO
       { float c=cos(iR.z), s=sin(iR.z), z=uSol.x*iR.x+uSol.z*iR.y; vLo=P+iV.xyz; vSe=vec4(uSol.x*iR.y-uSol.z*iR.x,uSol.y*c+z*s,z*c-uSol.y*s,iV.w); }
@@ -222,7 +231,7 @@ const gentio = (() => {
       gl.texParameteri(tipo, gl.TEXTURE_MAG_FILTER, capas ? gl.LINEAR : gl.NEAREST);
       return t;
     };
-    const T2 = gl.TEXTURE_2D, L = poco ? 256 : 512, n = { ver: suelta(T2, ANCHOV, ALTOV + cabinas.FILAS_V, gl.RGBA32UI), ind: suelta(T2, ANCHOI, ALTOI + cabinas.FILAS_I, gl.R16UI), pose: suelta(T2, 144, 1640, gl.RGBA32F), piel: suelta(gl.TEXTURE_2D_ARRAY, L, L * 2, gl.SRGB8_ALPHA8, CAPAS, Math.log2(L * 2) + 1) };
+    const T2 = gl.TEXTURE_2D, L = poco ? 256 : 512, n = { ver: suelta(T2, ANCHOV, ALTOV + cabinas.FILAS_V, gl.RGBA32UI), ind: suelta(T2, ANCHOI, ALTOI + cabinas.FILAS_I, gl.R16UI), pose: suelta(T2, 144, ALTOP, gl.RGBA32F), piel: suelta(gl.TEXTURE_2D_ARRAY, L, L * 2, gl.SRGB8_ALPHA8, CAPAS, Math.log2(L * 2) + 1) };
     const an = gl.getExtension('EXT_texture_filter_anisotropic');
     if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(poco ? 2 : 4, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     const e = gl.getError();
@@ -688,7 +697,7 @@ const gentio = (() => {
     if (o.mira) mira(G, o.mira, 0);
     const d = o.ojo ? resta(o.ojo, ojos(G, e)) : resta(o.cadera, lugar(G, 0));
     mueve(G, TODO, ...d);
-    const manos = (o.manos || enAro(o.aro, o.giro)).map(([P, tubo], i) => { const l = i ? -1 : 1; return [P, tubo, o.aro ? [-l * .34, -Math.sin(o.aro.inclina), Math.cos(o.aro.inclina)] : [-l * .10, -.34, 1]]; }); // en el timón, los dedos rodean el aro por delante
+    const manos = (o.manos || enAro(o.aro, o.giro)).map(([P, tubo, sale], i) => { const l = i ? -1 : 1; return [P, tubo, sale || o.aro && [-l * .34, -Math.sin(o.aro.inclina), Math.cos(o.aro.inclina)] || (o.aro ? [-l * .34, -Math.sin(o.aro.inclina), Math.cos(o.aro.inclina)] : [-l * .10, -.34, 1])]; }); // en el timón, los dedos rodean el aro por delante
     // si los brazos no alcanzan, el cuerpo ayuda: se voltea hacia el lado que falta y se inclina hacia adelante
     for (let k = 0; k < 3; k++) {
       const [a, b] = manos.map((m, i) => alcance(G, i ? 12 : 7, marcoMano(i ? -1 : 1, e, ...m).T) + .012);
@@ -701,7 +710,7 @@ const gentio = (() => {
     }
     [1, -1].forEach((l, i) => {
       const [px, py, pz, inc] = o.pies[i], a = i ? 20 : 16;
-      dobla(G, a, a + 1, a + 2, [px, py, pz], [l * (o.abre || .1), o.sube ?? .6, 1]);
+      dobla(G, a, a + 1, a + 2, [px, py, pz], [l * (o.abres ? o.abres[i] : o.abre || .1), o.sube ?? .6, 1]);
       const ci = Math.cos(inc), si = Math.sin(inc); // inc: punta hacia arriba
       orienta(G, a + 2, [0, -ci, si], [l * .16, si, ci]);
       const [P, tubo, sale] = manos[i], polo = o.aro ? [l, -.6, -.3] : [l * (o.codo ?? .7), -.6, -.9], b = i ? 12 : 7;
@@ -727,10 +736,30 @@ const gentio = (() => {
     return VIVA + k;
   }
 
+  // ---- lo que la gente lleva en la mano derecha: 1 mira el celular, 2 habla por él, 3 carga una bolsa, 4 sostiene el paraguas.
+  // Se hornea sobre el paso de cada esqueleto, con dos filas más para quien está quieto
+  const PASO_CON = { f: 'camina', m: 'camina2' }, CON = {}, MANO = new Float32Array(VIVA * 3); // MANO: dónde queda lo que se agarra, por fila
+  const CELULAR = 1, LLAMADA = 2, BOLSA = 3, PARAGUAS = 4;
+  function poseCon(e, v, j, G, fila) {
+    const s = PERSONAS.esq[e].clips, clip = PASO_CON[e], n = PERSONAS.clips[s][clip][1], P = pose();
+    if (j < n) muestra(P, s, clip, j / n); else muestra(P, s, 'quieto', (j - n) * .5);
+    PERSONAS.globales(P.q, 0, P.t, 0, e, G);
+    const pecho = lugar(G, 3), hombro = lugar(G, 12), m = lugar(G, 14);
+    if (v === CELULAR) mira(G, -.06, .52);
+    if (v === LLAMADA) mira(G, 0, .10);
+    const oido = lugar(G, 5);
+    const [T, tubo, sale, polo] = v === CELULAR ? [suma(pecho, [-.055, -.01, .295]), [0, .70, .70], [1, .10, 0], [-.55, -1, -.30]]
+      : v === LLAMADA ? [suma(oido, [-.112, .035, .050]), [.10, .90, -.36], [0, .45, .90], [-.80, -1, .30]]
+        : v === BOLSA ? [[hombro[0] - .055, hombro[1] - .585, hombro[2] + .03 + (m[2] - hombro[2]) * .35], [0, .05, 1], [0, -1, 0], [-.35, -.2, -1]]
+          : [suma(pecho, [-.17, -.085, .235]), [.10, .97, -.20], [.6, 0, .8], [-.60, -1, -.40]];
+    agarra(G, -1, e, marcoMano(-1, e, T, tubo, sale), polo);
+    MANO.set(T, fila * 3);
+    return G;
+  }
   // ---- poses de todos los clips, horneadas una vez. Tres poses más por esqueleto: en moto, en moto con el pie abajo y al timón
   const BASE = {}, EXTRA = {};
   async function horneaPoses(e) {
-    const E = PERSONAS.esq[e], A = PERSONAS.poses(E.clips), extra = e === 'n' ? 0 : 3, N = A.n + extra, G = new Float32Array(288);
+    const E = PERSONAS.esq[e], A = PERSONAS.poses(E.clips), con = e === 'n' ? 0 : PERSONAS.clips[E.clips][PASO_CON[e]][1] + 2, extra = e === 'n' ? 0 : 3 + con * 4, N = A.n + extra, G = new Float32Array(288);
     BASE[e] = Object.values(BASE).length ? yo.filas : 0;
     EXTRA[e] = BASE[e] + A.n;
     yo.filas = BASE[e] + N + N % 2;
@@ -738,7 +767,8 @@ const gentio = (() => {
       const h = Math.min(120, N - f), S = new Float32Array((h + h % 2) * 288);
       for (let i = 0; i < h; i++) {
         if (f + i < A.n) PERSONAS.globales(A.q, (f + i) * 96, A.t, (f + i) * 3, e, G);
-        else poseSentada(e, [MOTO_TRAFICO(0), MOTO_TRAFICO(1), SEDAN][f + i - A.n], G);
+        else if (f + i < A.n + 3) poseSentada(e, [MOTO_TRAFICO(0), MOTO_TRAFICO(1), SEDAN][f + i - A.n], G);
+        else { const q = f + i - A.n - 3; poseCon(e, 1 + Math.floor(q / con), q % con, G, BASE[e] + f + i); }
         for (let b = 0; b < 24; b++) PERSONAS._x(G, b * 12, E.inv, b * 12, S, i * 288 + b * 12);
         pisada(BASE[e] + f + i, G, e);
         if (f + i === A.n + 2) ponTimon(S, i * 288, 0, SEDAN.aro.y, SEDAN.aro.z, 1, SEDAN.aro.inclina, 0);
@@ -746,6 +776,22 @@ const gentio = (() => {
       escribe(gl.TEXTURE_2D, tex.n.pose, 4, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, (BASE[e] + f) >> 1, 144, (h + h % 2) >> 1, gl.RGBA, gl.FLOAT, S));
       await respira();
     }
+    if (con) CON[e] = [null, ...[0, 1, 2, 3].map(v => ({ i0: EXTRA[e] + 3 + v * con, n: con - 2 }))];
+  }
+  // Sentados en una banca cuyo asiento queda a alto metros del piso: dos posturas para descansar y dos para mirar el celular
+  const ASIENTO = { f: ALTOP * 2 - 8, m: ALTOP * 2 - 4 };
+  function horneaAsientos(alto) {
+    const S = new Float32Array(8 * 288), G = new Float32Array(288), y = alto / .955 + .085;
+    ['f', 'm'].forEach((e, k) => {
+      for (let v = 0; v < 4; v++) {
+        const o = k * 4 + v, fila = ASIENTO[e] + v, cel = v > 1, mano = l => [[l * .13, y + .072 - (v & 1) * .008, .235 + (v & 1) * .075 + (l > 0 ? .02 : 0)], [1, 0, l * -.25], [-l * .10, -.20, 1]];
+        poseSentada(e, { cadera: [0, y, -.03], tronco: cel ? .10 + (v & 1) * .05 : .02 + (v & 1) * .13, curva: cel ? .18 : .10, pies: [[.11, .10, .40 + (v & 1) * .05, 0], [-.12, .10, .36, 0]], abre: .16, manos: [mano(1), cel ? [[-.05, y + .37 + (v & 1) * .015, .285], [0, .62, .78], [1, .10, 0]] : mano(-1)], codo: .5, ca: cel ? .50 : .02 }, G);
+        for (let b = 0; b < 24; b++) PERSONAS._x(G, b * 12, PERSONAS.esq[e].inv, b * 12, S, o * 288 + b * 12);
+        pisada(fila, G, e);
+        if (cel) MANO.set([-.05, y + .37 + (v & 1) * .015, .285], fila * 3);
+      }
+    });
+    escribe(gl.TEXTURE_2D, tex.n.pose, 4, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, ASIENTO.f >> 1, 144, 4, gl.RGBA, gl.FLOAT, S));
   }
   const MOTO_TRAFICO = para => ({ cadera: [0, .86, -.24], tronco: .20, curva: .10, pies: [para ? [.33, .10, .06, .02] : [.185, .43, .06, .05], [-.185, .43, .06, .05]], abre: .30, manos: [1, -1].map(l => [[l * .305, 1.012, .320], [.28, l * .04, l * -.10]]), codo: .75 }); // el manubrio es el de FORMAS[MOTO], en movimiento.js
   // Fila de la textura para un clip en la fase u (0 a 1), con el cuadro siguiente y la fracción en _f
@@ -757,6 +803,16 @@ const gentio = (() => {
     _f[2] = f - a;
     return _f;
   }
+  // Lo mismo para quien lleva algo en la mano; a: una entrada de CON
+  const cuadroCon = (a, u) => {
+    const f = (u - Math.floor(u)) * a.n, k = Math.min(a.n - 1, Math.floor(f));
+    _f[0] = a.i0 + k;
+    _f[1] = a.i0 + (k + 1) % a.n;
+    _f[2] = f - k;
+    return _f;
+  };
+  const cuadroConQuieto = (a, t) => { _f[0] = a.i0 + a.n; _f[1] = _f[0] + 1; _f[2] = .5 - .5 * Math.cos(t * 1.1); return _f; };
+  const unaFila = f => (f[2] > .5 ? f[1] : f[0]);
   const dura = (e, clip) => { const C = PERSONAS.clips[PERSONAS.esq[e].clips][clip]; return C[1] / C[2]; };
 
   // ================================================================ lotes
@@ -810,7 +866,7 @@ const gentio = (() => {
     V.lim = baja ? [poco ? 3.2 : 4.5, 13] : est.cal === 'alta' ? [12, 36] : [9, 27];
     V.lejos = baja ? 92 : 1e9;
     V.sombra = baja || ciudad.U.uNoche.value > .6 ? 0 : est.cal === 'alta' ? 34 : 24;
-    V.dt = Math.min(.06, (performance.now() - (V.t || 0)) / 1000);
+    V.dt = clamp((performance.now() - (V.t || 0)) / 1000, 0, .06);
     V.t = performance.now();
     cubre = velo?.classList.contains('on') ? cubre || V.t : 0;
     const f = clamp(sol.intensity / 2.6, 0, 1);
@@ -829,6 +885,7 @@ const gentio = (() => {
   // Dibuja a una persona. p: { x, y, z, s, c, pz, px, esc, f: [fila0, fila1, mezcla], tinte, banderas, piso }
   const BLANCO = [1, 1, 1];
   function dibuja(t, d, p, f, tinte = BLANCO, banderas = 0) {
+    if (p.gi) banderas += clamp(p.gi / 2.6, -.48, .48);
     const k = d * vista.k;
     let n = k < vista.lim[0] ? 0 : k < vista.lim[1] ? 1 : 2;
     while (n < 3 && !mallas[n].pon(t, n, !n && p.ind || t.ind[n], p.x, p.y, p.z, p.s, p.c, p.pz || 0, p.px || 0, p.esc || 1, f[0], f[1], f[2], tinte[0], tinte[1], tinte[2], banderas, p.vela)) n++;
@@ -992,13 +1049,14 @@ const gentio = (() => {
   yo.camina = dt => { try { return camina(dt); } catch (e) { return cae(e); } };
   yo.peaton = (i, r, Y, d, dt) => { try { return peaton(i, r, Y, d, dt); } catch (e) { return cae(e); } };
   yo.personaje = (q, clave, dt, habla, mirar) => { try { return personaje(q, clave, dt, habla, mirar); } catch (e) { return cae(e); } };
-  yo.monta = (azar, x, y, z, s, c, p, d, v) => { try { return monta(azar, x, y, z, s, c, p, d, v); } catch (e) { return cae(e); } };
-  yo.maneja = (azar, tipo, x, y, z, s, c, p, d) => { try { maneja(azar, tipo, x, y, z, s, c, p, d); } catch (e) { cae(e); } };
+  yo.monta = (azar, x, y, z, s, c, p, d, v, inclina) => { try { return monta(azar, x, y, z, s, c, p, d, v, inclina); } catch (e) { return cae(e); } };
+  yo.maneja = (azar, tipo, x, y, z, s, c, p, d, cab, lad) => { try { maneja(azar, tipo, x, y, z, s, c, p, d, cab, lad); } catch (e) { cae(e); } };
   yo.interior = (azar, tipo, x, y, z, s, c, p, d, conGente) => { try { interiorSolo(azar, tipo, x, y, z, s, c, p, d, conGente); } catch (e) { cae(e); } };
   function cierra() {
     const como = `${!!est.juego}${!!est.andar}`;
     if (como !== visto) { visto = como; J.pide = ''; reparte(); }
     abre();
+    Propios.pinta(vacio);
     cuadroJugador();
     renueva();
     cuadroQuietos();
@@ -1037,14 +1095,14 @@ const gentio = (() => {
   // Paso a paso a pie. Lo llama el modelo de bici.js; devuelve falso si todavía va la figura anterior
   const camina = dt => {
     if (!yo.listo || !J.tipo) return false;
-    const v = Math.abs(B.v), s = J.tipo.s, C = PERSONAS.clips[s], a = s === 'f' ? 'camina' : 'camina2', k = clamp((v - 2.25) / .9, 0, 1), va = (x, y, r) => x + (y - x) * (1 - Math.exp(-dt * r));
+    const v = Math.abs(B.v), s = J.tipo.s, C = PERSONAS.clips[s], a = s === 'f' ? 'camina' : 'camina2', k = clamp((v - 2.25) / .9, 0, 1), va = (x, y, r) => x + (y - x) * (1 - Math.exp(-dt * r)), enPiso = Marcha.pie.fase === 'suelo' || Marcha.pie.fase === 'toma';
     J.anda = va(J.anda, clamp(v / .55, 0, 1), v > .1 ? 9 : 10);
     J.corre = va(J.corre, k * k * (3 - 2 * k), 7);
     J.labor = va(J.labor, controlJuego.accion && v < .3 ? 1 : 0, 6);
     J.giro = va(J.giro, clamp(B.dobla || 0, -1.4, 1.4), 7);
     // al apurar el paso crecen por igual la zancada y la cadencia
     J.kA = clamp(Math.sqrt(v / TRANCO[s][a]), .7, 1.26);
-    J.kC = clamp(Math.sqrt(v / TRANCO[s].corre), .85, 1.42);
+    J.kC = clamp(Math.sqrt(v / TRANCO[s].corre), .85, 1.46);
     const zancada = talla(J.tipo) * ((TRANCO[s][a] * C[a][1] / C[a][2] * J.kA) * (1 - J.corre) + (TRANCO[s].corre * C.corre[1] / C.corre[2] * J.kC) * J.corre), antes = Math.floor(J.ciclo * 2 + .5);
     if (v < .06) J.parte = true;
     else if (J.parte) { // arranca con el pie que va en el aire o el que quedó atrás; el otro ya está apoyado
@@ -1055,9 +1113,14 @@ const gentio = (() => {
     const l = Math.hypot(B.x - J.bx, B.z - J.bz);
     J.bx = B.x;
     J.bz = B.z;
-    J.ciclo += (l < 1 ? l : v * dt) / zancada;
+    if (enPiso) {
+      let r = 1;
+      const e = clamp((v - 3.7) / 2, 0, 1) * J.corre;
+      if (e > .01) { pisa(J.tipo, 'corre', J.ciclo + PASO[s].corre, _p2); r = 1 / (1 + .95 * e * (1 - Math.max(..._p2))); } // esprintando se alarga el vuelo entre un pie y otro, no el paso apoyado: la cadencia queda humana
+      J.ciclo += (l < 1 ? l : v * dt) / zancada * r;
+    }
     J.t += dt;
-    if (v > .4 && Math.floor(J.ciclo * 2 + .5) !== antes) sonido.paso(B.v);
+    if (enPiso && v > .4 && Math.floor(J.ciclo * 2 + .5) !== antes) sonido.paso(B.v);
     return true;
   };
   // velocidad de cada paso medida en la suela apoyada (m/s, a tamaño original)
@@ -1074,6 +1137,16 @@ const gentio = (() => {
   function posaAPie(t, dt) {
     const s = t.s, G = J.G, a = s === 'f' ? 'camina' : 'camina2', va = (x, y, r) => x + (y - x) * (1 - Math.exp(-dt * r));
     J.P = J.P || pose(); J.W = J.W || pose(); J.R = J.R || pose();
+    if (Cuerpo.cuadro(J, t, dt)) { // en el aire, rodando o trepando, la pose es de cuerpo.js
+      Cuerpo.posa();
+      J.giro = 0;
+      const [gi, ca] = Cuerpo.mirada(0, 0);
+      J.gi = va(J.gi, gi * .5, 5);
+      J.ca = va(J.ca, ca * .5, 5);
+      if (Marcha.pie.fase !== 'rueda') mira(G, J.gi * rad, J.ca * rad);
+      Cuerpo.funde();
+      return G;
+    }
     const siembra = est.juego && juego.actual && juego.actual.m.pasos[juego.actual.i]?.t === 'siembra';
     muestra(J.P, s, 'quieto', J.t / dura(t.e, 'quieto'));
     J.oye = va(J.oye || 0, Marcha.enfoca ? 1 : 0, 3);
@@ -1085,18 +1158,20 @@ const gentio = (() => {
     }
     if (J.labor > .003) junta(J.P, muestra(J.R, s, siembra ? 'agachado' : 'trabaja', J.t / dura(t.e, siembra ? 'agachado' : 'trabaja')), J.labor);
     PERSONAS.globales(J.P.q, 0, J.P.t, 0, t.e, G);
-    // al doblar se inclina hacia adentro
-    if (Math.abs(J.giro) > .01) gira(G, TODO, eje([0, 0, 1], -J.giro * .075 * J.anda * (1 + J.corre)), [0, 0, 0]);
+    Cuerpo.marcha();
     // zancada más larga y pies sobre la pendiente
     const k = 1 + ((J.kA * (1 - J.corre) + J.kC * J.corre || 1) - 1) * J.anda, p = Math.tan(B.cabeceo || 0), baja = Math.max(0, k - 1) * .09 * J.anda + Math.min(.1, Math.abs(p) * .13) * J.anda;
-    planta(t, G, k, p, baja, dt);
+    planta(t, G, k, p, baja, dt, Cuerpo.suma);
     // la mirada: hacia donde apunta la cámara, o a la persona con quien se habla
     const F = Marcha.enfoca && Marcha.foco;
     let gi = F ? vira(Math.atan2(F.x - B.x, F.z - B.z) / rad - B.g) : vira(Marcha.cg - B.g), ca = F ? 0 : clamp((Marcha.ci - 12) * .35, -14, 16);
     if (Math.abs(gi) > 115) gi = 0;
-    J.gi = va(J.gi, clamp(gi, -62, 62) * (1 - J.labor), 5);
+    if (!F) [gi, ca] = Cuerpo.mirada(gi, ca);
+    J.gi = va(J.gi, clamp(gi, -66, 66) * (1 - J.labor), 5);
     J.ca = va(J.ca, ca * (1 - J.labor), 5);
+    Cuerpo.encima();
     mira(G, J.gi * rad, J.ca * rad);
+    Cuerpo.funde();
     return G;
   }
   // ---- pies plantados: mientras una suela toca el piso no se mueve de su sitio, y la diferencia con la animación se deshace en el aire.
@@ -1123,7 +1198,7 @@ const gentio = (() => {
     return r;
   }
   const _p1 = [0, 0, 0, 0, 0, 0], _p2 = [0, 0, 0, 0, 0, 0];
-  function planta(t, G, k, p, baja, dt) {
+  function planta(t, G, k, p, baja, dt, cuerpo) {
     const C0 = Marcha.M.g.position, e = talla(t), g = B.g * rad, s = Math.sin(g), c = Math.cos(g), z0 = G[11] * .5, E = Marcha.entorno, U = t.suela;
     const nuevo = nCuadro - (J.nPies || -9) > 2 || Math.hypot(C0.x - J.px, C0.z - J.pz) > 1.2 || J.suela !== U, quieto = Math.abs(B.v) < .15 && J.anda < .6;
     J.nPies = nCuadro; J.px = C0.x; J.pz = C0.z; J.suela = U;
@@ -1134,14 +1209,13 @@ const gentio = (() => {
       pisa(t, a, J.ciclo + PASO[t.s][a], _p1);
       if (J.corre > .01) { pisa(t, 'corre', J.ciclo + PASO[t.s].corre, _p2); for (let j = 0; j < 6; j++) _p1[j] += (_p2[j] - _p1[j]) * J.corre; }
     }
-    let falta = 0;
     const L = PIES.map((S, i) => {
       const h = S.h, o = lugar(G, h + 2), [x, y] = ejesDe(G, h + 2), P = suela(G, U, i), dz = (k - 1) * (o[2] - z0), bajo = Math.min(P[0][1], P[1][1], P[2][1]);
       const alto = enW ? Math.max(0, Math.min(...suela(_G, U, i).map(q => q[1]))) * J.anda : Math.max(0, bajo);
       let dy = alto - bajo;
       o[2] += dz;
       const W = P.map(q => [(q[0] * c + (q[2] + dz) * s) * e + C0.x, (-q[0] * s + (q[2] + dz) * c) * e + C0.z]), ax = (o[0] * c + o[2] * s) * e + C0.x, az = (-o[0] * s + o[2] * c) * e + C0.z, psi = Math.atan2(W[2][0] - W[0][0], W[2][1] - W[0][1]);
-      const w = P.map((q, j) => (1 - suaveza(.007, .018, q[1] + dy)) * (1 - marcha) + _p1[i * 3 + j] * marcha), n = w[0] + w[1] + w[2] || 1, C = nuevo || S.paso ? 0 : Math.max(...w), afloja = Math.exp(-dt * 11);
+      const w = P.map((q, j) => (1 - suaveza(.007, .018, q[1] + dy)) * (1 - marcha) + _p1[i * 3 + j] * marcha), n = w[0] + w[1] + w[2] || 1, C = nuevo || S.paso ? 0 : suaveza(.10 * marcha, 1 - .48 * marcha, Math.max(...w)), afloja = Math.exp(-dt * 11);
       const vuela = Math.max(alto, .013 * marcha) * (1 - C); // el pie apoyado queda a ras; el que pasa no roza
       dy = vuela - bajo;
       let sube = 0;
@@ -1172,12 +1246,22 @@ const gentio = (() => {
       S.piso = nuevo ? meta : S.piso + (meta - S.piso) * (1 - Math.exp(-dt * (C > .5 ? 40 : 18))); // cuánto se aparta de la pendiente general
       const zf = ((ax + S.x - C0.x) * s + (az + S.z - C0.z) * c) / e;
       const T = [((ax + S.x - C0.x) * c - (az + S.z - C0.z) * s) / e, o[1] + dy + sube + zf * p + S.piso / e + (o[1] - bajo) * (Math.sqrt(1 + p * p) - 1), zf];
-      // cuánto debe bajar la cadera para que esta pierna alcance
-      const H = lugar(G, h), K = lugar(G, h + 1), l = (largo(resta(K, H)) + largo(resta(lugar(G, h + 2), K))) * .997, d2 = (T[0] - H[0]) ** 2 + (T[2] - H[2]) ** 2;
-      falta = Math.max(falta, H[1] - T[1] - Math.sqrt(Math.max(.05, l * l - d2)));
       return [T, x, y, ca, sa];
     });
-    const meta = Math.max(baja, Math.min(falta, .26 - .16 * marcha));
+    // el cuerpo se inclina o se recuesta en una pierna con los pies ya puestos en su sitio
+    if (cuerpo) {
+      baja += cuerpo.baja;
+      if (Math.abs(cuerpo.pitch) > .002) gira(G, TODO, eje([1, 0, 0], cuerpo.pitch), [0, 0, 0]);
+      if (Math.abs(cuerpo.roll) > .002) gira(G, TODO, eje([0, 0, 1], -cuerpo.roll), [0, 0, 0]);
+      if (cuerpo.dx) mueve(G, TODO, cuerpo.dx, 0, 0);
+    }
+    // cuánto debe bajar la cadera para que las piernas alcancen
+    let falta = 0;
+    PIES.forEach(({ h }, i) => {
+      const T = L[i][0], H = lugar(G, h), K = lugar(G, h + 1), l = (largo(resta(K, H)) + largo(resta(lugar(G, h + 2), K))) * .997, d2 = (T[0] - H[0]) ** 2 + (T[2] - H[2]) ** 2;
+      falta = Math.max(falta, (H[1] - T[1] - Math.sqrt(Math.max(.05, l * l - d2))) * (1 - marcha * (1 - PIES[i].toca))); // el pie que va en el aire no jala la cadera
+    });
+    const meta = Math.max(baja, Math.min(falta, .26 - .10 * marcha));
     J.baja = nuevo || meta > J.baja ? meta : J.baja + (meta - J.baja) * (1 - Math.exp(-dt * 9));
     if (J.baja > .001) mueve(G, TODO, 0, -J.baja, 0);
     const R = eje([1, 0, 0], -Math.atan(p));
@@ -1191,26 +1275,38 @@ const gentio = (() => {
       if (m > .045 && (otro.paso ? otro.paso > .7 : otro.toca > .6)) { S.paso = 1e-3; S.dura = .22 + Math.min(.16, m * .4); S.sube = .022 + Math.min(.05, m * .14); S.de = [S.x, S.z, S.a]; }
     }
   }
-  const APOYO = { moto: 1 }, EJE_MOTO = unidad([0, .92, -.40]);
-  function posaVehiculo(t, dt, M, primera) {
-    const G = J.G, modo = est.andar, va = (x, y, r) => x + (y - x) * (1 - Math.exp(-dt * r));
+  const va3 = (a, b, k) => a + (b - a) * k;
+  const APOYO = { moto: 1, agacha: 0, cuelga: 0, frena: 0 }, EJE_MOTO = unidad([0, .92, -.40]);
+  function posaVehiculo(t, dt, M, primera, modo = est.andar) {
+    const G = J.G, va = (x, y, r) => x + (y - x) * (1 - Math.exp(-dt * r));
     const F = primera ? 0 : clamp(vira(Marcha.cg + (Marcha.mx || 0) - B.g), -70, 70) * .55 + (B.volante || 0) * 38;
     J.gi = va(J.gi, F, 4);
     if (modo === 'moto') {
       APOYO.moto = va(APOYO.moto, Math.abs(B.v) < 1.1 ? 1 : 0, 6);
-      const a = APOYO.moto, veloz = Math.min(1, Math.abs(B.v) / 16);
+      // de prisa se agacha tras el manubrio; al frenar se incorpora; en la curva el cuerpo entra y la rodilla de adentro se abre
+      const v = Math.abs(B.v), veloz = Math.min(1, v / 16), dentro = -B.incl * clamp((v - 5) / 7, 0, 1);
+      APOYO.agacha = va(APOYO.agacha, clamp((v - 15) / 10, 0, 1) * (B.gas ? 1 : .55), 2.6);
+      APOYO.cuelga = va(APOYO.cuelga, dentro, 7);
+      APOYO.frena = va(APOYO.frena, clamp(-(Marcha.aLon || 0) / 9, 0, 1), 7);
+      const a = APOYO.moto, w = APOYO.cuelga, k = clamp((Math.abs(w) - .22) / .35, 0, 1), rodilla = l => .26 + (l * w > 0 ? k * .85 : 0);
       const R = eje(EJE_MOTO, B.volante), por = q => [R[0] * q[0] + R[1] * q[1] + R[2] * q[2], R[3] * q[0] + R[4] * q[1] + R[5] * q[2], R[6] * q[0] + R[7] * q[1] + R[8] * q[2]];
       const mano = l => [suma([0, .84, .40], por([l * .3175, .1885, -.1075])), por([.135, l * .005, l * -.045])]; // la mitad del caucho de cada puño y hacia dónde va (creaMoto, en bici.js)
-      return poseSentada(t.e, { cadera: [0, .915, -.225], tronco: .10 + veloz * .13, curva: .08, ladea: B.incl * -.25, pies: [[.185 + .15 * a, .43 + (.10 - .43) * a, .02 + .06 * a, .04 * (1 - a)], [-.185, .43, .02, .04]], abre: .26, manos: [mano(1), mano(-1)], codo: .8, mira: J.gi * rad }, G);
+      return poseSentada(t.e, { cadera: [w * .11, .915 + APOYO.agacha * .005, -.225 - APOYO.agacha * .05], tronco: .10 + veloz * .10 + APOYO.agacha * .34 - APOYO.frena * .07, curva: .08 + APOYO.agacha * .16, ladea: (B.incl + w) * -.25 - w * .16, pies: [[.185 + .15 * a, .43 + (.115 - .43) * a, .02 + .06 * a, .04 * (1 - a)], [-.185, .43, .02, .04]], abres: [rodilla(1), rodilla(-1)], manos: [mano(1), mano(-1)], codo: .8 + APOYO.agacha * .3, mira: J.gi * rad }, G);
     }
     if (modo === 'bici') {
       const s = Math.sin(M.dir.rotation.y), c = Math.cos(M.dir.rotation.y), q = Math.sin(M.giro) * (M.vaiven || 0);
       const por = ([x, y, z]) => [x * c + z * s, y, -x * s + z * c], mano = l => [suma([0, 0, .372], por([l * .2575, 1.024, -.0755])), por([.115, l * .012, l * -.057])]; // creaBici, en bici.js
-      const pie = (l, i) => { const a = M.giro + (i ? Math.PI : 0), y = .285 - Math.sin(a) * .17, z = -.06 + Math.cos(a) * .17, punta = .10 + .22 * Math.sin(a); return [l * .115, y + .098, z - .085, -punta]; };
-      return poseSentada(t.e, { cadera: [q * .012, .985, -.255], tronco: .27, curva: .16, ladea: q * -.02, pies: [pie(1, 1), pie(-1, 0)], abre: .05, sube: .5, manos: [mano(1), mano(-1)], codo: .55, mira: J.gi * rad, ca: -.05 }, G);
+      const e = Marcha.esprinta || 0, p = M.apoya || 0; // e: de pie sobre los pedales; p: detenida, con el pie izquierdo en el piso
+      const pie = (l, i) => {
+        const a = M.giro + (i ? Math.PI : 0), y = .285 - Math.sin(a) * .17, z = -.06 + Math.cos(a) * .17, punta = .10 + .22 * Math.sin(a), n = l > 0 ? p : 0;
+        return [l * (.115 + .135 * n), va3(y + .098, .115, n), va3(z - .085, -.02, n), -punta * (1 - n)];
+      };
+      return poseSentada(t.e, { cadera: [q * .012 + (.9 + e * .2) * M.vence * e + p * .03, .985 + e * .125 + Math.abs(Math.cos(M.giro)) * e * .02 - p * .02, -.255 + e * .19 + p * .05], tronco: .27 + e * .20, curva: .16, ladea: q * -.02 - M.vence * e * .9 + p * .05, pies: [pie(1, 1), pie(-1, 0)], abre: .05, sube: .5, manos: [mano(1), mano(-1)], codo: .55, mira: J.gi * rad, ca: -.05 }, G);
     }
     const T = M.timon;                                 // carro y volqueta: { x, y, z, r, inclina, giro, pies }
-    return poseSentada(t.e, { ojo: [M.ojo[0], M.ojo[1] - .012, M.ojo[2] - (primera ? .035 : 0)], tronco: T.tronco, pies: T.pies, abre: .16, aro: T, giro: T.gira(), mira: J.gi * rad }, G);
+    const mece = primera ? 0 : 1;                      // el cuerpo cede hacia afuera en la curva y hacia adelante al frenar
+    const lado = clamp(Marcha.aLat || 0, -9, 9) * .009 * mece, adelante = clamp(-(Marcha.aLon || 0), -5, 9) * .007 * mece;
+    return poseSentada(t.e, { ojo: [M.ojo[0] - lado * .55, M.ojo[1] - .012, M.ojo[2] + adelante * .5 - (primera ? .035 : 0)], ladea: lado, tronco: T.tronco + adelante, pies: T.pies, abre: .16, aro: T, giro: T.gira(), mira: J.gi * rad }, G);
   }
   // El andén con volumen de edificios.js llega por celdas, a veces con el jugador ya quieto en el sitio: se renueva el piso de andar.js para que los pies no queden hundidos
   const suelo = { n: 0, t: 0 };
@@ -1221,12 +1317,32 @@ const gentio = (() => {
     suelo.t = t;
     E.obra = E.junta(B.x, B.z, Marcha.piso);
   }
+  // Interior de un vehículo propio, con o sin quien lo maneja. t: persona; fila: su pose
+  function vacio(tipo, x, y, z, s, c, cab, lad, t, fila) {
+    const d = seVe(x, y, z), lim = lejosAdentro(tipo);
+    if (d < 0 || d > lim) return;
+    const q = anotaVehiculo(tipo, 0, x, y, z, s, c, cab, lad, d, clamp((d / lim - .82) / .18, 0, 1));
+    q.propio = true;
+    if (t?.vidrio) sienta(q, 0, t, fila);
+  }
+  // Quien sube a su vehículo o baja de él: la pose va en el marco del vehículo (propios.js)
+  function cuadroSubida(V, t, dt) {
+    const v = V.p, G = Cuerpo.monta(J, t, dt, V), f = [guardaViva(0, G, t.e), VIVA, 0], d = seVe(v.x, v.y, v.z), c0 = lugar(G, 0), x = c0[0] * V.esc, z = c0[2] * V.esc;
+    if (v.dentro) vacio(v.tipo, v.x, v.y, v.z, v.s, v.c, v.rx, V.rz, t, f[0]);
+    if (v.modo === 'bici') {
+      v.M.yelmo.visible = V.k > V.traje;
+      if (V.k > V.traje) yelmo(v.M, G, t);
+    }
+    if (Marcha.vista === 2) return;
+    dibuja(t, Math.min(d < 0 ? 3 : d, vista.lim[0] * .9 / vista.k), { x: v.x, y: v.y, z: v.z, s: v.s, c: v.c, pz: v.rx, px: V.rz, esc: V.esc, vela: 0 }, f, BLANCO, 4);
+    ciudad.manchas?.pon(v.x + x * v.c + z * v.s, v.y + V.u + .02, v.z - x * v.s + z * v.c, v.s, v.c, 0, 1, 1, 1, .17, .13, .12 + 1.2 * V.k, 0, 0, 0, 0);
+  }
   function cuadroJugador() {
     if (est.bici && B.o) renuevaPiso();
     const M = Marcha.M;
     if (!est.bici || !M || !est.andar) { J.tipo = null; return; }
     if (!recordada) recuerda();
-    const nombre = traje(yo.elegida, est.andar), dentro = est.andar === 'carro' || est.andar === 'volqueta', clave = nombre + (dentro ? '|vidrio' : '');
+    const V = Propios.escena, nombre = traje(yo.elegida, V && V.k > V.traje ? V.p.modo : est.andar), dentro = est.andar === 'carro' || est.andar === 'volqueta' || !!V && V.k > V.traje && !!V.p.dentro, clave = nombre + (dentro ? '|vidrio' : '');
     let t = yo.tipos[nombre];
     if (!t || dentro && !t.vidrio) {
       if (J.pide !== clave) { J.pide = clave; traeJugador(); } // a pie y en carro el traje es el mismo, pero en el carro falta ordenarlo para verlo tras el vidrio
@@ -1246,21 +1362,23 @@ const gentio = (() => {
     if (ciudad.emboladores?.ocupado) return;           // está sentada en un puesto y la dibuja emboladores.js
     if (!antes) yo.camina(0);
     abre();
+    if (V) return cuadroSubida(V, t, vista.dt);
     const primera = Marcha.vista === 2, pie = est.andar === 'pie', dt = vista.dt, R = M.g.rotation, Q = M.g.position;
     if (primera && pie) return;
     const G = pie ? posaAPie(t, dt) : posaVehiculo(t, dt, M, primera);
+    if (!pie) Cuerpo.fundeVehiculo(J, t, dt);
     const f = [guardaViva(0, G, t.e), VIVA, 0], g = B.g * rad, d = seVe(Q.x, Q.y, Q.z);
     if (pie) for (let i = 0; i < 2; i++) PISADA[VIVA * 10 + i * 5 + 4] = PIES[i].alto;
-    if (pie) return dibuja(t, Math.min(d < 0 ? 3 : d, vista.lim[0] * .9 / vista.k), { x: Q.x, y: Q.y, z: Q.z, s: Math.sin(g), c: Math.cos(g), pz: Math.tan(B.cabeceo || 0), esc: talla(t), piso: Q.y + .02, vela: J.vela }, f, BLANCO, 4);
-    const K = dentro ? M.cuerpo.rotation : { x: 0, z: 0 }, cab = R.x + K.x, lad = R.z + K.z;
+    if (pie) return dibuja(t, Math.min(d < 0 ? 3 : d, vista.lim[0] * .9 / vista.k), { x: Q.x, y: Q.y, z: Q.z, s: Math.sin(g), c: Math.cos(g), pz: Math.tan(B.cabeceo || 0), esc: talla(t), piso: Q.y - Marcha.aire + .02, vela: J.vela }, f, BLANCO, 4);
+    const K = dentro ? M.cuerpo.rotation : { x: 0, z: 0 }, cab = R.x + K.x, lad = R.z + K.z, alza = dentro ? M.cuerpo.position.y : 0; // la persona sube y baja con la cabina
     if (est.andar === 'bici') yelmo(M, G, t);
     if (dentro && !primera) { const T = M.timon; ponTimon(tex.viva.image.data, 0, T.x, T.y, T.z, T.r / RADIO, T.inclina, T.gira()); }
     if (dentro && !primera) {
-      const q = anotaVehiculo(est.andar === 'carro' ? cabinas.SEDAN : cabinas.VOLQUETA, 0, Q.x, Q.y, Q.z, Math.sin(g), Math.cos(g), cab, lad, Math.max(d, 0), 0);
+      const q = anotaVehiculo(est.andar === 'carro' ? cabinas.SEDAN : cabinas.VOLQUETA, 0, Q.x, Q.y + alza, Q.z, Math.sin(g), Math.cos(g), cab, lad, Math.max(d, 0), 0);
       q.propio = true;
       return sienta(q, 0, t, f[0]);
     }
-    dibuja(t, 1, { x: Q.x, y: Q.y, z: Q.z, s: Math.sin(g), c: Math.cos(g), pz: cab, px: lad, vela: J.vela, ind: dentro ? t.timonel : null }, f, BLANCO, 2 + (primera ? 1 : 0));
+    dibuja(t, 1, { x: Q.x, y: Q.y + alza, z: Q.z, s: Math.sin(g), c: Math.cos(g), pz: cab, px: lad, vela: J.vela, ind: dentro ? t.timonel : null }, f, BLANCO, 2 + (primera ? 1 : 0));
   }
   const talla = t => t.s === 'f' ? .95 : t.e === 'n' ? 1 : .965;
   // Muestra la persona o la figura de siempre: se apagan por capas, sin tocar la visibilidad que maneja andar.js
@@ -1394,8 +1512,70 @@ const gentio = (() => {
     Q.tinte[i] = tinteDe(k);
     Q.u[i] = Math.random();
     Q.r[i] = Math.random() * 40;
-    ciudad.gen.v[i] = C[Q.clip[i]][3] * (t.e === 'n' ? .79 : 1) * Q.esc[i] * (.95 + Math.random() * .16);
+    reparteCosas(i, t, k);
+    ciudad.gen.v[i] = C[Q.clip[i]][3] * (t.e === 'n' ? .79 : 1) * Q.esc[i] * (.84 + Math.random() * .34) * (Q.cosa[i] === CELULAR ? .86 : 1);
     return true;
+  }
+  // Unos llevan bolsa, otros miran el celular o hablan por él, y más de la mitad tiene paraguas para cuando llueva
+  function reparteCosas(i, t, k) {
+    const h = Math.random();
+    Q.cosa[i] = Q.dueno[i] = Q.con[i] = 0;
+    Q.ab[i] = Q.gi[i] = 0;
+    Q.gt[i] = Math.random() * 4;
+    Q.te[i] = Math.random() * 9;
+    if (t.e === 'n' || k === 'gilberto') return;
+    Q.cosa[i] = h < .10 ? CELULAR : h < .16 ? LLAMADA : h < .32 ? BOLSA : 0;
+    Q.dueno[i] = Q.cosa[i] !== BOLSA && Math.random() < .68 ? 1 : 0;
+    if (Q.cosa[i] || Q.dueno[i]) Q.clip[i] = PASO_CON[t.s];
+    Q.con[i] = llevaAhora(i);
+    Q.ab[i] = Q.con[i] ? 1 : 0;
+  }
+  // Qué debería tener en la mano en este momento. El celular se saca y se guarda; el paraguas se abre a los pocos segundos de empezar a llover
+  let agua = 0;
+  function llevaAhora(i) {
+    if (est.cal === 'baja') return 0;
+    if (Q.dueno[i] && agua > .4 + 6.5 * (Q.te[i] % 1)) return PARAGUAS;
+    const c = Q.cosa[i];
+    return c === BOLSA || c && (Q.r[i] + Q.te[i]) % 34 < 21 ? c : 0;
+  }
+  // Lo que hizo voltear a la gente: un vehículo que pita o que pasa rápido
+  const llama = { x: 0, z: 0, t: -1e9 };
+  yo.atiende = (x, z) => { llama.x = x; llama.z = z; llama.t = vista.t; };
+  // Hacia dónde voltea la cabeza quien está en (x, z) con rumbo (s, c); null si nada le llama la atención
+  function atrae(x, z, s, c, curioso) {
+    let dx = llama.x - x, dz = llama.z - z;
+    if (vista.t - llama.t > 1500 || dx * dx + dz * dz > 330) {
+      if (!curioso || !est.bici) return null;
+      dx = B.x - x;
+      dz = B.z - z;
+      const r = Math.abs(B.v) > 4 ? 13 : 4.4, q = dx * dx + dz * dz;
+      if (q > r * r || q < .09) return null;
+    }
+    const g = Math.atan2(dx * c - dz * s, dx * s + dz * c);
+    return Math.abs(g) < 1.95 ? clamp(g, -1.2, 1.2) : null;
+  }
+  function voltea(i, r, d, dt) {
+    const G = ciudad.gen;
+    let meta = 0;
+    if (d < 26 && est.cal !== 'baja') {
+      const ocupado = Q.con[i] === CELULAR && Q.ab[i] > .5, a = atrae(r.x, r.z, Q.s[i], Q.c[i], !ocupado && Q.te[i] % 1 < .7);
+      if (a !== null) meta = a;
+      else if (G.esp[i] < 0) meta = ocupado ? 0 : clamp(Math.sin(Q.r[i] * 1.25) * 2.6, -1, 1) * 1.05; // antes de cruzar mira a los dos lados
+      else if ((Q.gt[i] -= dt) < 0) { const ve = Math.random() < .45; Q.gt[i] = ve ? .9 + Math.random() * 1.6 : 1.5 + Math.random() * 5; Q.gm[i] = ve ? (Math.random() < .5 ? -1 : 1) * (.3 + Math.random() * .7) : 0; meta = Q.gm[i]; }
+      else meta = ocupado ? 0 : Q.gm[i];
+    }
+    Q.gi[i] += clamp((meta - Q.gi[i]) * Math.min(1, dt * 6), -3.4 * dt, 3.4 * dt);
+    return Math.abs(Q.gi[i]) < .02 ? 0 : Q.gi[i];
+  }
+  const TELAS = [[.018, .018, .022], [.018, .018, .022], [.02, .04, .13], [.30, .018, .022], [.03, .13, .07], [.16, .02, .07], [.02, .16, .22], [.42, .30, .04]], BOLSAS = [[.50, .34, .18], [.62, .62, .60], [.62, .62, .60], [.10, .28, .16], [.55, .13, .08], [.30, .26, .20]];
+  // Pone en la mano, en la pose f, lo que lleva la persona p. echa: qué tanto se inclina el paraguas; n: azar de 0 a 1; abre: qué tanto está abierto el paraguas; u: fase del paso
+  function ponCosa(v, f, p, n, abre, u, echa = -.20) {
+    const O = ciudad.objetos, b = f[1] * 3, a = MANO[f[0] * 3 + 1] ? f[0] * 3 : b, m = f[2], en = h => (MANO[a + h] * (1 - m) + MANO[b + h] * m) * p.esc, x = en(0), y = en(1), z = en(2), k = v === PARAGUAS ? TELAS[n * TELAS.length | 0] : BOLSAS[n * BOLSAS.length | 0];
+    if (!O) return;
+    O.pon(p.x + x * p.c + z * p.s, p.y + y, p.z - x * p.s + z * p.c, p.s, p.c, 0, 1, 1, 1, k[0], k[1], k[2], 0, 0, 0, 0);
+    if (v === PARAGUAS) O.marcha(1, abre, echa, -.10);
+    else if (v === BOLSA) O.marcha(2, 1, Math.sin(u * 6.283) * .13, .05);
+    else O.marcha(v === CELULAR ? 3 : 4, 1, v === CELULAR ? .785 : -.38, v === CELULAR ? 0 : -.10);
   }
   // La persona i acaba de aparecer en otro lugar
   yo.nace = i => {
@@ -1411,6 +1591,8 @@ const gentio = (() => {
   const RN = { x: 0, z: 0, tx: 0, tz: 0 };
   function renueva() {
     miraPresentes();
+    const llueve = ciudad.U.uMojado.value > .5;
+    agua = tapado() || nCuadro < corte ? llueve ? 8 : 0 : clamp(agua + (llueve ? vista.dt : -vista.dt), 0, 8);
     if (!Q || yo.enCalle < 5) return;
     const G = ciudad.gen, M = Q.t.length, cien = tapado(), n = cien ? 90 : 14;
     for (let q = 0; q < n; q++) {
@@ -1429,7 +1611,7 @@ const gentio = (() => {
   }
   function armaPeatones() {
     const M = ciudad.nGente;
-    Q = { t: Array(M).fill(null), clip: Array(M).fill(''), tinte: Array(M).fill(BLANCO), esc: F32(M), u: F32(M), r: F32(M), x: F32(M).fill(1e9), z: F32(M), s: F32(M), c: F32(M), m: F32(M), vela: F32(M), nueva: new Uint8Array(M), tv: new Float64Array(M) };
+    Q = { t: Array(M).fill(null), clip: Array(M).fill(''), tinte: Array(M).fill(BLANCO), esc: F32(M), u: F32(M), r: F32(M), x: F32(M).fill(1e9), z: F32(M), s: F32(M), c: F32(M), m: F32(M), vela: F32(M), nueva: new Uint8Array(M), tv: new Float64Array(M), cosa: new Uint8Array(M), dueno: new Uint8Array(M), con: new Uint8Array(M), ab: F32(M), gi: F32(M), gm: F32(M), gt: F32(M), te: F32(M), vx: F32(M), vz: F32(M), co: F32(M), uc: F32(M) }; // lo que lleva en la mano, hacia dónde mira, velocidad real y carrera
   }
   // Cambió quién juega o si se está en el juego: se vuelve a repartir a quienes ya no deben salir
   let visto = '';
@@ -1457,6 +1639,7 @@ const gentio = (() => {
     if (!Q) armaPeatones();
     abre();
     if (d > vista.lejos) return true;                  // en el teléfono, a esa distancia mide unos 3 mm en la pantalla
+    const vuelve = vista.t - Q.tv[i] > 500;
     Q.tv[i] = vista.t;
     if (!Q.t[i]) {
       if (yo.enCalle < 5) return llegando();
@@ -1471,26 +1654,61 @@ const gentio = (() => {
     const nuevo = l > 2.5;
     Q.x[i] = r.x;
     Q.z[i] = r.z;
-    if (nuevo) { l = 0; Q.s[i] = r.tx; Q.c[i] = r.tz; Q.m[i] = 1; }
+    let vel = 0, sentido = 1;
+    if (nuevo) { l = 0; Q.s[i] = r.tx; Q.c[i] = r.tz; Q.m[i] = 1; Q.vx[i] = r.tx * ciudad.gen.vr[i]; Q.vz[i] = r.tz * ciudad.gen.vr[i]; Q.co[i] = 0; }
     else {
+      if (dt > 0) {
+        const q = Math.min(1, dt * 8);
+        Q.vx[i] += (dx / dt - Q.vx[i]) * q;
+        Q.vz[i] += (dz / dt - Q.vz[i]) * q;
+      }
+      vel = Math.hypot(Q.vx[i], Q.vz[i]);
+      // el cuerpo mira hacia donde de verdad camina; solo un paso corto se da de lado o hacia atrás
+      let tx = r.tx, tz = r.tz;
+      if (vel > .35 && (vel > 1.5 || Q.vx[i] * tx + Q.vz[i] * tz > .3 * vel)) { tx = Q.vx[i] / vel; tz = Q.vz[i] / vel; }
       // gira con el cuerpo, sin dar media vuelta de golpe
-      const cr = Q.c[i] * r.tx - Q.s[i] * r.tz, co = Q.s[i] * r.tx + Q.c[i] * r.tz, a = Math.atan2(cr, co), w = clamp(a, -4.2 * dt, 4.2 * dt) * Math.min(1, .25 + Math.abs(a) * 3), s = Math.sin(w), c = Math.cos(w), ns = Q.s[i] * c + Q.c[i] * s;
+      const cr = Q.c[i] * tx - Q.s[i] * tz, co = Q.s[i] * tx + Q.c[i] * tz, a = Math.atan2(cr, co), rapido = vel > 1.9 ? 8 : 4.2, w = clamp(a, -rapido * dt, rapido * dt) * Math.min(1, .25 + Math.abs(a) * 3), s = Math.sin(w), c = Math.cos(w), ns = Q.s[i] * c + Q.c[i] * s;
+      if (dx * Q.s[i] + dz * Q.c[i] < -.35 * l) sentido = -1;
       Q.c[i] = Q.c[i] * c - Q.s[i] * s;
       Q.s[i] = ns;
     }
     const av = dt > 0 ? l / dt : 0, meta = av > .18 ? 1 : 0;
     Q.m[i] += clamp(meta - Q.m[i], -dt * 3.6, dt * 4.5);
-    Q.u[i] += l / (C[3] * C[1] / C[2] * (t.e === 'n' ? .79 : 1) * esc);
+    const talla = (t.e === 'n' ? .79 : 1) * esc, R = PERSONAS.clips[t.s].corre;
+    Q.u[i] += sentido * l / (C[3] * C[1] / C[2] * talla);
+    Q.uc[i] += l / (R[3] * R[1] / R[2] * talla);
     Q.r[i] += dt;
-    const m = Q.m[i];
+    // lo que lleva: se saca y se guarda en medio segundo
+    const quiere = llevaAhora(i);
+    if (vuelve) { Q.con[i] = quiere; Q.ab[i] = quiere ? 1 : 0; } // no se le estaba viendo
+    if (quiere !== Q.con[i]) { if ((Q.ab[i] -= dt * 2.4) <= 0) { Q.ab[i] = 0; Q.con[i] = quiere; } } else if (quiere && Q.ab[i] < 1) Q.ab[i] = Math.min(1, Q.ab[i] + dt * 2);
+    ciudad.gen.pr[i] = agua > 1 ? Q.con[i] === PARAGUAS ? 1.06 : 1.24 : 1; // sin paraguas, el paso se apura
+    ciudad.gen.an[i] = Q.con[i] === PARAGUAS ? .56 : .43;
+    const m = Q.m[i], ab = Q.ab[i], A = Q.con[i] ? CON[t.e][Q.con[i]] : null, quieta = () => cuadro(t.e, i % 3 ? 'quieto' : 'quieto2', Q.r[i] / dura(t.e, i % 3 ? 'quieto' : 'quieto2'));
+    Q.co[i] += clamp((A ? 0 : clamp((vel - 1.9) / .8, 0, 1)) - Q.co[i], -dt * 3, dt * 7);
     let f;
-    if (m > .98) f = cuadro(t.e, Q.clip[i], Q.u[i]);
-    else {
-      const q = cuadro(t.e, i % 3 ? 'quieto' : 'quieto2', Q.r[i] / dura(t.e, i % 3 ? 'quieto' : 'quieto2'));
-      if (m > .02) { const a = q[2] > .5 ? q[1] : q[0]; f = cuadro(t.e, Q.clip[i], Q.u[i]); f[1] = f[2] > .5 ? f[1] : f[0]; f[0] = a; f[2] = m; } else f = q;
+    if (Q.co[i] > .02) { // corre: algo se le viene encima
+      const a = unaFila(cuadro(t.e, Q.clip[i], Q.u[i]));
+      f = cuadro(t.e, 'corre', Q.uc[i]);
+      if (Q.co[i] < .98) { f[1] = unaFila(f); f[0] = a; f[2] = Q.co[i]; }
+    } else if (A && ab > .02 && ab < .98) {
+      const a = unaFila(m > .5 ? cuadro(t.e, Q.clip[i], Q.u[i]) : quieta());
+      f = m > .5 ? cuadroCon(A, Q.u[i]) : cuadroConQuieto(A, Q.r[i]);
+      f[1] = unaFila(f);
+      f[0] = a;
+      f[2] = ab * ab * (3 - 2 * ab);
+    } else {
+      const lleva = A && ab > .5, anda = () => lleva ? cuadroCon(A, Q.u[i]) : cuadro(t.e, Q.clip[i], Q.u[i]);
+      if (m > .98) f = anda();
+      else {
+        const q = lleva ? cuadroConQuieto(A, Q.r[i]) : quieta();
+        if (m > .02) { const a = unaFila(q); f = anda(); f[1] = unaFila(f); f[0] = a; f[2] = m; } else f = q;
+      }
     }
     PT.x = r.x; PT.y = Y; PT.z = r.z; PT.s = Q.s[i]; PT.c = Q.c[i]; PT.pz = r.p || 0; PT.px = 0; PT.esc = esc; PT.piso = Y + .02; PT.vela = Math.max(Q.vela[i], (d - vista.lejos + 14) / 14, d < 14 ? estorba(r.x, r.z, Y) : 0);
+    PT.gi = voltea(i, r, d, dt);
     dibuja(t, d, PT, f, Q.tinte[i]);
+    if (A && PT.vela < .35 && d < (Q.con[i] === PARAGUAS ? 150 : 45) && (Q.con[i] === PARAGUAS || ab > .5)) ponCosa(Q.con[i], f, PT, Q.te[i] * 7.3 % 1, clamp(ab * 2 - 1, 0, 1), Q.u[i]);
     return true;
   };
   const PT = {};
@@ -1518,19 +1736,49 @@ const gentio = (() => {
       break;
     }
   }
+  // Quienes descansan en las bancas de la plaza. El sitio y la altura del asiento los leyó js/palomas.js de la malla
+  let sentados = false;
+  function sientaGente() {
+    const D = ciudad.palomas?.depura, l = ciudad.palomas?.listo ? D.sitios.filter(q => q.clase === 'banca') : [];
+    if (!l.length) { sentados = !!ciudad.palomas?.falla; return; }
+    sentados = true;
+    const altos = l.map(q => q.y - D.piso(q.x, q.z)).sort((a, b) => a - b), alto = altos[altos.length >> 1], cx = LUGARES[0][0], cz = LUGARES[0][1];
+    horneaAsientos(alto);
+    for (const cara of [1, -1]) {
+      const m = l.filter(q => Math.cos(q.g) * cara > 0).sort((a, b) => a.x - b.x), p = m[0], u = m[m.length - 1], largo = Math.hypot(u?.x - p?.x, u?.z - p?.z);
+      if (!(largo > 5)) continue;
+      const ax = (u.x - p.x) / largo, az = (u.z - p.z) / largo, s = Math.sign(az * (cx - p.x) - ax * (cz - p.z)), h = Math.atan2(az * s, -ax * s); // de frente a la plaza
+      m.sort(() => Math.random() - .5);
+      for (let i = 0, n = 0; i < m.length && n < (poco ? 2 : 4); i++) {
+        const q = m[i], dos = Math.random() < .45;
+        if (Math.abs(q.y - D.piso(q.x, q.z) - alto) > .08 || (ciudad.emboladores?.puestos || []).some(o => Math.hypot(o.x - q.x, o.z - q.z) < 3.4)) continue;
+        n++;
+        const pon = (lado, gm) => { const x = q.x + ax * lado, z = q.z + az * lado, o = { x, z, h, k: null, t: Math.random() * 60, m: 0, esc: 1, tinte: BLANCO, y: q.y - alto, plano: q.y - alto, L: LUGARES[0], asentada: true, asiento: true, cel: gm === undefined && Math.random() < .45 ? 2 : 0, gm: gm || 0, fijo: gm }; quietos.push(o); return o; };
+        if (!dos) { pon((Math.random() < .5 ? -1 : 1) * (.45 + Math.random() * .4)); continue; }
+        const a = pon(-.36, -.75 * s), b = pon(.36, .75 * s); // conversan: cada uno voltea hacia el otro
+        a.vecino = b;
+        b.vecino = a;
+      }
+    }
+  }
   function cuadroQuietos() {
     if (est.peatones === false || !ciudad.capas.peatones?.[0].visible) return;
     if (!quietos) { if (yo.enCalle < 5) return; armaQuietos(); }
+    if (!sentados) sientaGente();
     const solidos = [], dt = vista.dt;
     for (const q of quietos) {
       const d0 = Math.hypot(q.x - vista.x, q.z - vista.z);
       if (d0 > 170 || q.fuera) continue;
       // llegan, cambian o se acomodan cuando no se les ve: fuera del cuadro, de lejos, bajo el velo o al cambiar de escena
       const oculto = tapado() || nCuadro < corte || d0 > 42 || seVe(q.x, q.y ?? vista.y, q.z) < 0 || !!q.par && !!q.k && !q.par.k;
+      if (q.asiento && agua > 1) { // con lluvia nadie se queda sentado: se van cuando no se les ve
+        if (oculto) q.k = null;
+        if (!q.k) continue;
+      }
       if (!q.k || !yo.tipos[q.k] || oculto && !sirve(q.k)) {
         if (!oculto) continue;
         // otra que no esté ya a menos de 14 m
-        const l = CALLE.filter(k => sirve(k) && k !== q.par?.k), lejos = k => { let m = 60; for (const o of [...quietos, ...ciudad.emboladores?.gente || []]) if (o !== q && o.k === k) m = Math.min(m, Math.hypot(o.x - q.x, o.z - q.z)); return m; };
+        const l = CALLE.filter(k => sirve(k) && k !== q.par?.k && k !== q.vecino?.k && !(q.asiento && k === 'escolar')), lejos = k => { let m = 60; for (const o of [...quietos, ...ciudad.emboladores?.gente || []]) if (o !== q && o.k === k) m = Math.min(m, Math.hypot(o.x - q.x, o.z - q.z)); return m; };
         let k = null, mejor = -1;
         for (const c of l) { const m = lejos(c) * (.7 + .3 * (PESO[c] || 1)) + Math.random() * 12; if (m > mejor) { mejor = m; k = c; } }
         if (!k) continue;
@@ -1575,10 +1823,31 @@ const gentio = (() => {
         f = cuadro(t.e, 'habla', q.t / dura(t.e, 'habla'));
         if (q.m < .98) { f[1] = f[2] > .5 ? f[1] : f[0]; f[0] = r; f[2] = q.m; }
       }
+      if (q.asiento) { // casi quieto: cada tanto cambia de postura
+        const v = clamp(Math.sin(q.t * .23) * 6, -1, 1) * .5 + .5;
+        f[0] = ASIENTO[t.e] + q.cel;
+        f[1] = f[0] + 1;
+        f[2] = v * v * (3 - 2 * v);
+      }
+      const quiere = !q.asiento && CON[t.e] && est.cal !== 'baja' && agua > .5 + q.esc * 977 % 1 * 5 ? 1 : 0;
+      q.ab = oculto ? quiere : clamp((q.ab || 0) + clamp(quiere - (q.ab || 0), -2 * dt, 2 * dt), 0, 1);
+      if (q.ab > .02) {
+        const antes = unaFila(f);
+        f = cuadroConQuieto(CON[t.e][PARAGUAS], q.t);
+        if (q.ab < .98) { f[1] = unaFila(f); f[0] = antes; f[2] = q.ab; }
+      }
       const W = q.viene;
       if (W) { const l = Math.hypot(...W), k = Math.max(0, 1 - .45 * dt / (l || 1)); if (l < .004) q.viene = null; for (let i = 0; i < 3; i++) W[i] *= k; }
-      PT.x = q.x + (W ? W[0] : 0); PT.y = q.y + (W ? W[1] : 0); PT.z = q.z + (W ? W[2] : 0); PT.s = Math.sin(q.h); PT.c = Math.cos(q.h); PT.pz = (q.gx || 0) * PT.s + (q.gz || 0) * PT.c; PT.px = (q.gx || 0) * PT.c - (q.gz || 0) * PT.s; PT.esc = q.esc; PT.piso = q.y + .02; PT.vela = 0;
+      PT.x = q.x + (W ? W[0] : 0); PT.y = q.y + (W ? W[1] : 0); PT.z = q.z + (W ? W[2] : 0); PT.s = Math.sin(q.h); PT.c = Math.cos(q.h); PT.pz = (q.gx || 0) * PT.s + (q.gz || 0) * PT.c; PT.px = (q.gx || 0) * PT.c - (q.gz || 0) * PT.s; PT.esc = q.esc; PT.piso = q.y + .02; PT.vela = 0; PT.gi = 0;
+      if (d < 26 && est.cal !== 'baja') { // voltea a mirar a quien pasa; si no, a quien le habla o a la plaza
+        if ((q.gt = (q.gt || 0) - dt) < 0) { q.gt = 1.5 + Math.random() * 5; q.gm = q.fijo && Math.random() < .7 ? q.fijo : Math.random() < .5 || q.par ? 0 : (Math.random() - .5) * 1.7; }
+        const a = q.cel ? null : atrae(q.x, q.z, PT.s, PT.c, !(q.par && q.habla)), meta = q.cel ? 0 : a ?? q.gm ?? 0;
+        q.gi = (q.gi || 0) + clamp((meta - (q.gi || 0)) * Math.min(1, dt * 5), -3 * dt, 3 * dt);
+        PT.gi = Math.abs(q.gi) < .02 ? 0 : q.gi;
+      }
       dibuja(t, d, PT, f, q.tinte);
+      if (q.cel && d < 45) ponCosa(CELULAR, f, PT, 0, 1, 0);
+      if (q.ab > .02) ponCosa(PARAGUAS, f, PT, q.esc * 97 % 1, clamp(q.ab * 2 - 1, 0, 1), 0, q.par ? -.40 : -.20); // quienes conversan lo echan hacia atrás
     }
     // no se atraviesan. En el juego, misiones.js rehace la lista en cada cuadro y aquí se completa
     if (est.juego) controlJuego.solidos.push(...solidos); else controlJuego.solidos = solidos.concat(ciudad.emboladores?.solidos || []);
@@ -1600,24 +1869,24 @@ const gentio = (() => {
     return t;
   };
   // Verdadero si puede poner a alguien sobre la moto (y entonces la moto se dibuja sola)
-  const monta = (azar, x, y, z, s, c, p, d, v) => {
+  const monta = (azar, x, y, z, s, c, p, d, v, inclina = 0) => {
     if (!yo.listo || d > (est.cal === 'baja' ? 32 : 85)) return false;
     const t = elMismo(PILOTOS, azar);
     if (!t) return false;
     abre();
     const f = EXTRA[t.e] + (v < .3 ? 1 : 0);
-    dibuja(t, Math.max(d, 3), { x, y, z, s, c, pz: -Math.atan(p), px: 0 }, [f, f, 0], TINTES[Math.floor(azar * 97) % TINTES.length], 2);
+    dibuja(t, Math.max(d, 3), { x, y, z, s, c, pz: -Math.atan(p), px: inclina }, [f, f, 0], TINTES[Math.floor(azar * 97) % TINTES.length], 2);
     return true;
   };
   // Hasta dónde se ve el interior de un vehículo; al final del tramo se desvanece por puntos. La distancia es al centro: a los buses se les cuenta su largo
   const LARGOS = [cabinas.BUS, cabinas.ARTICULADO, cabinas.REMOLQUE], lejosAdentro = tipo => est.cal === 'baja' ? LARGOS.includes(tipo) ? 26 : 22 : 45;
-  const maneja = (azar, tipo, x, y, z, s, c, p, d) => {
+  const maneja = (azar, tipo, x, y, z, s, c, p, d, cab = 0, lad = 0) => {
     const lim = lejosAdentro(tipo);
     if (!yo.listo || !OJO[tipo] || d > lim) return;
     const t = elMismo(TIMONEROS, azar, true);
     if (!t) return;
     const largo = tipo === cabinas.ARTICULADO ? 3.8 : 0;              // el módulo de adelante no está en el centro del bus
-    const q = anotaVehiculo(tipo, azar, x + s * largo, y + p * largo, z + c * largo, s, c, -Math.atan(p), 0, d, clamp((d / lim - .82) / .18, 0, 1));
+    const q = anotaVehiculo(tipo, azar, x + s * largo, y + p * largo, z + c * largo, s, c, (largo ? 0 : cab) - Math.atan(p), lad, d, clamp((d / lim - .82) / .18, 0, 1));
     sienta(q, 0, t, EXTRA[t.e] + 2);
     pasajeros(q, tipo, 1);
   };
@@ -1689,7 +1958,9 @@ const gentio = (() => {
 
   // Para quien necesita poses propias (js/emboladores.js): el esqueleto, la cinemática inversa y el dibujo de una persona
   yo.oficio = {
-    pide, sirve, tapado, abre, seVe, dibuja, guardaViva, muestra, junta, pose, dura, cuadro, gira, dobla, orienta, eje, lleva, mueve, mira, lugar, ejesDe, ojos, empuna, talla, RAMA, TRONCO, VIVA, pocas: poco,
+    pide, sirve, tapado, abre, seVe, dibuja, guardaViva, muestra, junta, pose, dura, TODO, PIES, poseSentada, agarra, marcoMano, cuadro, gira, dobla, orienta, eje, lleva, mueve, mira, lugar, ejesDe, ojos, empuna, talla, RAMA, TRONCO, VIVA, pocas: poco,
+    sentada: (M, modo, G) => { const antes = J.G.slice(), gi = J.gi; G.set(posaVehiculo(J.tipo, 1, M, false, modo)); J.G.set(antes); J.gi = gi; return G; }, // la pose de manejar, sin tocar la que se ve
+    trae: (modo, dentro) => pide(traje(yo.elegida, modo), dentro),
     fila: () => vivas < VIVAS ? vivas++ : -1, respira,
     reabre() { const dt = vista.dt, iba = abierto; abierto = false; abre(); if (iba) vista.dt = dt; }, // otra cámara en este mismo cuadro
   };
@@ -1764,7 +2035,7 @@ const gentio = (() => {
       on(true);
       yo.arranca();
       // los sombreadores de lo cercano también se esperan bajo el velo: sin ellos, el primer cuadro en la calle se detiene hasta dos segundos
-      if (!ciudad.progCerca) ciudad.precompilaCerca();
+      if (!ciudad.colaCerca) ciudad.precompilaCerca();
       let cerca = false, tCerca = 0;
       const sinCerca = () => {
         if (!cerca && performance.now() - tCerca > 250) { tCerca = performance.now(); cerca = [ciudad.matCalle.sano, ciudad.matCalle.dano].every(m => ciudad.compilado(m)); }
@@ -1811,6 +2082,6 @@ const gentio = (() => {
   };
   setTimeout(mirador, 500);
   ciudad.gentio = yo;
-  Object.assign(yo, { J, vista, depura: { pide, tex: () => tex, poseSentada, OJO, quietos: () => quietos, Q: () => Q, adentro } });
+  Object.assign(yo, { J, vista, depura: { pide, tex: () => tex, poseSentada, OJO, quietos: () => quietos, Q: () => Q, adentro, PISADA } });
   return yo;
 })();

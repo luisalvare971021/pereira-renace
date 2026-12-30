@@ -424,6 +424,7 @@ const mapaJuego = (() => {
     }
   }
   function alturaEn(x, z) {
+    if (PlazaBolivar.margen(x, z) > .3) return ciudad.pisoPlaza(x, z) + .02;
     const v = ciudad.viaMasCercana(x, z);
     if (v && v.br && v.d < v.w / 2 + 1) return v.y + ciudad.alzaCalzada();
     return H(x, z) + (v && v.d < v.w / 2 + .3 ? ciudad.alzaCalzada() : ciudad.alzaAnden());
@@ -666,6 +667,7 @@ const mapaJuego = (() => {
     sucio = true;
   }
   function abre(centro) {
+    if ($('velo').classList.contains('on')) return; // a mitad de un viaje dejaría quieto a quien llega
     G.abierto = true;
     $('mapa').hidden = false;
     document.body.classList.add('en-mapa');

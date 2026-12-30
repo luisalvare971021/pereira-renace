@@ -224,6 +224,7 @@ function cuadroA(t) {
   requestAnimationFrame(cuadroA);
   const dt = clamp((t - ant) / 1000 || .016, .001, .1); // la hora del primer cuadro puede venir antes que la del arranque: nunca hacia atrás
   ant = t;
+  control.cuadro(dt);
   if (!$('cuadro').hidden) return;
   T += dt;
   if (est.pasa) {
@@ -241,6 +242,7 @@ function cuadroA(t) {
   if (typeof actualizaJuego === 'function') actualizaJuego(dt);
   ciudad.palomas?.mueve(dt);                        // antes de mover: ahí se envían a la tarjeta las sombras de contacto
   ciudad.emboladores?.mueve(dt, T);
+  Propios.mueve(dt);
   ciudad.mover(dt, T);
   cu.t.value = T;
   const c = cam.position;
@@ -310,7 +312,7 @@ function cuadroA(t) {
   avance(1, 'Listo');
   window.pereira.listo = true;
   vuelveDondeIba();
-  setTimeout(() => { if (!ciudad.progCerca) ciudad.precompilaCerca(); }, 900); // con la portada a la vista: así la carga no lo espera
+  setTimeout(() => { if (!ciudad.colaCerca) ciudad.precompilaCerca(); }, 900); // con la portada a la vista: así la carga no lo espera
   // índice de choques, por partes, mientras se ve la portada: evita un tirón al entrar a la calle
   const mallas = Marcha.entorno.mallas();
   const indexa = () => {

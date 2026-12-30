@@ -39,7 +39,7 @@ function aro(p, R, r, lados, col, n = 40) {
 
 function creaBici() {
   const CUADRO = PINTADO, CAMISA = [.055, .20, .17, 2], FRANJA = [.60, .58, .52, 2], PANTALON = [.032, .036, .045, 2];
-  const material = pinturaPropia([.52, .075, .025], .26), g = new THREE.Group(), malla = armador(material, g), M = { g, material, giro: 0 };
+  const material = pinturaPropia([.52, .075, .025], .26), g = new THREE.Group(), malla = armador(material, g), M = { g, material, giro: 0, viaje: [0, 0], vence: 0, apoya: 1 };
   const RT = .34, trasera = [0, RT, -.5], caja = [0, .285, -.06], sillin = [0, .83, -.215], dirAlta = [0, .90, .315], dirBaja = [0, .72, .372];
 
   // cuadro
@@ -168,11 +168,15 @@ function creaBici() {
   M.cabeza = [M.casco, M.yelmo];
   M.figura = [M.torso, ...M.pierna.flatMap(q => [q.muslo, q.canilla, q.pie]), ...M.brazo.flatMap(q => [q.alto, q.bajo])];
   M.posa = dt => {
-    const pedalea = B.gas > 0 || B.v > 1 && B.v < 5;
-    M.r.forEach(r => r.rotation.x += B.v * dt / RT);
+    const pedalea = B.gas > 0 || B.v > 1 && B.v < 5, parada = Math.abs(B.v) < .7 && !B.gas;
+    M.r.forEach((r, i) => r.rotation.x += Marcha.rodar[i ? 0 : 1] * dt / RT);
+    M.apoya += ((parada ? 1 : 0) - M.apoya) * Math.min(1, dt * 6);
     if (pedalea) M.giro += clamp(Math.abs(B.v) / (RT * 2.5), .9, 10) * dt;
+    else if (parada) M.giro += Math.sin(M.giro - 1.57) * -Math.min(1, dt * 3); // deja abajo el pedal contrario al pie que apoya
     M.dir.rotation.y = B.volante;
     M.vaiven = (M.vaiven || 0) + ((B.gas > 0 ? 1 : .35) - (M.vaiven || 0)) * Math.min(1, dt * 5);
+    // al esprintar de pie, la bicicleta se mece de un lado a otro con cada pedalazo; detenida, se recuesta hacia el pie que apoya
+    M.vence = -Math.cos(M.giro - .3) * Marcha.esprinta * .10 - M.apoya * .075;
     posaCiclista(M, Math.sin(M.giro) * M.vaiven);
   };
   posaCiclista(M, 0);
@@ -388,14 +392,13 @@ function creaPeaton() {
 
 // ---- moto
 function creaMoto() {
-  const material = pinturaPropia([.045, .115, .20], .22), g = new THREE.Group(), cuerpo = grupo(g), malla = armador(material, cuerpo), M = { g, material, cuerpo };
+  const material = pinturaPropia([.045, .115, .20], .22), g = new THREE.Group(), cuerpo = grupo(g), malla = armador(material, cuerpo), M = { g, material, cuerpo, viaje: [0, 0], vence: 0 };
   const R = .30, zT = -.62, zD = .69, CROMO = [.55, .56, .57, 3], MOTOR = [.13, .13, .135, 3];
   let p = new Pieza();
   // chasís, basculante y amortiguadores
   p.tubo([[0, .84, .40, .030], [0, .66, .26, .028], [0, .42, .30, .024], [0, .27, .16, .022], [0, .27, -.14, .022]], 8, NEGRO);
   p.tubo([[0, .82, .38, .028], [0, .72, .05, .026], [0, .70, -.30, .024], [0, .74, -.72, .020]], 8, NEGRO);
   for (const s of [-1, 1]) {
-    p.tubo([[s * .085, .34, -.12, .022], [s * .095, R, zT, .020]], 7, GRIS);
     p.tubo([[s * .115, .70, -.40, .012], [s * .115, .52, -.47, .012]], 6, CROMO);
     for (let i = 0; i < 6; i++) p.tubo([[s * .115, .54 + i * .026, -.462 + i * .010, .026], [s * .115, .552 + i * .026, -.457 + i * .010, .026]], 9, NEGRO);
     p.tubo([[s * .10, .345, -.02, .010], [s * .23, .335, .0, .012]], 6, GOMA); // estribos
@@ -427,14 +430,23 @@ function creaMoto() {
   p.tubo([[0, .70, -.70, .070, .010], [0, .60, -.90, .066, .008], [0, .48, -.985, .060, .007]], 8, NEGRO);
   placa(p, 0, .622, -.955, .20, .15, -1, ['THC', '26F']);
   malla(p, cuerpo, 46);
+  // basculante: sube y baja con la rueda de atrás
+  const BASC = [0, .34, -.12];
+  M.basc = grupo(cuerpo, ...BASC);
+  p = new Pieza();
+  for (const s of [-1, 1]) p.tubo([[s * .085, 0, 0, .022], [s * .095, R - BASC[1], zT - BASC[2], .020]], 7, GRIS);
+  malla(p, M.basc, 46);
 
   // dirección: el eje está inclinado como la horquilla
   const pivote = [0, .84, .40], rel = (x, y, z) => [x, y - pivote[1], z - pivote[2]];
   M.dir = grupo(cuerpo, ...pivote);
+  M.botella = grupo(M.dir); // la parte de abajo de la horquilla corre por las barras
   p = new Pieza();
+  const q = new Pieza();
   for (const s of [-1, 1]) {
-    p.tubo([[...rel(s * .092, .93, .375), .021], [...rel(s * .092, .60, .52), .021]], 9, CROMO);
-    p.tubo([[...rel(s * .092, .62, .512), .027], [...rel(s * .092, R, zD), .025]], 9, GRIS);
+    p.tubo([[...rel(s * .092, .93, .375), .021], [...rel(s * .092, .46, .597), .020]], 9, CROMO);
+    q.tubo([[...rel(s * .092, .62, .512), .027], [...rel(s * .092, R, zD), .025]], 9, GRIS);
+    q.tubo([[...rel(s * .075, .35, .72), .006], [...rel(s * .075, .62, .70), .006]], 5, NEGRO);
     p.tubo([[...rel(s * .05, .955, .37), .013], [...rel(s * .13, 1.02, .355), .013], [...rel(s * .37, 1.03, .275), .012]], 8, NEGRO);
     p.tubo([[...rel(s * .25, 1.026, .315), .018], [...rel(s * .385, 1.031, .270), .018]], 10, GOMA);
     p.tubo([[...rel(s * .20, 1.02, .355), .006], [...rel(s * .36, 1.01, .335), .006]], 5, CROMO);
@@ -442,14 +454,14 @@ function creaMoto() {
     p.esfera(...rel(s * .285, 1.225, .335), .060, .038, .018, 12, 8, NEGRO);
     p.esfera(...rel(s * .285, 1.225, .322), .052, .031, .010, 12, 6, [.11, .13, .15, 3]);
     p.esfera(...rel(s * .165, .865, .47), .026, .020, .028, 8, 6, DIRECCIONAL);
-    p.tubo([[...rel(s * .075, .35, .72), .006], [...rel(s * .075, .62, .70), .006]], 5, NEGRO);
   }
   p.tubo([[...rel(-.115, .93, .378), .022, .016], [...rel(.115, .93, .378), .022, .016]], 8, NEGRO);
   p.tubo([[...rel(0, .86, .41), .060], [...rel(0, .865, .47), .092], [...rel(0, .868, .53), .098], [...rel(0, .868, .545), .092]], 18, PINTADO);
   p.esfera(...rel(0, .868, .540), .086, .086, .022, 16, 6, FAROLA);
   p.tubo([[...rel(0, .985, .40), .050, .030], [...rel(0, 1.0, .455), .058, .034]], 12, NEGRO); // tablero
-  p.tubo([[...rel(0, .60, .955), .050, .008], [...rel(0, .655, .80), .058, .010], [...rel(0, .660, .66), .058, .010], [...rel(0, .60, .50), .050, .008]], 10, PINTADO);
+  q.tubo([[...rel(0, .60, .955), .050, .008], [...rel(0, .655, .80), .058, .010], [...rel(0, .660, .66), .058, .010], [...rel(0, .60, .50), .050, .008]], 10, PINTADO);
   M.manillar = malla(p, M.dir, 46);
+  malla(q, M.botella, 46);
 
   const rueda = ancho => {
     const q = new Pieza();
@@ -463,8 +475,8 @@ function creaMoto() {
     q.tubo([[.052, 0, 0, .110], [.058, 0, 0, .110]], 24, CROMO);
     return q;
   };
-  M.r = [malla(rueda(.056), cuerpo, 60), malla(rueda(.046), M.dir, 60)];
-  M.r[0].position.set(0, R, zT);
+  M.r = [malla(rueda(.056), M.basc, 60), malla(rueda(.046), M.botella, 60)];
+  M.r[0].position.set(0, R - BASC[1], zT - BASC[2]);
   M.r[1].position.set(...rel(0, R, zD));
 
   // motociclista con casco integral
@@ -483,12 +495,13 @@ function creaMoto() {
   const ARRIBA = new THREE.Vector3(0, 1, .2), polos = { abre: .22, arriba: .55, frente: ARRIBA, brazo: ARRIBA, codo: .75, codoY: -.55 };
   let apoya = 1;
   M.posa = dt => {
-    M.r.forEach(r => r.rotation.x += B.v * dt / R);
-    M.dir.rotation.set(-.42, 0, 0);
-    M.dir.rotation.order = 'XYZ';
+    M.r.forEach((r, i) => r.rotation.x += Marcha.rodar[i ? 0 : 1] * dt / R);
     M.dir.quaternion.setFromAxisAngle(EJE_MOTO, B.volante);
+    M.botella.position.copy(EJE_MOTO).multiplyScalar(clamp(M.viaje[0], -.08, .11) / EJE_MOTO.y);
+    M.basc.rotation.x = Math.asin(clamp(M.viaje[1], -.08, .09) / (BASC[2] - zT));
     const quieta = Math.abs(B.v) < 1.1 ? 1 : 0;
     apoya += (quieta - apoya) * Math.min(1, dt * 6);
+    M.vence = -.05 * apoya;                          // quieta, se recuesta en el pie que apoya
     const incl = .27 + Math.min(1, Math.abs(B.v) / 16) * .16;
     F.pelvis.position.set(0, .900, -.225);
     F.pelvis.rotation.x = .25;
@@ -616,7 +629,7 @@ function aroRin(p, x, R, r) {
 
 // ---- carro particular
 function creaCarro() {
-  const material = pinturaPropia([.018, .050, .068], .16), g = new THREE.Group(), cuerpo = grupo(g), malla = armador(material, cuerpo), M = { g, material, cuerpo };
+  const material = pinturaPropia([.018, .050, .068], .16), g = new THREE.Group(), cuerpo = grupo(g), malla = armador(material, cuerpo), M = { g, material, cuerpo, viaje: [0, 0, 0, 0], ejes: [] };
   const p = Pieza.auto('sedan');
   // remates que solo se notan de cerca
   p.tubo([[-.52, .30, -2.13, .030], [-.52, .30, -2.24, .030]], 10, METAL);
@@ -637,12 +650,14 @@ function creaCarro() {
     aroRin(q, s * .100, .200, .011);
     q.tubo([[s * .096, 0, 0, .048], [s * .120, 0, 0, .036]], 14, METAL);
     M.r.push(malla(q, eje, 40));
+    M.ejes.push(eje);
     if (delante) M.frente.push(eje);
   }
   M.ojo = [.36, 1.17, -.10];
   M.cabina = creaCabina(M, cuerpo, { ancho: .80, tablero: .955, zTablero: .66, zVidrio: 1.00, zTecho: .30, zAtras: -.95, techo: 1.375, anchoTecho: .575, x: .36, ojo: M.ojo, timon: .175, bajaTimon: .09, inclina: .42, tronco: -.05, piso: .94, vueltas: 3.2, espejo: true, zFondo: -1.50, banca: [-.82, 1.185, .72, 1.0, [.37, 0, -.37]] });
   M.posa = dt => {
-    M.r.forEach(r => r.rotation.x += B.v * dt / .31);
+    M.r.forEach((r, i) => r.rotation.x += Marcha.rodar[i < 2 ? 0 : 1] * dt / .31);
+    M.ejes.forEach((e, i) => e.position.y = .31 + M.viaje[i]);
     M.frente.forEach(e => e.rotation.y = B.volante);
     M.cabina.posa();
   };
@@ -653,7 +668,7 @@ function creaCarro() {
 const CABINA_VOLQUETA = [[1.22, 1.08, .74, 1.62, 2.60, .98, 0, 0, 0], [1.28, 1.14, .70, 1.64, 2.72, 1.02, 0, 0, 0], [1.50, 1.14, .66, 1.64, 2.77, 1.03, 0, 0, 0], [1.58, 1.14, .66, 1.64, 2.775, 1.03, 1, 0, 0], [2.42, 1.14, .66, 1.62, 2.76, 1.03, 2, 0, 0], [2.50, 1.14, .66, 1.60, 2.755, 1.03, 1, 0, 0], [2.74, 1.14, .66, 1.56, 2.70, 1.02, 1, 1, 0], [3.03, 1.13, .68, 1.46, 1.50, 1.04, 0, 0, 1], [3.09, 1.07, .72, 1.36, 1.38, .96, 0, 0, 0]];
 cabinas.anota(cabinas.VOLQUETA, CABINA_VOLQUETA);
 function creaVolqueta() {
-  const material = pinturaPropia([.66, .65, .62], .34), g = new THREE.Group(), cuerpo = grupo(g), malla = armador(material, cuerpo), M = { g, material, cuerpo };
+  const material = pinturaPropia([.66, .65, .62], .34), g = new THREE.Group(), cuerpo = grupo(g), malla = armador(material, cuerpo), M = { g, material, cuerpo, viaje: [0, 0, 0, 0], ejes: [] };
   const R = .50, zD = 1.98, zT = -1.72, w = 1.14, CHASIS = [.030, .031, .033, 2];
   let p = new Pieza();
   // cabina adelantada
@@ -750,6 +765,7 @@ function creaVolqueta() {
     q.tubo([[s * .10, 0, 0, .15], [s * .15, 0, 0, .12]], 16, [.36, .36, .35, 3]);
     for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; q.tubo([[s * .118, Math.sin(a) * .22, Math.cos(a) * .22, .018], [s * .142, Math.sin(a) * .22, Math.cos(a) * .22, .016]], 6, METAL); }
     M.r.push(malla(q, eje, 40));
+    M.ejes.push(eje);
     if (delante) M.frente.push(eje);
     else { // rueda doble
       const otra = new Pieza();
@@ -763,7 +779,8 @@ function creaVolqueta() {
   M.cabina = creaCabina(M, cuerpo, { ancho: 1.06, tablero: 1.66, zTablero: 2.70, zVidrio: 2.98, zTecho: 2.74, zAtras: 1.36, techo: 2.63, anchoTecho: .97, x: .52, ojo: M.ojo, timon: .225, bajaTimon: .03, inclina: .90, tronco: .02, piso: 1.02, vueltas: 4.2, espejo: false });
   let carga = -1;
   M.posa = dt => {
-    M.r.forEach(r => r.rotation.x += B.v * dt / R);
+    M.r.forEach((r, i) => r.rotation.x += Marcha.rodar[i < 2 ? 0 : 1] * dt / R);
+    M.ejes.forEach((e, i) => e.position.y = R + M.viaje[i]);
     M.frente.forEach(e => e.rotation.y = B.volante);
     M.cabina.posa();
     M.platon.rotation.x = -B.vuelca * .82;

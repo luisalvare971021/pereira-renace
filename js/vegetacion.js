@@ -3,11 +3,12 @@
 'use strict';
 {
   // Especies (fila del atlas de impostores)
-  const REDONDO = 0, ALTO = 1, SAMAN = 2, TULIPAN = 3, PALMA_REAL = 4, PALMA_BAJA = 5, GUADUA = 6, ORNAMENTAL = 7, ARBUSTO = 8;
-  const N_ESPECIES = 9;
+  const REDONDO = 0, ALTO = 1, SAMAN = 2, TULIPAN = 3, PALMA_REAL = 4, PALMA_BAJA = 5, GUADUA = 6, ORNAMENTAL = 7, ARBUSTO = 8, MANGO = 9;
+  const N_ESPECIES = 10;
   // Celdas de la textura de hojas (columna, fila) en una rejilla de 4 x 4
   const HOJA_A = [0, 0], HOJA_B = [1, 0], HOJA_FINA = [2, 0], HOJA_FLOR = [3, 0], HOJA_CHICA = [0, 1], HOJA_GUADUA = [1, 1], FRONDA = [2, 1];
   const CORTEZA = [0, 2], CULMO = [1, 2], ESTIPE = [2, 2], VAINA = [3, 2];
+  const FLORIDA = [0, 3]; // racimos casi blancos: el tinte de cada árbol les da el color
 
   const azar = semilla => {
     let a = semilla >>> 0;
@@ -116,6 +117,13 @@
       }
     }));
     celda(VAINA, lleno('hsl(92,38%,32%)', () => {}));
+    celda(FLORIDA, () => {
+      racimo(60, .075, .022, 30, 14, 34, .42);
+      for (let k = 0; k < 120; k++) {
+        const a = r() * 6.283, d = Math.sqrt(r()) * .40, x = .5 + Math.cos(a) * d, y = .5 + Math.sin(a) * d, luz = 52 + k * .30 + r() * 8;
+        for (let q = 0; q < 6; q++) hoja(x, y, q * 1.05 + r() * .5, .034 + r() * .014, .020, 330 + r() * 30, 16, luz);
+      }
+    });
     // los píxeles vacíos llevan el verde medio para que los niveles lejanos no se ennegrezcan
     const img = c.getImageData(0, 0, lado, lado), d = img.data;
     for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 6) {
@@ -149,7 +157,8 @@
       this.S.push(hoja, vaiven);
       return this.P.length / 3 - 1;
     }
-    tubo(pts, radios, lados, celda, claro = 1, vaiven = 0) {
+    // raiz: cuánto se abren las raíces en los primeros tres anillos
+    tubo(pts, radios, lados, celda, claro = 1, vaiven = 0, raiz = 0) {
       const base = this.P.length / 3, eje = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
       pts.forEach((q, i) => {
         eje.subVectors(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
@@ -158,8 +167,10 @@
         for (let k = 0; k <= lados; k++) {
           const g = k / lados * 6.2832;
           n.copy(a).multiplyScalar(Math.cos(g)).addScaledVector(b, Math.sin(g));
-          p.copy(q).addScaledVector(n, radios[i]);
-          this.vert(p, n, (celda[0] + .03 + .94 * k / lados) / 4, (celda[1] + .03 + .94 * i / (pts.length - 1)) / 4, claro, 0, vaiven * i / (pts.length - 1));
+          const abre = raiz && i < 3 ? raiz * [1, .8, .28][i] : 0;
+          p.copy(q).addScaledVector(n, radios[i] * (1 + abre * (Math.cos(g * 5 + 1) * .6 + Math.cos(g * 3 + 2.6) * .4)));
+          if (abre) { const d = abre * (3 * Math.sin(g * 5 + 1) + 1.2 * Math.sin(g * 3 + 2.6)); n.addScaledVector(a, -Math.sin(g) * d).addScaledVector(b, Math.cos(g) * d).normalize(); }
+          this.vert(p, n, (celda[0] + .03 + .94 * k / lados) / 4, (celda[1] + .03 + .94 * i / (pts.length - 1)) / 4, raiz && i < 2 ? claro * .58 : claro, 0, vaiven * i / (pts.length - 1));
           if (i && k) {
             const q0 = base + i * (lados + 1) + k;
             this.I.push(q0 - 1, q0 - lados - 2, q0, q0, q0 - lados - 2, q0 - lados - 1);
@@ -264,7 +275,7 @@
   function ramaje(m, semilla, o) {
     const q = azar(semilla), racimos = [], pasos = 3;
     const rama = (origen, rumbo, sube, largo, grueso, hijas) => {
-      const pts = [origen], rad = [grueso], p = origen.clone();
+      const pts = [origen], rad = [grueso * 1.32], p = origen.clone();
       let r = rumbo, s = sube;
       for (let i = 1; i <= pasos; i++) {
         r += (q() - .5) * .55;
@@ -273,7 +284,7 @@
         pts.push(p.clone());
         rad.push(grueso * (1 - .60 * i / pasos));
       }
-      if (m.det || hijas) m.tubo(pts, rad, m.det ? (hijas ? 6 : 4) : 3, CORTEZA, .82, .35);
+      if (m.det || hijas) m.tubo(pts, rad, m.det ? (hijas ? 8 : 4) : 3, CORTEZA, .82, .35);
       for (let k = 0; k < hijas; k++) {
         const de = pts[k % 2 ? pasos : pasos - 1];
         rama(de, r + (k - (hijas - 1) / 2) * o.abre + (q() - .5) * .7, s + (q() - .5) * .55, largo * (.45 + q() * .32), grueso * .36, 0);
@@ -287,7 +298,7 @@
     const dx = (q() - .5) * .35, dz = (q() - .5) * .35, g = o.grueso, h = o.fuste, cima = o.cima || h;
     const eje = [V3(0, -.6, 0), V3(0, .12, 0), V3(dx * .2, .55, dz * .2), V3(dx * .7, h * .6, dz * .5), V3(dx, h, dz)], rad = [g * 1.6, g * 1.32, g * 1.02, g * .86, g * .74];
     if (cima > h) { eje.push(V3(dx * 1.6, (h + cima) / 2, dz * .6), V3(dx * .8, cima, dz * 1.4)); rad.push(g * .46, g * .16); }
-    m.tubo(eje, rad, m.det ? 14 : 5, CORTEZA, .9);
+    m.tubo(eje, rad, m.det ? 16 : 5, CORTEZA, .9, 0, m.det ? .24 : 0);
     const giro = q() * 6.28;
     for (let k = 0; k < o.ramas; k++) {
       const t = k / Math.max(1, o.ramas - 1), y = h * (.86 + .14 * t) + (cima - h) * t * .72, d = cima > h ? 1 - t * .35 : 1;
@@ -307,6 +318,20 @@
   ESPECIES[SAMAN] = {
     centro: 5.0, radio: 8.6, copa: 7.6, arma: m => ramaje(m, 83, { fuste: 2.5, grueso: .44, ramas: 6, hijas: 4, sube: .66, curva: -.07, abre: .82, largo: 5.0, racimo: 1.95, chato: .40, hojas: 330, lado: 1.85, celdas: [HOJA_FINA, HOJA_FINA, HOJA_A] }),
   };
+  // Mango viejo de plaza: fuste corto y grueso, y una copa redonda, cerrada y oscura
+  ESPECIES[MANGO] = {
+    centro: 4.7, radio: 5.7, copa: 5, arma: m => {
+      const q = azar(211), L = [], giro = q() * 6.28;
+      m.tubo([V3(0, -.6, 0), V3(0, .15, 0), V3(.05, .8, .04), V3(.10, 2.3, .06), V3(.12, 3.0, .05)], [.60, .48, .36, .32, .30], m.det ? 14 : 5, CORTEZA, .82);
+      for (const [n, d, y, a, b, g0] of [[6, 1.7, 6.35, 1.75, 1.35, 0], [8, 3.15, 4.95, 1.75, 1.4, .4], [8, 3.55, 3.55, 1.35, 1.0, .1]]) for (let k = 0; k < n; k++) {
+        const g = giro + g0 + k * 6.283 / n + (q() - .5) * .35, e = d * (.90 + q() * .22), c = V3(Math.cos(g) * e, y + (q() - .5) * .5, Math.sin(g) * e), t = .88 + q() * .28;
+        L.push({ c, r: [a * t, b * t, a * t] });
+        if (d > 3 && k % 2 === (y < 4 ? 1 : 0)) m.tubo([V3(.10, 2.35 + q() * .5, .05), V3(c.x * .42, 3.5 + (y - 4) * .4, c.z * .42), V3(c.x * .86, c.y - .2, c.z * .86)], [.19, .14, .06], m.det ? 6 : 3, CORTEZA, .7, .2);
+      }
+      L.push({ c: V3(0, 7.2, 0), r: [1.8, 1.25, 1.8] }, { c: V3(0, 5.2, 0), r: [2.4, 1.8, 2.4] });
+      m.copa(L, 540, 1.30, [HOJA_A, HOJA_A, HOJA_B], null, 0, m.det ? 2 : 1);
+    },
+  };
   ESPECIES[TULIPAN] = {
     centro: 5.1, radio: 5.7, copa: 3.2, arma: m => ramaje(m, 119, { fuste: 2.7, cima: 7.6, grueso: .23, ramas: 7, hijas: 2, sube: .92, curva: .06, abre: 1.1, largo: 2.2, racimo: 1.12, chato: .86, hojas: 210, lado: 1.38, celdas: [HOJA_B], flor: HOJA_FLOR, flores: .30 }),
   };
@@ -314,8 +339,8 @@
     centro: 7.6, radio: 8.2, copa: 3, arma: m => {
       m.tubo([V3(0, -.6, 0), V3(0, 1.2, 0), V3(.02, 4.5, 0), V3(.05, 8.5, 0), V3(.05, 10.4, 0)], [.31, .25, .27, .20, .17], m.det ? 8 : 4, ESTIPE);
       m.tubo([V3(.05, 10.3, 0), V3(.05, 11, 0), V3(.05, 12, 0)], [.18, .20, .07], m.det ? 7 : 4, VAINA);
-      const n = m.det ? 17 : 11, o = V3(.05, 11.8, 0);
-      for (let k = 0; k < n; k++) m.fronda(o, k * 2.39996, 1.25 - 1.45 * (k / n), 3.3 * (.85 + m.r() * .25), 1.35, .62 + .38 * (1 - k / n));
+      const n = m.det ? 21 : 16, o = V3(.05, 11.8, 0);
+      for (let k = 0; k < n; k++) m.fronda(o, k * 2.39996, 1.25 - 1.62 * (k / n), 3.5 * (.85 + m.r() * .25), 1.35, .62 + .38 * (1 - k / n));
     },
   };
   ESPECIES[PALMA_BAJA] = {
@@ -356,6 +381,18 @@
     },
   };
 
+  // Guayacán en flor: casi sin hojas, ramas a la vista y nubes de flores. Va después de las demás especies
+  const GUAYACAN = N_ESPECIES;
+  ESPECIES[GUAYACAN] = {
+    centro: 4.3, radio: 4.7, copa: 3.3, arma: m => ramaje(m, 173, { fuste: 2.4, grueso: .19, ramas: 6, hijas: 3, sube: .84, curva: .05, abre: .95, largo: 2.45, racimo: 1.0, chato: .74, hojas: 215, lado: 1.18, celdas: [FLORIDA] }),
+  };
+
+  // Mata baja en flor, para jardines
+  const MATA = GUAYACAN + 1;
+  ESPECIES[MATA] = {
+    centro: .7, radio: 1.35, copa: 1, arma: m => m.copa([{ c: V3(.05, .68, 0), r: [.60, .52, .60] }, { c: V3(.55, .42, .28), r: [.46, .38, .44] }, { c: V3(-.50, .44, -.34), r: [.50, .40, .46] }, { c: V3(-.20, .42, .52), r: [.44, .38, .42] }], 64, .56, [HOJA_CHICA, FLORIDA], null, 0, m.det ? 2 : 1),
+  };
+
   // De muy cerca la textura de la corteza se ve en bloques: ahí se dibujan las grietas, las placas y algo de liquen. vTr: metros del árbol
   const CORTEZA_CERCA = `
     float kCorteza=0.; vec2 gCorteza=vec2(0.);
@@ -381,7 +418,7 @@
   const CUPO = 600; // árboles que se pueden sembrar en el juego
   // Los 22 mangos de la Plaza de Bolívar (El Diario, 2026): siete sobre la carrera 7, seis sobre la calle 20, cinco sobre la calle 19
   // y los cuatro restantes, por descarte, sobre la carrera 8. El sitio exacto de cada uno a lo largo de su costado es simulado.
-  const PLAZA = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]], POR_COSTADO = [7, 6, 4, 5];
+  const PLAZA = PlazaBolivar.ESQUINAS, POR_COSTADO = [7, 6, 4, 5];
   const mangos = () => PLAZA.flatMap((a, i) => {
     const b = PLAZA[(i + 1) % 4], n = POR_COSTADO[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
     return Array.from({ length: n }, (_, k) => {
@@ -394,7 +431,7 @@
   // ---- impostores: 4 giros x 4 alturas de vista por especie, con color y normal
   const GIROS = 4, ALTURAS = 4, COLS = GIROS * ALTURAS;
   function hornea(geos, hojas, celda) {
-    const W = COLS * celda, Hh = N_ESPECIES * celda;
+    const W = COLS * celda, Hh = ESPECIES.length * celda;
     const mat = normal => new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { t: { value: hojas } }, defines: normal ? { NORMAL: 1 } : {},
       vertexShader: `attribute float aLuz; attribute vec2 aHoja; varying vec2 u; varying vec3 n; varying float l;
@@ -408,7 +445,7 @@
         #endif
         }`,
     });
-    const esc = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, COLS * 2, N_ESPECIES * 2, 0, -4, 4);
+    const esc = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, COLS * 2, ESPECIES.length * 2, 0, -4, 4);
     geos.forEach((g, e) => {
       for (let a = 0; a < GIROS; a++) for (let h = 0; h < ALTURAS; h++) {
         const o = new THREE.Mesh(g), giro = new THREE.Group(), k = .97 / ESPECIES[e].radio;
@@ -483,6 +520,7 @@
         return im;
       }));
       this.grupoArboles = grupo;
+      this.creaPasto(); // matas de cerca (pasto.js)
       this.ultArbol = [1e9, 0, 0];
     }
 
@@ -510,7 +548,7 @@
       // densidad de vecinos en celdas de 20 m
       const D = new Map(), cd = (x, z) => Math.floor((x + hx) / 20) * 1000 + Math.floor((z + hz) / 20);
       for (let i = 0; i < n; i++) { const c = cd(t[i * 2] / 5, t[i * 2 + 1] / 5); D.set(c, (D.get(c) || 0) + 1); }
-      const L = [], verde = this.colorSuelo();
+      const L = (Ciudad.siembraHitos || []).filter(([x, z]) => { const b = this.edificioEn(x, z); return b < 0 || this.propios?.has(b); }).map(([x, z, e, s], i) => [x, this.suelo(x, z) - .05, z, s, e, rnd(i + .77) * 6.283, 7e4 + i]), verde = this.colorSuelo(); // empieza con los árboles de las grandes obras (grandes.js)
       // un árbol del mapa que cae en la calzada pasa al borde de la vía; si no hay sitio, no se siembra
       const tramos = new Map(), claveT = (x, z) => Math.floor(x / 40) * 1000 + Math.floor(z / 40);
       for (const v of this.V) if (v.cl < 4) for (let i = 1; i < v.q.length; i++) {
@@ -540,6 +578,8 @@
         return null;
       };
       const despejado = (x, z) => DESPEJE_HITOS.some(d => Math.hypot(x - d[0], z - d[1]) < d[2]);
+      const DE_PARQUE = { redondo: REDONDO, alto: ALTO, saman: SAMAN, tulipan: TULIPAN, real: PALMA_REAL, palma: PALMA_BAJA, ornamental: ORNAMENTAL, arbusto: ARBUSTO, guayacan: GUAYACAN, florido: MATA };
+      Ciudad.parques.siembra((x, z) => this.suelo(x, z)).forEach(([x, y, z, especie, s, tinte], i) => L.push([x, y, z, s, DE_PARQUE[especie], rnd(i + .41) * 6.283, 8e4 + i, tinte]));
       for (let i = 0; i < n; i++) {
         let x = t[i * 2] / 5, z = t[i * 2 + 1] / 5;
         const deOsm = i >= osm, r1 = rnd(i), r2 = rnd(i + .37), r3 = rnd(i + .71);
@@ -576,7 +616,9 @@
           L.push([x2, this.suelo(x2, z2) - .1, z2, .82 + rnd(i + k * 7.3) * .62, k ? ALTO : REDONDO, a, i + .5 + k * .1]);
         }
       }
-      mangos().forEach(([x, z], i) => L.push([x, this.suelo(x, z) + .3, z, 1.22 + rnd(i + .31) * .34, REDONDO, rnd(i + .77) * 6.283, -9 - i]));
+      mangos().forEach(([x, z], i) => L.push([x, this.pisoPlaza(x, z) - .14, z, 1.10 + rnd(i + .31) * .26, MANGO, rnd(i + .77) * 6.283, -9 - i]));
+      PlazaBolivar.palmas().forEach(([x, z], i) => L.push([x, this.pisoPlaza(x, z) - .1, z, .92 + rnd(i + .13) * .26, PALMA_REAL, rnd(i + .57) * 6.283, -5 - i * .1]));
+      SIEMBRA_HITOS.forEach(([x, z, e, s], i) => L.push([x, this.suelo(x, z) - .05, z, s, e, rnd(i + .41) * 6.283, 9e4 + i])); // los que se ven en las fotos de los lugares emblemáticos
       // orden por celdas de 60 m para buscar rápido lo cercano
       const CE = this.celdaArbol = 60, nx = this.nxArbol = Math.ceil(2 * hx / CE), nz = this.nzArbol = Math.ceil(2 * hz / CE);
       const celda = a => clamp((a[2] + hz) / CE | 0, 0, nz - 1) * nx + clamp((a[0] + hx) / CE | 0, 0, nx - 1);
@@ -593,11 +635,13 @@
           tg *= clamp(Math.pow(g[1] / .115, .5), .78, 1.3);
           tb *= clamp(Math.pow(g[2] / .060, .4), .8, 1.25);
         }
-        if (a[6] <= -9) { tr = .66 + v * .1; tg = .74 + v * .1; tb = .62; } // el mango es de verde oscuro
+        if (a[6] <= -5 && a[6] > -9) { tr = .56 + v * .08; tg = .62 + v * .08; tb = .50; } // palmas de la plaza
+        if (a[6] <= -9) { tr = .60 + v * .12; tg = .66 + v * .12; tb = .54; } // el mango es de verde oscuro
         A.tinte.set([tr, tg, tb], i * 3);
         A.ini[a.c + 1]++;
       });
       for (let i = 0; i < nx * nz; i++) A.ini[i + 1] += A.ini[i];
+      L.forEach((a, i) => { if (a[7]) A.tinte.set(a[7], i * 3); }); // árboles de flor: color propio
     }
 
     // Lee el color de la textura del suelo (ya cargada por el relieve), reducida. Devuelve una función o null.
@@ -639,18 +683,19 @@
       g.instanceCount = n;
       const vert = sombra => `
         attribute vec4 iP; attribute vec4 iQ; attribute vec3 iTinte;
-        uniform vec3 uCam; uniform float uCorte, uLejos;
+        uniform vec3 uCam${sombra ? ', uSol' : ''}; uniform float uCorte, uLejos;
         varying vec2 vA, vB; varying float vM, vVe; varying vec3 vTi, vR, vU, vF;
         vec3 imR, imU, imF, imPos;
         void impostor(vec2 q){
-          vec3 c=iP.xyz, derV=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-          imF=${sombra ? 'vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])' : 'normalize(cameraPosition-c)'};
+          vec3 c=iP.xyz, derV=${sombra ? 'vec3(1.,0.,0.)' : 'vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])'};
+          // en la sombra se mira desde el sol: three.js no le pasa viewMatrix al material de profundidad
+          imF=${sombra ? 'uSol' : 'normalize(cameraPosition-c)'};
           vec3 h=vec3(imF.z,0.,-imF.x);
           imR=normalize(mix(derV,h/max(length(h),1e-4),smoothstep(.12,.3,length(h))));
           imR=normalize(imR-imF*dot(imR,imF)); imU=cross(imF,imR);
           imPos=c+(imR*q.x+imU*q.y)*iP.w;
           float a=asin(clamp(imF.y,0.,1.))/.5235988, a0=min(floor(a),${ALTURAS - 2}.); vM=a-a0;
-          vec2 u=q*.5+.5, cel=vec2(${COLS}.,${N_ESPECIES}.); float col=iQ.y*${ALTURAS}.+a0;
+          vec2 u=q*.5+.5, cel=vec2(${COLS}.,${ESPECIES.length}.); float col=iQ.y*${ALTURAS}.+a0;
           vA=(vec2(col,iQ.x)+u)/cel; vB=(vec2(col+1.,iQ.x)+u)/cel; vTi=iTinte;
           float d=distance(uCam,c);
           vVe=${sombra ? '1.' : 'smoothstep(uCorte-34.,uCorte-14.,d)*(1.-smoothstep(uLejos*.94,uLejos,d))'};
@@ -663,13 +708,13 @@
       const mat = new THREE.MeshStandardMaterial({ roughness: .82, metalness: 0, envMapIntensity: .9 });
       mat.alphaToCoverage = true;
       mat.onBeforeCompile = s => {
-        Object.assign(s.uniforms, un);
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uSol;' + vert(false))
+        Object.assign(s.uniforms, un, { uNoche: this.U.uNoche, uMapa: this.U.uMapa, uCaja: this.U.uCaja });
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uSol; uniform float uNoche; uniform sampler2D uMapa; uniform vec2 uCaja; varying float vLz;' + vert(false))
           .replace('#include <beginnormal_vertex>', 'impostor(position.xy); vec3 objectNormal=imF; vR=(viewMatrix*vec4(imR,0.)).xyz; vU=(viewMatrix*vec4(imU,0.)).xyz; vF=(viewMatrix*vec4(imF,0.)).xyz;')
           .replace('#include <begin_vertex>', 'vec3 transformed=imPos;')
-          .replace('#include <project_vertex>', '#include <project_vertex>\nif(vVe<=0.) gl_Position=vec4(2.,2.,2.,1.);')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvLz=uNoche<=0.?0.:uNoche*max(texture2D(uMapa,iP.xz/uCaja*.5+.5).r,.11)*(1.5-.7*position.y); if(vVe<=0.) gl_Position=vec4(2.,2.,2.,1.);')
           .replace('#include <shadowmap_vertex>', 'worldPosition.xyz+=uSol*iP.w*.9;\n#include <shadowmap_vertex>');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + frag + '\nfloat aFin;')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLz;' + frag + '\nfloat aFin;')
           .replace('#include <map_fragment>', `
             float lo=nivel(); vec4 ta=mix(textureLod(tCol,vA,lo),textureLod(tCol,vB,lo),vM);
             aFin=recorta(ta.a*(1.+lo*.22))*vVe; if(aFin<mix(.02,.5,uDuro)) discard;
@@ -682,6 +727,8 @@
               normal=normalize(normal+directionalLights[0].direction*.30);
             #endif
             vec3 geometryNormal=normal;`)
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*vLz;')
+          .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90=.10;')
           .replace('#include <output_fragment>', '#include <output_fragment>\ngl_FragColor.a=aFin;');
       };
       mat.customProgramCacheKey = () => 'impostor';
@@ -706,17 +753,22 @@
       const mat = new THREE.MeshStandardMaterial({ map: hojas, roughness: .72, metalness: 0, side: THREE.DoubleSide });
       mat.alphaToCoverage = true;
       mat.onBeforeCompile = s => {
-        Object.assign(s.uniforms, this.UV, { uSol: this.U.uSol, uNoche: this.U.uNoche, uMapa: this.U.uMapa, uCaja: this.U.uCaja });
+        Object.assign(s.uniforms, this.UV, { uSol: this.U.uSol, uNoche: this.U.uNoche, uMapa: this.U.uMapa, uCaja: this.U.uCaja, uViento: this.viento() });
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-          attribute float aLuz; attribute vec2 aHoja; attribute vec3 iTinte; uniform vec3 uCam, uSol; uniform float uCorte, uMedio, uT;
+          attribute float aLuz; attribute vec2 aHoja; attribute vec3 iTinte; uniform vec3 uCam, uSol; uniform float uCorte, uMedio, uT; ${GLSL_VIENTO}
           varying vec3 vMu, vTi, vTr; varying float vHo, vVe;`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vTr=position;
             vec3 pie=instanceMatrix[3].xyz; float d=distance(uCam,pie);
             vVe=${nivel ? 'smoothstep(uMedio-14.,uMedio-5.,d)*(1.-smoothstep(uCorte-13.,uCorte,d))' : '1.-smoothstep(uMedio-5.,uMedio,d)'};
             vHo=aHoja.x; vTi=mix(vec3(1.),iTinte,vHo)*aLuz;
-            float fa=pie.x*.21+pie.z*.17; vec2 br=vec2(sin(uT*1.1+fa),cos(uT*.83+fa*1.3))*.055*aHoja.y;
-            br+=vHo*vec2(sin(uT*3.1+position.x*2.7+position.y*1.9+fa),sin(uT*2.7+position.z*2.3+fa))*.022*aHoja.y; transformed.xz+=br;`)
+            // viento: el tronco se dobla despacio, cada rama a su ritmo y las hojas tiemblan; la ráfaga llega a cada árbol cuando le toca
+            float fa=pie.x*.21+pie.z*.17, fz=uViento.z*(.30+1.15*racha(pie.xz)), al=max(position.y,0.)*.11;
+            vec2 dv=vec2(dot(instanceMatrix[0].xz,uViento.xy),dot(instanceMatrix[2].xz,uViento.xy))/dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz), dl=vec2(-dv.y,dv.x);
+            vec2 br=al*sqrt(al)*fz*(dv*(.13+.075*sin(uT*1.25+fa*3.)+.03*sin(uT*2.3+fa*5.))+dl*.05*sin(uT*.93+fa*2.));
+            br+=aHoja.y*(.10+fz)*(dv*.115*sin(uT*1.9+dot(position.xz,vec2(.7,.9))+fa)+dl*.075*cos(uT*1.5+position.x*.8+fa));
+            vec2 te=vHo*aHoja.y*(.25+fz)*vec2(sin(uT*5.3+position.x*2.7+position.y*1.9+fa),sin(uT*6.7+position.z*2.3+position.y+fa));
+            transformed.xz+=br+te*.040; transformed.y+=te.x*te.y*.05-dot(br,br)*.4;`)
           .replace('#include <project_vertex>', '#include <project_vertex>\nvMu=vec3((instanceMatrix*vec4(transformed,1.)).xz,transformed.y); if(vVe<=0.) gl_Position=vec4(2.,2.,2.,1.);')
           .replace('#include <shadowmap_vertex>', 'worldPosition.xyz+=uSol*aHoja.x*1.6;\n#include <shadowmap_vertex>');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -732,11 +784,12 @@
             #if NUM_DIR_LIGHTS > 0
               // hoja translúcida: deja pasar luz cuando se mira a contraluz
               vec3 ls=directionalLights[0].direction; float contra=pow(max(dot(-normalize(vViewPosition),ls),0.),3.)*vHo;
-              normal=normalize(normal+ls*(.34+.5*contra)*vHo); diffuseColor.rgb*=1.+contra*vec3(1.1,1.0,.25);
+              normal=normalize(normal+ls*(.34+.5*contra)*vHo); diffuseColor.rgb*=1.+contra*vec3(.85,.90,.10);
             #endif
             vec3 geometryNormal=normal;`)
-          // de noche el tronco recibe la luz de las luminarias, como el piso; sube y se apaga
-          .replace('#include <emissivemap_fragment>', 'if(vHo<.5) totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*max(texture2D(uMapa,vMu.xy/uCaja*.5+.5).r,.05)*exp(-max(vMu.z,0.)*.28)*uNoche*1.9;')
+          // de noche el tronco y la copa reciben la luz de las luminarias, como el piso; sube y se apaga
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.80,.55)*max(texture2D(uMapa,vMu.xy/uCaja*.5+.5).r,mix(.05,.11,vHo))*exp(-max(vMu.z,0.)*mix(.28,.10,vHo))*uNoche*mix(1.9,2.3,vHo);')
+          .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90=mix(1.,.08,vHo); material.specularColor*=1.-.5*vHo;') // sin esto, a contraluz la copa se ve blanca
           .replace('#include <output_fragment>', '#include <output_fragment>\ngl_FragColor.a=aFin;');
       };
       mat.customProgramCacheKey = () => 'hojas' + nivel;

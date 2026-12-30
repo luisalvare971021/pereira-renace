@@ -772,6 +772,7 @@ const juego = (() => {
     if (!pide && !modal && !actual) pide = ciudad.emboladores?.aviso() || '';
     miraTraba(dt);
     if (!pide && traba.si) pide = 'EVolver a la vía';
+    if (!pide && !modal) pide = Propios.aviso();
     mapaJuego.actualiza(dt);
     mapaJuego.mini(dt);
     pintaAviso(modal || mapaJuego.abierto ? '' : pide, avance);
@@ -806,9 +807,10 @@ const juego = (() => {
     if (modal === 'dialogo') return sigueDialogo();
     if (modal || mapaJuego.abierto) return;
     if (/^E(Sentarse|Levantarse)/.test(avisoE)) return ciudad.emboladores.accion();
+    if (tacto.on && /^F[A-Z]/.test(avisoE)) return Propios.tecla(); // el botón grande también sube y baja
     if (!est.juego) return traba.si ? vuelveAVia() : undefined;
     const p = paso && !paso.cerrado && paso.t !== 'ir' ? pendiente() : null;
-    if (p && paso.modo && est.andar !== paso.modo && avisoE.startsWith('Aquí necesita')) return cambia(paso.modo); // se baja o se sube ahí mismo
+    if (p && paso.modo && est.andar !== paso.modo && avisoE.startsWith('Aquí necesita')) return solicita(paso.modo); // se baja o se sube ahí mismo
     if (p && Math.hypot(p.x - B.x, p.z - B.z) < p.r) {
       presiona = true;
       return;
@@ -829,11 +831,11 @@ const juego = (() => {
   const ROTULOS = [
     [/^EHablar/, 'Hablar', 'habla'], [/^ERecoger/, 'Recoger', 'recoge', 1], [/^EEntregar/, 'Entregar', 'entrega', 1], [/^EMirar/, 'Mirar', 'ojo', 1],
     [/^ECargar/, 'Cargar', 'pala', 1], [/^EDescargar/, 'Descargar', 'recoge', 1], [/^ETrabajar en la obra/, 'Construir', 'martillo', 1], [/^ESembrar/, 'Sembrar', 'siembra', 1],
-    [/^ESentarse/, 'Sentarse', 'silla'], [/^ELevantarse/, 'Levantarse', 'vuelta'], [/^ETrabajar en este/, 'Trabajar', 'martillo'], [/^EVolver/, 'A la vía', 'vuelta']
+    [/^FSubirse/, 'Subirse', 'sube'], [/^FBajarse/, 'Bajarse', 'baja'], [/^ESentarse/, 'Sentarse', 'silla'], [/^ELevantarse/, 'Levantarse', 'vuelta'], [/^ETrabajar en este/, 'Trabajar', 'martillo'], [/^EVolver/, 'A la vía', 'vuelta']
   ];
   function rotuloAccion(t) {
     if (!t) return null;
-    if (t[0] !== 'E') return paso?.modo ? { texto: paso.modo === 'pie' ? 'Bajarse' : 'Subirse', icono: MODOS[paso.modo].icono, sostenida: 0 } : null;
+    if (!/^[EF][A-ZÁ]/.test(t)) return paso?.modo ? { texto: paso.modo === 'pie' ? 'Bajarse' : 'Subirse', icono: MODOS[paso.modo].icono, sostenida: 0 } : null;
     const r = ROTULOS.find(q => q[0].test(t));
     return r ? { texto: r[1], icono: r[2], sostenida: r[3] || 0 } : null;
   }
@@ -842,7 +844,8 @@ const juego = (() => {
     if (t !== avisoE) {
       avisoE = t;
       e.hidden = !t;
-      const tecla = t[0] === 'E';
+      const tecla = /^[EF][A-ZÁ]/.test(t);
+      if (tecla) $('avisoEP').querySelector('kbd').textContent = t[0];
       e.classList.toggle('con-tecla', tecla && !tacto.on);
       $('avisoET').textContent = tecla ? t.slice(1) : t;
       $('avisoES').textContent = tecla && /Cargar|Descargar|Trabajar en la|Sembrar|Mirar|Recoger|Entregar/.test(t) ? 'Mantenga pulsado' : '';
@@ -860,7 +863,7 @@ const juego = (() => {
   const mira = { t: 0, dx: 0, dy: 0, w: 60, h: 28, fuera: false, elegido: -1 };
   function midePaneles() {
     zona = $('seguro').getBoundingClientRect();
-    paneles = ['cab', 'objetivo', 'miniC', 'avance', ...(tacto.on ? ['aviso', 'vehiculos', 'mandoPalanca', 'mandoFlechas', 'mandoAccion', 'mandoCorre', 'mandoCamara', 'mandoPito', 'mandoMano', 'mandoFreno', 'mandoGas'] : [])]
+    paneles = ['cab', 'objetivo', 'miniC', 'avance', ...(tacto.on ? ['aviso', 'vehiculos', 'mandoPalanca', 'mandoFlechas', 'mandoAccion', 'mandoCorre', 'mandoSalta', 'mandoCamara', 'mandoPito', 'mandoMano', 'mandoFreno', 'mandoGas'] : [])]
       .map(k => $(k).getBoundingClientRect()).filter(r => r.width && (tacto.on || r.top < innerHeight / 2));
     const r = $('miraD').getBoundingClientRect();
     if (r.width) Object.assign(mira, { w: r.width, h: r.height });
@@ -1115,7 +1118,7 @@ const juego = (() => {
     $('pSigue').focus({ preventScroll: true });
   }
   function pintaControles() {
-    if (est.andar) $('pControles').innerHTML = controlesDe(est.andar).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+    if (est.andar) $('pControles').innerHTML = control.lista(est.andar).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   }
   addEventListener('mando', pintaControles);
   const guardaAmbiente = () => $('pAmbiente').append($('ambienteC'));
@@ -1225,6 +1228,7 @@ const juego = (() => {
   }
   // Acerca al paso en curso y deja un último tramo por recorrer, sobre la misma ruta
   function viajaObjetivo() {
+    mapaJuego.cierra(); // aunque no haya a dónde ir: con el mapa abierto no se puede manejar
     const p = pendiente();
     if (!p) return;
     const pie = est.andar === 'pie';
@@ -1287,7 +1291,7 @@ const juego = (() => {
       tarjeta(`<h3>Pereira necesita manos</h3>
         <p>Esta es la ciudad según los datos reunidos al 27 de diciembre de 2026. Los daños y las cifras vienen de fuentes públicas.</p>
         <p>Los personajes son ficticios y todo lo que usted reconstruya es imaginado. Aquí no hay puntajes ni afán: solo una ciudad que vuelve a levantarse.</p>
-        <p class="fino"><span class="conDedos">Mueva el pulgar en un lado de la pantalla para caminar. En el otro, el botón grande sirve para hablar y trabajar.</span><span class="conTeclas">W A S D para moverse, E para hablar y trabajar, G para el mapa.</span> En la pausa están todos los controles.</p>`, [['Empezar', null, true]]);
+        <p class="fino"><span class="conDedos">Mueva el pulgar en un lado de la pantalla para caminar. En el otro, el botón grande sirve para hablar y trabajar.</span><span class="conTeclas">W A S D para moverse, E para hablar y trabajar, F para subirse a su vehículo o bajarse, G para el mapa.</span> En la pausa están todos los controles.</p>`, [['Empezar', null, true]]);
     }
     if (G.curso && !G.curso.pausa) retoma(); // recargó o fue a ver el antes y el después
     guarda();
@@ -1372,9 +1376,11 @@ const juego = (() => {
     const v = ciudad.viaMasCercana(B.x, B.z);
     if (m !== 'pie' && est.andar === 'pie' && (!v || v.d > v.w / 2)) andar(m, calzada(B.x, B.z));
     else andar(m);
-    if (m === 'volqueta') B.carga = paso?.t === 'descarga' ? 1 : 0;
+    if (m === 'volqueta') B.carga = J.lleva();
     pinta();
   }
+  J.lleva = () => paso?.t === 'descarga' ? 1 : 0; // cuánto carga la volqueta al subirse
+  const solicita = m => Propios.pide(m) || cambia(m); // lo que pide la persona se hace caminando; lo que pide el código, de una vez
 
   // ---- portada
   function abreInicio() {
@@ -1445,7 +1451,7 @@ const juego = (() => {
     $('vehiculos').innerHTML = Object.entries(MODOS).map(([k, m]) => `<button data-modo="${k}" title="${m.nombre} (${m.n})" aria-label="${m.nombre}">${ico(m.icono)}<span>${m.nombre}</span><kbd>${m.n}</kbd></button>`).join('');
     $('vehiculos').onclick = e => {
       const b = e.target.closest('button');
-      if (b) cambia(b.dataset.modo);
+      if (b) solicita(b.dataset.modo);
       $('vehiculos').classList.toggle('abierto');
       b?.blur();
     };
@@ -1519,7 +1525,7 @@ const juego = (() => {
       if (modal || mapaJuego.abierto) return;
       const n = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1] || k; // con Mayús pulsada llega el símbolo, no el número
       const m = Object.keys(MODOS).find(q => String(MODOS[q].n) === n);
-      if (m) cambia(m);
+      if (m) solicita(m);
     });
     // en la calle, un clic sin arrastrar abre la ficha del edificio
     let clic = null;
@@ -1530,12 +1536,15 @@ const juego = (() => {
       if (Math.hypot(e.clientX - clic[0], e.clientY - clic[1]) > (dedo ? 9 : 5) || performance.now() - clic[2] > (dedo ? 260 : 400)) return;
       const q = Marcha.tactil;
       if (dedo && (Math.abs(B.v) > 2.5 || q.x || q.y || q.gas || pt.size)) return; // en marcha, un roce no abre fichas
-      const p = pica(e.clientX, e.clientY);
+      if (!control.clic(e)) J.abreEn(e.clientX, e.clientY);
+    });
+    J.abreEn = (x, y) => { // ficha del edificio que se ve en ese punto de la pantalla
+      const p = pica(x, y);
       if (p && p.b >= 0 && Math.hypot(p.x - B.x, p.z - B.z) < 160) {
         fichaEd(p.b);
         fichaEn = { x: B.x, z: B.z };
       } else cierraFicha();
-    });
+    };
     addEventListener('sonido', pintaSonido);
     for (const n of ['beforeunload', 'pagehide', 'webglcontextlost']) addEventListener(n, () => est.juego && guarda(), true);
     document.addEventListener('visibilitychange', () => document.hidden && est.juego && guarda()); // el teléfono puede cerrar la página sin avisar

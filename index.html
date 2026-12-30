@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="format-detection" content="telephone=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="estilo.css?v=20261230">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -182,6 +182,10 @@ new MutationObserver(function(){var x=document.getElementById('cargaTexto');if(x
       <h4 id="ajL">Palanca o flechas a la</h4><div class="fichitas" role="group" aria-labelledby="ajL" data-ajuste="lado"><button data-v="izquierda">Izquierda</button><button data-v="derecha">Derecha, para zurdos</button></div>
       <div id="pVibra"><h4 id="ajV">Vibración</h4><div class="fichitas" role="group" aria-labelledby="ajV" data-ajuste="vibra"><button data-v="true">Sí</button><button data-v="false">No</button></div></div>
     </div>
+    <div class="conTeclas">
+      <h4 id="ajS">Velocidad de la mirada</h4><div class="fichitas" role="group" aria-labelledby="ajS" data-ajuste="sensible"><button data-v="baja">Baja</button><button data-v="media">Media</button><button data-v="alta">Alta</button></div>
+      <h4 id="ajI">Al mover el ratón hacia arriba</h4><div class="fichitas" role="group" aria-labelledby="ajI" data-ajuste="invertir"><button data-v="false">Mirar arriba</button><button data-v="true">Mirar abajo</button></div>
+    </div>
     <button id="pPlena" class="btn" hidden>Pantalla completa</button>
     <p id="pIphone" class="fino" hidden>Para jugar a pantalla completa en iPhone: botón Compartir, «Agregar a inicio», y abra Pereira Renace desde el icono.</p>
   </div>
@@ -224,35 +228,47 @@ new MutationObserver(function(){var x=document.getElementById('cargaTexto');if(x
   <article class="hoja" id="hoja"></article>
 </section>
 
-<script src="lib/three.min.js"></script><script>descarga(14)</script>
-<script src="datos/meta.js"></script><script src="datos/terreno.js"></script><script>descarga(30)</script>
-<script src="datos/edificios.js"></script><script>descarga(65)</script>
-<script src="datos/vias.js"></script><script src="datos/suelo.js"></script><script>descarga(95)</script>
-<script src="datos/lejos.js"></script><script>descarga(100)</script>
-<script src="js/nucleo.js"></script>
-<script src="js/relieve.js"></script>
-<script src="js/edificios.js"></script>
-<script src="js/sismo.js"></script>
-<script src="js/vias.js"></script>
-<script src="datos/senales.js"></script><script src="js/mobiliario.js"></script>
-<script src="js/vegetacion.js"></script>
-<script src="js/hitos.js"></script>
-<script src="js/movimiento.js"></script>
-<script src="js/obra.js"></script>
-<script src="js/comparativo.js"></script>
-<script src="js/post.js"></script>
-<script src="js/luz.js"></script>
-<script src="js/camara.js"></script>
-<script src="js/cabinas.js"></script>
-<script src="js/bici.js"></script>
-<script src="js/andar.js"></script>
-<script src="js/personas.js"></script>
-<script src="js/sonido.js"></script>
-<script src="js/palomas.js"></script>
-<script src="js/emboladores.js"></script>
-<script src="js/interfaz.js"></script>
-<script src="js/misionesDatos.js"></script>
-<script src="js/mapaJuego.js"></script>
-<script src="js/misiones.js"></script>
-<script src="js/app.js"></script>
+<script src="lib/three.min.js?v=20261230"></script><script>descarga(14)</script>
+<script src="datos/meta.js?v=20261230"></script><script src="datos/terreno.js?v=20261230"></script><script>descarga(30)</script>
+<script src="datos/edificios.js?v=20261230"></script><script>descarga(65)</script>
+<script src="datos/vias.js?v=20261230"></script><script src="datos/suelo.js?v=20261230"></script><script>descarga(95)</script>
+<script src="datos/lejos.js?v=20261230"></script><script>descarga(100)</script>
+<script src="js/nucleo.js?v=20261230"></script>
+<script src="js/relieve.js?v=20261230"></script>
+<script src="js/edificios.js?v=20261230"></script>
+<script src="js/sismo.js?v=20261230"></script>
+<script src="js/vias.js?v=20261230"></script>
+<script src="datos/senales.js?v=20261230"></script><script src="js/mobiliario.js?v=20261230"></script>
+<script src="js/vegetacion.js?v=20261230"></script>
+<script src="js/bolivar.js?v=20261230"></script>
+<script src="js/hitos.js?v=20261230"></script>
+<script src="js/grandes.js?v=20261230"></script>
+<script src="js/civicos.js?v=20261230"></script>
+<script src="js/movimiento.js?v=20261230"></script><script src="js/viento.js?v=20261230"></script>
+<script src="js/obra.js?v=20261230"></script>
+<script src="js/comparativo.js?v=20261230"></script>
+<script src="js/esculturas.js?v=20261230"></script>
+<script src="js/parques.js?v=20261230"></script>
+<script src="js/pasto.js?v=20261230"></script>
+<script src="js/post.js?v=20261230"></script>
+<script src="js/luz.js?v=20261230"></script>
+<script src="js/camara.js?v=20261230"></script>
+<script src="js/cabinas.js?v=20261230"></script>
+<script src="js/bici.js?v=20261230"></script>
+<script src="js/manejo.js?v=20261230"></script>
+<script src="js/andar.js?v=20261230"></script>
+<script src="js/llantas.js?v=20261230"></script>
+<script src="js/personas.js?v=20261230"></script>
+<script src="js/cuerpo.js?v=20261230"></script>
+<script src="js/propios.js?v=20261230"></script>
+<script src="js/sonido.js?v=20261230"></script>
+<script src="js/palomas.js?v=20261230"></script>
+<script src="js/emboladores.js?v=20261230"></script>
+<script src="js/toma.js?v=20261230"></script>
+<script src="js/control.js?v=20261230"></script>
+<script src="js/interfaz.js?v=20261230"></script>
+<script src="js/misionesDatos.js?v=20261230"></script>
+<script src="js/mapaJuego.js?v=20261230"></script>
+<script src="js/misiones.js?v=20261230"></script>
+<script src="js/app.js?v=20261230"></script>
 </body></html>

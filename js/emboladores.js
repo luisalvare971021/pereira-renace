@@ -6,20 +6,10 @@ ciudad.emboladores = (() => {
   // ================================================================ dónde
   // Borde norte de la plaza (las mismas esquinas de hitos.js). a: metros desde la esquina nororiental; d: metros hacia adentro.
   // Quedan entre las bancas (cada 8,8 m, a 4,2 m del borde), libres de árboles y faroles, y a más de un metro de por donde pasan los peatones.
-  const PLAZA = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]], LARGO = Math.hypot(PLAZA[1][0] - PLAZA[0][0], PLAZA[1][1] - PLAZA[0][1]);
+  const PLAZA = PlazaBolivar.ESQUINAS, LARGO = Math.hypot(PLAZA[1][0] - PLAZA[0][0], PLAZA[1][1] - PLAZA[0][1]);
   const U = [(PLAZA[1][0] - PLAZA[0][0]) / LARGO, (PLAZA[1][1] - PLAZA[0][1]) / LARGO], ADENTRO = [U[1], -U[0]];
-  // El piso visible de la plaza: la misma rejilla de 34 x 34 con la que hitos.js la tiende sobre el terreno
-  function pisoPlaza(x, z) {
-    const [A, B, C, D] = PLAZA, n = 34, p = (u, v) => [0, 1].map(k => (A[k] * (1 - u) + B[k] * u) * (1 - v) + (D[k] * (1 - u) + C[k] * u) * v);
-    let u = .5, v = .1;
-    for (let i = 0; i < 8; i++) { // inversa de la forma bilineal
-      const q = p(u, v), h = 1e-3, a = p(u + h, v), b = p(u, v + h), ax = (a[0] - q[0]) / h, az = (a[1] - q[1]) / h, bx = (b[0] - q[0]) / h, bz = (b[1] - q[1]) / h, d = ax * bz - bx * az, ex = x - q[0], ez = z - q[1];
-      u += (ex * bz - bx * ez) / d;
-      v += (ax * ez - ex * az) / d;
-    }
-    const i = clamp(Math.floor(u * n), 0, n - 1), j = clamp(Math.floor(v * n), 0, n - 1), s = u * n - i, t = v * n - j, h = (a, b) => ciudad.suelo(...p((i + a) / n, (j + b) / n)) + .44;
-    return s > t ? h(0, 0) * (1 - s) + h(1, 0) * (s - t) + h(1, 1) * t : h(0, 0) * (1 - t) + h(1, 1) * s + h(0, 1) * (t - s);
-  }
+  // El piso visible de la plaza
+  const pisoPlaza = (x, z) => ciudad.pisoPlaza(x, z);
 
   // ================================================================ moldes
   // Cada vértice lleva: color y material (aC), lugar dentro de su pieza y cercanía a un canto (aL), y con qué se mueve (aM; 0, nada)

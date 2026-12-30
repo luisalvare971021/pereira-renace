@@ -2,23 +2,29 @@
 // Cada ficha indica qué parte del modelo es aproximada.
 'use strict';
 
-// Puntos dentro de los edificios que este módulo reemplaza (edificios.js no los genera).
+// Puntos dentro de los edificios que este módulo reemplaza (edificios.js no los genera). Con un 0 de tercero, tampoco les hace explanada.
 const HUELLAS_HITOS = [
   [1608, 34],     // Catedral
   [1727, 78.5],   // huella automática sin fuente en plena Plaza de Bolívar
   [2181, 726],    // Edificio Invico
   [1786, 57], [1787, 46], [1789, 73],   // Alcaldía
-  [1728, 679], [1724, 628], [1748, 640], // Gobernación
-  [-360, -166], [-366, -188],           // Palacio de Justicia
-  [1963, 307],    // Centro Cultural Lucy Tejada
+  [1728, 679, 0], [1724, 628, 0], [1748, 640, 0], [1765.6, 630.4, 0], // Gobernación y la explanada del monumento
+  [-360, -166], [-366, -188],           // Palacio de Justicia: bloque de atrás
+  [-325, -147, 0], [-321.5, -156, 0], [-310, -173, 0], [-310.6, -143, 0], [-318, -144, 0], [-306, -172, 0], [-309, -154, 0], [-316, -155, 0], [-317, -187, 0], [-319, -175, 0], [-322.5, -145, 0], // y su costado sobre la calle 41
+  [1963, 307, 0], [1960, 272, 0],       // Centro Cultural Lucy Tejada y el cuerpo bajo del museo
   [1752, 550],    // Teatro Santiago Londoño y Fiducentro
   [1692, 286],    // Edificio Diario del Otún
+  [1631, 695, 0], [1608, 692, 0], [1636.8, 637, 0], // antigua Estación del Ferrocarril (con una huella automática repetida) y obelisco del Parque Olaya Herrera
+  [2240, 60, 0], [2229.5, 80, 0], [2230, 73, 0], [2231.5, 69, 0], [2232.5, 63, 0], [2233.5, 45, 0], [2231.5, 38, 0], [2236, 32, 0], // Nuestra Señora de la Valvanera
   [2708, 1117],   // OKO Tower
   [1779, 160],    // torre de 20 pisos junto a la plaza
+  [1765, 83], [1764, 93], [1766, 111],  // tres edificios de la calle 19 frente a la plaza
+  [1711, 9], [1733, 10],                // torre de vidrio y hotel de la carrera 7 frente a la plaza
   [2855, 1468],   // Mónaco
   [1867, 1470],   // Terminal de Transportes
   [2028, 616],    // Iglesia San José
   [1234, -58],    // Iglesia del Claret
+  [1235, 20, 0], [1255, -9, 0], [1203, 19, 0], // Parque El Lago: dos huellas automáticas donde no hay edificio (js/parques.js) y el pabellón
   [2914, 850],    // Parque Arboleda
   [-3496, 665],   // Unicentro
   [2042, 333], [2045, 312],             // Ciudad Victoria
@@ -31,14 +37,28 @@ const DESPEJE_HITOS = [
   [1719.6, 81, 13], [1703, 76, 26], [1688, 72, 20],
   [1236, 23, 33], [2181, 730, 24], [2249.4, 732, 12],
   [-4675, 1143.5, 104], [-4713.8, 963.3, 12], [-2746, 200.5, 9],
-  [2431.2, 2197.8, 11], [3222.2, 766.6, 9], [2220.9, 2854.4, 5]
+  [2431.2, 2197.8, 11], [3222.2, 766.6, 9], [2220.9, 2854.4, 5],
+  [1720.8, 652.1, 17], [1703.3, 646.4, 13], [1770.9, 634.0, 11], [1767.8, 654.8, 12], [1690.8, 635.1, 7], [1688.8, 655.0, 8], [1686.8, 674.9, 8], [1685.0, 692.8, 8], [1703.5, 624.3, 12], // plazoleta, gradas y explanada de la Gobernación
+  [1968, 262, 17], [1945, 262, 12], [1631, 695, 22], [1636.8, 637, 9], [2226, 62, 6], [-302, -165, 13]
+];
+
+// Árboles vistos en las fotos de cada lugar: [x, z, especie, escala]. Especies de vegetacion.js: 0 redondo, 4 palma real, 5 palma baja, 7 ornamental, 8 arbusto.
+const SIEMBRA_HITOS = [
+  [1693.0, 613.2, 4, 1.29], [1692.2, 621.1, 4, 1.36], [1691.4, 629.1, 4, 1.25], [1690.6, 637.1, 4, 1.32], [1689.8, 645.0, 4, 1.22], [1689.0, 653.0, 4, 1.29], [1688.2, 660.9, 4, 1.36], [1687.4, 668.9, 4, 1.25], [1686.6, 676.9, 4, 1.32], [1685.8, 684.8, 4, 1.22], [1685.0, 692.8, 4, 1.29], [1684.2, 700.7, 4, 1.36], [1771.6, 673.3, 0, 0.95], [1770.6, 681.2, 0, 0.95], // Gobernación: hilera de palmas reales
+  [1692.2, 614.9, 8, 0.70], [1690.9, 619.3, 8, 0.61], [1690.5, 623.2, 8, 0.51], [1691.4, 626.8, 8, 0.53], [1690.9, 631.5, 8, 0.54], [1689.9, 635.3, 8, 0.78], [1690.7, 639.1, 8, 0.79], [1688.5, 643.6, 8, 0.59], [1688.4, 646.8, 8, 0.59], [1690.3, 650.9, 8, 0.67], [1689.3, 655.1, 8, 0.66], [1686.9, 658.8, 8, 0.56], [1688.6, 663.1, 8, 0.59], [1687.9, 667.2, 8, 0.59], [1688.2, 671.4, 8, 0.57], [1687.1, 675.2, 8, 0.76], [1687.2, 679.0, 8, 0.79], [1684.7, 683.1, 8, 0.73], [1684.4, 687.2, 8, 0.51], [1685.8, 691.5, 8, 0.67] // arbustos entre las palmas de la Gobernación
+];
+
+// Terreno que en las fotos es llano y la malla de elevación deja inclinado: [x0, x1, z0, z1, altura] de los nodos que se nivelan.
+const LLANOS_HITOS = [
+  [1595, 1645, 685, 695, 1.05], [1655, 1665, 685, 695, 1.7] // antigua Estación del Ferrocarril
 ];
 
 {
   const GRADO = Math.PI / 180;
   const TIPO = {
     liso: 0, ladrillo: 1, lamina: 2, teja: 3, cortina: 4, ventana: 5, concreto: 6, adoquin: 7,
-    cesped: 8, luz: 9, asientos: 10, panel: 11, placa: 12, plaza: 13, pista: 14, estanque: 15, corrugado: 16, puerta: 17, vitral: 18, vivienda: 19
+    cesped: 8, luz: 9, asientos: 10, panel: 11, placa: 12, plaza: 13, pista: 14, estanque: 15, corrugado: 16, puerta: 17, vitral: 18, vivienda: 19,
+    bronce: 20, ladrilloFino: 21, laminaFina: 22, estriado: 23, malla: 24, bronceParque: 29, piedraParque: 30, aguaLago: 31
   };
 
   // ---------------------------------------------------------------- constructor de mallas
@@ -87,12 +107,15 @@ const DESPEJE_HITOS = [
       return [m.x + x * m.c - z * m.s, m.z + x * m.s + z * m.c];
     }
 
-    vert(p, n, u, v) {
-      const m = this.marco, t = this.t;
-      this.P.push(m.x + p[0] * m.c - p[2] * m.s, m.y + p[1], m.z + p[0] * m.s + p[2] * m.c);
-      this.N.push(n[0] * m.c - n[2] * m.s, n[1], n[0] * m.s + n[2] * m.c);
-      this.C.push(t.c[0], t.c[1], t.c[2], t.c[3]);
-      this.K.push(t.k[0], t.k[1], t.k[2], t.k[3]);
+    vert(p, n, u, v) { return this.punto(p[0], p[1], p[2], n[0], n[1], n[2], u, v); }
+
+    // lo mismo, con números sueltos: es lo que más se llama y así no crea objetos
+    punto(x, y, z, nx, ny, nz, u, v) {
+      const m = this.marco, c = this.t.c, k = this.t.k;
+      this.P.push(m.x + x * m.c - z * m.s, m.y + y, m.z + x * m.s + z * m.c);
+      this.N.push(nx * m.c - nz * m.s, ny, nx * m.s + nz * m.c);
+      this.C.push(c[0], c[1], c[2], c[3]);
+      this.K.push(k[0], k[1], k[2], k[3]);
       this.U.push(u, v);
       return this.n++;
     }
@@ -108,21 +131,22 @@ const DESPEJE_HITOS = [
 
     // cara plana de tres o cuatro puntos; la textura se mide en metros sobre la cara
     cara(ps, uv, afuera) {
-      const [a, b, c] = ps;
-      const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-      const f = ps.length > 3 ? [ps[3][0] - a[0], ps[3][1] - a[1], ps[3][2] - a[2]] : [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
-      const l = Math.hypot(...n) || 1;
-      n = n.map(t => t / l);
-      if (afuera && n[0] * afuera[0] + n[1] * afuera[1] + n[2] * afuera[2] < 0) n = n.map(t => -t);
-      const k = ps.map((p, i) => {
-        if (uv) return this.vert(p, n, uv[i][0], uv[i][1]);
-        const h = Math.hypot(n[0], n[2]);
-        if (h < .35) return this.vert(p, n, p[0], p[2]);
-        return this.vert(p, n, (p[0] * -n[2] + p[2] * n[0]) / h, p[1] / (Math.abs(n[1]) > .2 ? h : 1));
-      });
-      this.tri(k[0], k[1], k[2]);
-      if (k.length > 3) this.tri(k[0], k[2], k[3]);
+      const a = ps[0], b = ps[1], c = ps[2], m = ps.length > 3 ? 4 : 3, f = m > 3 ? ps[3] : c;
+      const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], fx = f[0] - a[0], fy = f[1] - a[1], fz = f[2] - a[2];
+      let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+      let l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      if (afuera && nx * afuera[0] + ny * afuera[1] + nz * afuera[2] < 0) l = -l;
+      nx /= l; ny /= l; nz /= l;
+      const h = Math.sqrt(nx * nx + nz * nz), hv = Math.abs(ny) > .2 ? h : 1, k = this.n;
+      for (let i = 0; i < m; i++) {
+        const p = ps[i];
+        if (uv) this.punto(p[0], p[1], p[2], nx, ny, nz, uv[i][0], uv[i][1]);
+        else if (h < .35) this.punto(p[0], p[1], p[2], nx, ny, nz, p[0], p[2]);
+        else this.punto(p[0], p[1], p[2], nx, ny, nz, (p[0] * -nz + p[2] * nx) / h, p[1] / hv);
+      }
+      this.tri(k, k + 1, k + 2);
+      if (m > 3) this.tri(k, k + 2, k + 3);
+      return this;
     }
 
     // caja apoyada en y, centrada en x, z
@@ -141,6 +165,14 @@ const DESPEJE_HITOS = [
     tapa(poli, y, arriba = true) {
       const n = [0, arriba ? 1 : -1, 0];
       const k = poli.map(p => this.vert([p[0], y, p[1]], n, p[0], p[1]));
+      const T = THREE.ShapeUtils.triangulateShape(poli.map(p => new THREE.Vector2(p[0], p[1])), []);
+      for (const t of T) this.tri(k[t[0]], k[t[1]], k[t[2]]);
+      return this;
+    }
+
+    // cara vertical de un polígono [[x, y], ...] que mira hacia +z
+    tapaVertical(poli, z) {
+      const k = poli.map(p => this.vert([p[0], p[1], z], [0, 0, 1], p[0], p[1]));
       const T = THREE.ShapeUtils.triangulateShape(poli.map(p => new THREE.Vector2(p[0], p[1])), []);
       for (const t of T) this.tri(k[t[0]], k[t[1]], k[t[2]]);
       return this;
@@ -291,6 +323,12 @@ const DESPEJE_HITOS = [
         const r = v.w / 2, x0 = v.x - r, x1 = v.x + r;
         if (v.oculo) return anillo(v.x, v.y, r, 20);
         if (!v.arco) return [[x0, v.y], [x1, v.y], [x1, v.y + v.h], [x0, v.y + v.h]];
+        if (v.arco === 2) { // ojival: dos arcos con centro en el arranque opuesto
+          const q = [[x0, v.y], [x1, v.y]], y = v.y + v.h - v.w * .866;
+          for (let i = 0; i <= 5; i++) q.push([x0 + v.w * Math.cos(Math.PI * i / 15), y + v.w * Math.sin(Math.PI * i / 15)]);
+          for (let i = 4; i >= 0; i--) q.push([x1 - v.w * Math.cos(Math.PI * i / 15), y + v.w * Math.sin(Math.PI * i / 15)]);
+          return q;
+        }
         const q = [[x0, v.y], [x1, v.y]], y = v.y + v.h - r;
         for (let i = 0; i <= 10; i++) q.push([v.x + Math.cos(Math.PI * i / 10) * r, y + Math.sin(Math.PI * i / 10) * r]);
         return q;
@@ -316,13 +354,14 @@ const DESPEJE_HITOS = [
           this.t = v.aro;
           const e = v.anchoAro || .3, s = .12, ini = v.oculo || !v.arco ? 0 : 1, m = v.oculo ? q.length : q.length - 1;
           for (let a = ini; a < m; a++) {
-            const b = (a + 1) % q.length, cy = v.oculo ? v.y : v.y + v.h - v.w / 2;
+            const b = (a + 1) % q.length, cy = v.oculo ? v.y : v.y + v.h - v.w * (v.arco === 2 ? .866 : .5);
             const fuera = p => {
               const dy = Math.max(0, p[1] - cy), dx = p[0] - v.x, l = v.oculo ? Math.hypot(dx, p[1] - cy) : Math.hypot(dx, dy) || 1;
               return [p[0] + dx / l * e, p[1] + (v.oculo ? p[1] - cy : dy) / l * e];
             };
             const A = q[a], B = q[b], Ao = fuera(A), Bo = fuera(B);
-            this.cara([[A[0], A[1], s], [B[0], B[1], s], [Bo[0], Bo[1], s], [Ao[0], Ao[1], s]], 0, [0, 0, 1]);
+            const la = a * 1.0472 * (v.w / 2 + e / 2) * .3, lb = la + Math.hypot((B[0] + Bo[0] - A[0] - Ao[0]) / 2, (B[1] + Bo[1] - A[1] - Ao[1]) / 2); // dovelas: u sigue el arco
+            this.cara([[A[0], A[1], s], [B[0], B[1], s], [Bo[0], Bo[1], s], [Ao[0], Ao[1], s]], v.dovelas && [[la, 0], [lb, 0], [lb, e], [la, e]], [0, 0, 1]);
             this.cara([[Ao[0], Ao[1], 0], [Bo[0], Bo[1], 0], [Bo[0], Bo[1], s], [Ao[0], Ao[1], s]], 0, [Ao[0] - A[0], Ao[1] - A[1], 0]);
           }
         }
@@ -357,9 +396,11 @@ const DESPEJE_HITOS = [
     geometria() {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.N, t => Math.round(clamp(t, -1, 1) * 127)), 3, true));
-      g.setAttribute('hc', new THREE.BufferAttribute(Uint8Array.from(this.C), 4, true));
-      g.setAttribute('hk', new THREE.BufferAttribute(Uint8Array.from(this.K), 4, false));
+      const N = this.N, normal = new Int8Array(N.length);
+      for (let i = 0; i < N.length; i++) normal[i] = Math.round(clamp(N[i], -1, 1) * 127);
+      g.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
+      g.setAttribute('hc', new THREE.BufferAttribute(new Uint8Array(this.C), 4, true));
+      g.setAttribute('hk', new THREE.BufferAttribute(new Uint8Array(this.K), 4, false));
       g.setAttribute('hu', new THREE.Float32BufferAttribute(this.U, 2));
       g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.I, 1) : new THREE.Uint16BufferAttribute(this.I, 1));
       g.computeBoundingSphere();
@@ -479,8 +520,9 @@ const DESPEJE_HITOS = [
   // ---------------------------------------------------------------- material único con acabados por tipo
   const GLSL_COMUN = `
     varying vec4 vHC; varying vec4 vHK; varying vec2 vHU; varying vec3 vHN; varying float vHD;
-    uniform float uNoche, uMojado, uTinteH; uniform sampler2D uRuido, uMapa; uniform vec2 uCaja; varying vec2 vHP;
+    uniform float uNoche, uMojado, uTinteH; uniform sampler2D uRuido, uMapa; uniform vec2 uCaja; varying vec2 vHP; varying float vHY;
     vec3 hEmi; float hRug, hMet, hAlt, hViejo, hVid; vec3 hGiro;
+    uniform float uTh; float hLago=0.;
     #ifdef OBRA
       uniform vec4 uObraH; uniform float uDesde; varying float vYo; // uObraH = (base, alto, avance, 1 si se levanta de nuevo)
       float trh(float a, float b){ return clamp((uObraH.z-a)/(b-a),0.,1.); }
@@ -520,6 +562,16 @@ const DESPEJE_HITOS = [
       return c*luz*(1.-.22*th/prof);
     }
     #endif
+    #if PARTE==3
+    // Lo que ve el agua del estanque por encima de la orilla: copas de los árboles y, entre ellas, fachadas claras
+    vec3 orillaLago(vec3 R, vec3 cielo, vec3 luz){
+      float az=atan(R.z,R.x)/6.28318, k=az*46., fa=texture2D(uRuido,vec2(az*3.,.31)).r, fb2=texture2D(uRuido,vec2(az*11.,.72)).r;
+      float copa=.05+.50*smoothstep(.34,.72,fa)*(.72+.5*fb2), casa=.07+.17*h1(vec2(floor(k),4.)), torre=.95*tapa1(.016-abs(abs(az)-.5+.004),.002);
+      float w=fwidth(R.y)+.012; vec3 muro=mix(vec3(.34,.29,.24),vec3(.50,.47,.42),h1(vec2(floor(k),9.)))*(1.-.5*step(abs(fract(k*5.)-.5),.25)*step(abs(fract(R.y*21.)-.5),.25));
+      vec3 c=mix(cielo,muro*luz*.32,1.-smoothstep(casa-w,casa+w,R.y)); c=mix(c,vec3(.10,.115,.13)*luz*.30,1.-smoothstep(torre-w,torre+w,R.y));
+      return mix(c,vec3(.050,.085,.022)*(.5+fb2)*luz*.42,1.-smoothstep(copa-w*2.,copa+w*2.,R.y));
+    }
+    #endif
     vec3 acabado(vec3 n){
       int t=int(vHK.x+.5); vec2 u=vHU, w=fwidth(u); float f=max(w.x,w.y), s=floor(vHC.a*255.+.5)/255., br=vHK.w/255.; // sin redondear, el azar de cada cuarto cambia de un píxel a otro
       #ifdef SALAS
@@ -529,7 +581,7 @@ const DESPEJE_HITOS = [
       #endif
       vec3 c=pow(vHC.rgb,vec3(2.2));
       hRug=vHK.y/255.; hMet=vHK.z/255.; hAlt=0.; hVid=0.; hEmi=vec3(0.); hGiro=vec3(0.);
-      bool vitral=t==18, vivienda=t==19; if(t>17) t=5;
+      bool vitral=t==18, vivienda=t==19; if(vitral||vivienda) t=5;
       vec4 g1=texture2D(uRuido,u*.097+s*3.1), g2=texture2D(uRuido,u.yx*.61);
       float cerca=1.-smoothstep(.02,.12,f), fino=1.-smoothstep(.006,.03,f), man=g1.r*.62+g2.r*.38;
       float pared=t<3||t==6||t==11||t==12?1.-smoothstep(.28,.46,abs(n.y)):0.; // gradual: en una escultura, un corte seco deja una costura de puntos claros
@@ -538,6 +590,7 @@ const DESPEJE_HITOS = [
         c*=mix(1.,(1.-.30*smoothstep(.46,.74,ch))*(.93+.14*mix(.5,g2.g,fino)),pared); hAlt+=(g2.r*.0035+g2.g*.0010)*fino*pared;
       }
       if(t==0){ c*=.93+.14*man; }
+      #if PARTE==0
       else if(t==1){ // ladrillo a la vista; con semilla alta lleva mechinales
         float fila=floor(u.y/.078), col=floor(u.x/.26+.5*mod(fila,2.)), z=h1(vec2(col,fila));
         float junta=max(raya(u.y,.078,.012,w.y),raya(u.x+.13*mod(fila,2.),.26,.012,w.x));
@@ -608,32 +661,68 @@ const DESPEJE_HITOS = [
         c*=1.-.34*smoothstep(.45,.9,hn(vec2(u.x*.9,u.y*.07+3.)));
         hAlt+=-j*.01*cerca;
       }
-      else if(t==7||t==13){ // adoquín; 13: Plaza de Bolívar, con bandas diagonales y arco alrededor de la estatua
+      else if(t==7){ // adoquín
         float fila=floor(u.y/.11), a=h1(vec2(floor(u.x/.22+.5*mod(fila,2.)),fila));
         float junta=max(raya(u.y,.11,.012,w.y),raya(u.x+.11*mod(fila,2.),.22,.012,w.x));
         c*=mix(1.,.78+.44*a,cerca)*(.86+.28*man);
-        vec4 g3=texture2D(uRuido,u*.0137+.31), g4=texture2D(uRuido,u*.041); float charco=0.;
-        if(t==13){
-          // barro cocido de varias hornadas, gastado por el paso, con remiendos y polvo gris en los rincones
-          float hor=h1(floor(vec2(u.x/.22+.5*mod(fila,2.),fila)/vec2(9.,14.))+3.);
-          c*=mix(vec3(.92,.80,.66),vec3(.70,.64,.60),smoothstep(.30,.72,g3.r*.6+g4.a*.4));
-          c=mix(c,c*vec3(1.22,1.02,.88),step(.90,hor)*cerca*.8); c=mix(c,vec3(.115,.098,.085),step(.93,a)*cerca*.55);
-          c=mix(c,vec3(.205,.178,.150)*(.8+.4*g2.g),smoothstep(.50,.78,g4.r*.55+g1.a*.45)*.46);
-          c*=mix(1.,.80+.40*g2.r,fino)*(1.-.30*smoothstep(.62,.80,g3.a));
-          vec2 ch=floor(u/.55), pt=(fract(u/.55)-.5)*.55-(vec2(h1(ch+5.),h1(ch+9.))-.5)*.4; c*=1.-.55*step(.74,h1(ch))*tapa1(.016+.018*h1(ch+2.)-length(pt),f)*(1.-smoothstep(.01,.03,f));
-          charco=uMojado*smoothstep(.56,.70,g4.r*.6+g3.a*.4); c=mix(vec3(dot(c,vec3(.35,.5,.15))),c,.80)*.94;
-          float R=length(u), g=0.;
-          float lad=abs(u.y);
-          g=max(g,raya((u.x-lad)*.7071,9.,.75,f)*tapa1(R-15.6,f)*tapa1(u.x+7.,f));
-          float arco=tapa1(.8-abs(R-14.8),f);
-          float los=max(raya(u.x+u.y,1.27,.02,f),raya(u.x-u.y,1.27,.02,f)); c=mix(c,vec3(.200,.192,.176)*(.72+.42*a*cerca+.30*man)*(1.-.35*los),g*.9);
-          c=mix(c,vec3(.33,.315,.285)*(.70+.24*a*cerca+.34*man),arco);
-        }
-        c*=1.-.42*junta; hAlt=(-junta*.007+a*.0025+g2.r*.002)*cerca*(1.-charco); hRug=mix(mix(.90,.72,g1.r),.36,uMojado); hRug=mix(hRug,.05,charco); c*=1.-.34*uMojado;
+        c*=1.-.42*junta; hAlt=(-junta*.007+a*.0025+g2.r*.002)*cerca; hRug=mix(mix(.90,.72,g1.r),.36,uMojado); c*=1.-.34*uMojado;
       }
+      #endif
+      #if PARTE==1
+      else if(t==13){ // Plaza de Bolívar: ladrillo gastado, bandas grises en V que apuntan a la estatua, arco y losetas del oriente. u: metros desde la estatua, x al occidente
+        float R=length(u), lad=abs(u.y), da=(u.x-lad)*.7071, db=(u.x+lad)*.7071; vec2 q=u; float gris=step(.5,s);
+        float banda=raya(da,9.,.92,f)*tapa1(R-15.4,f)*tapa1(u.x+7.,f)*(1.-gris), arco=tapa1(.46-abs(R-15.),f)*(1.-gris), tejido=max(banda,arco), orla=max(gris,tapa1(R-15.46,f)*tapa1(-4.-u.x,f)); // las bandas y el arco van en cestería de a dos; orla: losetas grises entre el arco y las gradas
+        float fila=floor(u.y/.105), corre=.5*mod(fila,2.), a=h1(vec2(floor(u.x/.21+corre),fila));
+        float junta=max(raya(u.y,.105,.012,w.y),raya(u.x+.105*mod(fila,2.),.21,.012,w.x));
+        vec2 qb=arco>.5?vec2(R,atan(u.y,u.x)*15.):vec2(da,db), cel=floor(qb/.21), k=fract(qb/.21); float gira=mod(cel.x+cel.y,2.), m=gira>.5?k.x:k.y;
+        float jb=max(max(raya(qb.x,.21,.013,f),raya(qb.y,.21,.013,f)),raya(m*.21,.105,.012,f)), ab=h1(cel*2.+floor(m*2.)*vec2(gira,1.-gira)+17.);
+        vec4 g3=texture2D(uRuido,u*.0137+.31), g4=texture2D(uRuido,u*.041), g5=texture2D(uRuido,u*.23+.4);
+        // barro cocido de varias hornadas: unos ladrillos rosados, otros tostados y unos pocos casi negros
+        vec3 lad3=c*mix(vec3(1.),mix(vec3(.80,.74,.74),vec3(1.22,1.16,1.08),a),cerca);
+        lad3=mix(lad3,c*vec3(.50,.50,.54),step(.92,a)*cerca*.75); lad3=mix(lad3,c*vec3(1.32,1.05,.82),step(a,.06)*cerca*.7);
+        vec3 gr=vec3(.086,.084,.068)*mix(1.,.76+.48*ab,cerca), lo=mix(vec3(.105,.099,.089),c,gris)*(.88+.22*h1(floor(u/vec2(.42,.42)))*cerca);
+        float jl=max(raya(u.x,.42,.014,w.x),raya(u.y,.42,.014,w.y));
+        c=mix(mix(lad3,gr,tejido),lo,orla); junta=mix(mix(junta,jb,tejido),jl,orla);
+        // uso: polvo claro en lo más pisado, mugre en las juntas y al pie de las bandas, chicles y remiendos
+        c*=.90+.20*g3.r*.6+.12*g4.a; c=mix(c,vec3(.165,.142,.122),smoothstep(.55,.85,g4.r*.6+g1.a*.4)*.24); c*=1.-.24*smoothstep(.60,.82,g3.a*.6+g5.r*.4);
+        c*=mix(1.,.82+.36*g2.r,fino);
+        vec2 ch=floor(u/.55), pt=(fract(u/.55)-.5)*.55-(vec2(h1(ch+5.),h1(ch+9.))-.5)*.4; float pinta=step(.78,h1(ch))*tapa1(.014+.016*h1(ch+2.)-length(pt),f)*(1.-smoothstep(.01,.03,f));
+        c=mix(c,step(.93,h1(ch+4.))>.5?vec3(.42,.41,.37):c*.45,pinta);
+        float charco=uMojado*smoothstep(.62,.74,g4.r*.6+g3.a*.4)*(1.-.5*gris);
+        c*=1.-.50*junta; hAlt=(-junta*.006+a*.0022*(1.-gris)+g2.r*.0016)*mix(cerca,fino,uMojado)*(1.-charco); hRug=mix(mix(.92,.78,g1.r),.52,uMojado); hRug=mix(hRug,.06,charco); c*=mix(vec3(1.),vec3(.76,.60,.55),uMojado); // mojado, el barro se oscurece y se pone más rojo
+      }
+      #endif
+      #if PARTE==0
       else if(t==8){ // césped de la cancha, con franjas de corte
         float fr=step(.5,fract(u.x/11.)); c*=.9+.16*fr+.12*(man-.5); c*=.92+.16*h1(floor(u*9.))*cerca; hRug=.99;
       }
+      #ifndef DANADO
+      else if(t==26){ // concreto liso: en muros, tongadas y pasadores del encofrado; en pisos, placas de 5 m (o de 1,5 m con semilla alta), parches y huellas
+        if(n.y>.6){
+          float L=s>.5?1.5:5., e=s>.5?.018:.05, j=max(raya(u.x,L,e,w.x),raya(u.y,L,e,w.y)), a=h1(floor(u/L)+3.);
+          vec4 g3=texture2D(uRuido,u*.0131+.3), g4=texture2D(uRuido,u*.047+.6);
+          c*=(.88+.20*a)*(.80+.40*(g3.r*.6+man*.4))*mix(1.,.90+.20*g2.g,fino);
+          c*=1.-.34*smoothstep(.60,.80,g4.r*.62+g3.a*.38); c=mix(c,vec3(.50,.49,.46)*(.8+.4*man),step(.955,a)*.35);
+          c*=1.-.45*j; hAlt=(-j*.006+g2.r*.0012)*cerca; hRug=mix(.92,.34,uMojado); c*=1.-.30*uMojado;
+        } else {
+          float j=raya(u.y,3.6,.03,w.y); vec2 q=abs(fract(u/vec2(1.2,1.8))-.5)*vec2(1.2,1.8); float ps=tapa1(.022-length(q),f)*(1.-smoothstep(.008,.03,f));
+          float ch=texture2D(uRuido,vec2(u.x*.27+s,u.y*.013+.2)).r*.65+texture2D(uRuido,vec2(u.x*1.1,u.y*.04)).a*.35;
+          c*=(.90+.18*man)*(1.-.20*j)*(1.-.22*smoothstep(.48,.76,ch))*(1.-.5*ps)*(.97+.06*h1(vec2(floor(u.y/3.6),4.))); hAlt=(-j*.006-ps*.01+g2.g*.0012)*cerca;
+        }
+      }
+      else if(t==27){ // silletería plástica: un asiento cada 50 cm, unos más quemados por el sol que otros
+        float a=h1(vec2(floor(u.x/.5),floor(s*255.+.5))), j=raya(u.x,.5,.05,w.x); c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*1.15,.10+.22*a)*(.86+.24*a)*(1.-.72*j); hAlt=-j*.02*cerca; hRug=.55;
+      }
+      else if(t==28){ // verde: grama en lo plano (semilla baja) y follaje de seto en lo demás
+        vec4 g3=texture2D(uRuido,u*.037+s), g4=texture2D(uRuido,u*1.7+.4), g5=texture2D(uRuido,u*5.3+.1);
+        if(n.y>.8&&s<.5){
+          c=mix(c,vec3(.150,.128,.058),.6*smoothstep(.42,.72,g3.r*.65+g2.r*.35)); c*=(.72+.42*g1.r)*mix(1.,.80+.36*g4.g,cerca)*mix(1.,.66+.68*g5.g,fino); hAlt=g4.g*.012*cerca;
+        } else {
+          float h=g4.r*.62+g5.r*.38; c*=mix(.72,.22+1.35*smoothstep(.28,.78,h),cerca)*(.70+.55*g2.r); c=mix(c,c*vec3(1.45,1.15,.62),smoothstep(.55,.75,g2.a)*.6); hAlt=h*.045*cerca;
+        }
+        hRug=.97;
+      }
+      #endif
       else if(t==9){ hEmi=c*br*4.*uNoche; }
       else if(t==10){ // graderías: filas con silletería
         float fila=floor(u.y/.8); float j=raya(u.y,.8,.22,w.y), k=raya(u.x,8.,1.1,w.x);
@@ -668,6 +757,163 @@ const DESPEJE_HITOS = [
         float cl=tapa1(.018-length(vec2(abs(fract(u.x/e.x+.5)-.5)*e.x,abs(fract(u.y/e.y+.5)-.5)*e.y)),f)*cerca; c=mix(c,vec3(.10,.095,.09),cl); hAlt+=cl*.02;
         c*=1.-.45*raya(u.x,e.x*3.,.02,w.x); hRug=.62;
       }
+      else if(t==23){ // concreto estriado; v se mide desde el remate, de donde bajan el moho y los escurrimientos
+        float k=1.-smoothstep(.03,.09,w.x), on=sin(u.x/.115*6.2832)*.5+.5, baja=max(-u.y,0.);
+        float mancha=texture2D(uRuido,vec2(u.x*.021+s,.37)).r*.55+texture2D(uRuido,vec2(u.x*.19+s,u.y*.02)).r*.45, moho=smoothstep(.36,.62,mancha)*(1.-smoothstep(.1,1.9,baja*(.55+mancha)));
+        c*=(.86+.26*man)*mix(.90,.66+.48*on,k)*(1.-.24*raya(u.x,2.4,.04,w.x)); c=mix(c,c*vec3(.30,.29,.27),moho*.78);
+        hAlt=on*.022*k; hRug=.95;
+      }
+      else if(t==24){ // vidrio de junta fina: paños de 1,4 x 2,1 m sellados con silicona oscura
+        vec2 id=floor(u/vec2(1.4,2.1)); float m=max(raya(u.x,1.4,.035,w.x),raya(u.y,2.1,.035,w.y)), a=h1(id+s*17.);
+        hGiro=vec3(h1(id+3.)-.5,h1(id+11.)-.5,0.)*.014*(1.-smoothstep(.3,1.2,f));
+        c*=(.80+.40*a)*(.75+.5*fract(u.y/8.4)); c=mix(c,vec3(.016),m*.85);
+        hMet*=.5*(1.-m); hRug=mix(.06,.55,m); hVid=(1.-m)*(1.-smoothstep(.12,.5,f)); hAlt=-m*.01*cerca;
+        float luz=h1(floor(u/vec2(4.2,4.2))+s*9.); hEmi=vec3(1.,.78,.52)*br*uNoche*.36*(1.-m)*(.05+step(.42,luz)*luz); t=4;
+      }
+      #endif
+      #if PARTE==1
+      else if(t==20){ // bronce patinado, modelado a palillo. u.x: canal (0, sin canales); u.y: luz que entra en el punto
+        vec3 p=vec3(vHP.x,vHY,vHP.y), an=abs(n), pe=an*an*an; pe/=pe.x+pe.y+pe.z+1e-4; float luz=clamp(u.y,0.,1.), hueco=1.-luz;
+        #define TRI(e,o) (texture2D(uRuido,p.zy*e+o)*pe.x+texture2D(uRuido,p.xz*e+o)*pe.y+texture2D(uRuido,p.xy*e+o)*pe.z)
+        vec4 m1=TRI(vec2(.42,.17),.1), m2=TRI(vec2(1.7,.9),.6), m3=TRI(vec2(.09,.05),.3);
+        float fb=length(fwidth(p)), kf=1.-smoothstep(.004,.022,fb), kc=1.-smoothstep(.02,.09,fb);
+        hAlt=(m1.r*.016+m1.a*.007)*kc+(m2.r*.0045+m2.g*.0008)*kf; // palillo ancho y golpe menudo
+        if(u.x>.5){ // canales de las banderas, del ancho de una mano
+          float x=u.x+(m3.r-.5)*.8, wr=fwidth(u.x), on=abs(fract(x)-.5)*2., k=1.-smoothstep(.22,.62,wr); on=1.-(1.-on)*(1.-on);
+          hAlt+=on*.022*k; luz*=mix(.60,.24+.76*on,k); hueco=1.-luz;
+        }
+        float arriba=smoothstep(.15,.85,n.y), escurre=texture2D(uRuido,vec2(p.x+p.z,p.y*.09)*.7).r;
+        c*=.72+.56*m1.r; c=mix(c,vec3(.052,.034,.019),.55*smoothstep(.50,.78,m3.r)); // pardo donde la pátina se adelgaza
+        c=mix(c,vec3(.040,.074,.060)*(.7+.7*m2.r),clamp(smoothstep(.30,.85,hueco+.35*(m1.a-.5))*.62+smoothstep(.62,.80,escurre)*.30*(1.-an.y),0.,.75)); // verdín en lo hondo y en los chorreados
+        float polvo=arriba*(.35+.65*smoothstep(.34,.66,m1.r*.5+m3.a*.5))*luz; c=mix(c,vec3(.150,.145,.134),polvo*.66); // polvo y palomas en lo que mira al cielo
+        float roce=smoothstep(.86,1.,luz)*smoothstep(.52,.74,m2.r)*(1.-arriba); c=mix(c,vec3(.150,.105,.060),roce*.34); // aristas donde asoma el metal
+        c*=mix(.42,1.,luz); hMet=mix(.62,.12,clamp(polvo+hueco*.8,0.,1.))+.2*roce; hRug=clamp(mix(.40,.74,clamp(hueco*.8+polvo,0.,1.))+(m2.r-.5)*.22-.10*roce,.2,1.); hRug=mix(hRug,.24,uMojado*.7);
+      }
+      else if(t==21){ // ladrillo de la catedral: hiladas delgadas y parejas. Semilla media: dovelas de un arco; semilla alta: mechinales
+        bool dov=s>.4&&s<.6; vec2 q=dov?u.yx:u, wq=dov?w.yx:w; float fila=floor(q.y/.072), z=h1(vec2(floor(q.x/.25+.5*mod(fila,2.)),fila));
+        float junta=max(raya(q.y,.072,.011,wq.y),raya(q.x+.125*mod(fila,2.),.25,.010,wq.x));
+        c*=mix(1.,.90+.20*z,cerca)*(.96+.08*g1.r); c*=mix(vec3(1.),mix(vec3(.70,.63,.62),vec3(1.12,1.04,.94),step(.5,z)),(cerca*.22+fino*.45)*(step(z,.07)+step(.86,z)));
+        if(!dov){ // cada metro, dos hiladas más claras; al pie, humedad
+          c=mix(c,vec3(.44,.32,.225),raya(u.y+.2,1.008,.144,w.y)*.38); c*=1.-.22*exp(-max(u.y,0.)*1.1)*(.6+.8*g1.a);
+        }
+        c=mix(c,vec3(.40,.335,.27),junta*.55);
+        if(s>.6){ vec2 e=vec2(2.05,1.008), g=u/e; g.x+=.5*mod(floor(g.y),2.); vec2 k=(fract(g)-.5)*e; c*=1.-.82*step(.22,h1(floor(g)+7.))*tapa1(.062-max(abs(k.x),abs(k.y)),f)*(1.-smoothstep(.12,.4,f)); }
+        hAlt=(-junta*.006+z*.002+g2.r*.002)*fino; hRug=.90;
+      }
+      else if(t==22){ // lámina limpia de la catedral. Semilla media: cúpula; semilla alta: seto recortado
+        if(s>.75){
+          vec2 q=(abs(n.y)>.6?vHP:vec2(dot(vHP,vec2(.8,.6)),vHY))*27., i=floor(q), k=fract(q)-.5; float a=h1(i)*6.283, z=h1(i+4.); k=mat2(cos(a),sin(a),-sin(a),cos(a))*k;
+          float hoja=1.-smoothstep(.25,.62,length(k*vec2(1.,1.9))); c*=mix(.86,mix(.30,.62+.66*z,hoja),cerca)*(.75+.5*g1.r); hAlt=hoja*.007*cerca; hRug=.8;
+        } else {
+          bool cup=s>.4; vec2 e=cup?vec2(1.30,.62):vec2(2.44,.61), id=floor(u/e); float corre=.5*e.x*mod(id.y,2.); id.x=floor((u.x+corre)/e.x);
+          float j=max(raya(u.y,e.y,.020,w.y),raya(u.x+corre,e.x,.016,w.x)*.7);
+          c*=(1.-(cup?.34:.20)*j)*(.965+.07*h1(id)*cerca)*(.97+.06*g1.r); hAlt=(-j*.006+(g1.r+g1.a)*.012)*cerca; // la lámina ondula apenas entre remaches
+        }
+      }
+      #endif
+      #if PARTE==2
+      else if(t==29){ // bronce de los monumentos; v trae la oclusión de la escultura y u su altura
+        float ao=clamp(u.y,0.,1.); vec2 q=vec2(vHP.x+vHP.y*.63,u.x*1.1); vec4 b1=texture2D(uRuido,q*.83), b2=texture2D(uRuido,q*4.7);
+        float gota=texture2D(uRuido,vec2(q.x*1.9,u.x*.11)).r, fb=1.-smoothstep(.004,.03,f+fwidth(q.x));
+        c*=(.62+.55*b1.r)*mix(1.,.80+.40*b2.r,fb)*mix(.30,1.,ao);
+        float verde=smoothstep(.55,.80,gota*.55+b1.a*.45+(1.-ao)*.22-max(-n.y,0.)*.1); c=mix(c,vec3(.075,.120,.095)*(.7+.6*b2.g),verde*.42);
+        hRug=clamp(hRug+(b1.a-.5)*.22+verde*.25-.06*ao,.2,.9); hMet*=1.-verde*.55; hAlt=b2.r*.0022*fb; t=12;
+      }
+      else if(t==30){ // piedra, concreto y jardín de los parques (js/parques.js); la semilla dice cuál
+        int q=int(vHC.a*255.+.5); vec4 g3=texture2D(uRuido,u*.41+.17), g4=texture2D(uRuido,u*2.3), g5=texture2D(uRuido,u*.031+.6);
+        float seco=1.-uMojado, medio=1.-smoothstep(.03,.25,f); hRug=mix(hRug,hRug*.62,uMojado);
+        if(q==0||q==3){ // concreto: 0 picado a cincel, 3 muro o borde con juntas; la lluvia lo oscurece desde arriba
+          float ch=texture2D(uRuido,vec2(u.x*.37,u.y*.05+.3)).r*.6+texture2D(uRuido,vec2(u.x*1.7,u.y*.11)).a*.4, muroP=1.-smoothstep(.3,.6,abs(n.y));
+          c*=(.80+.38*g3.r)*mix(1.,.86+.28*g4.g,fino); c*=1.-.34*smoothstep(.52,.78,ch)*muroP; c=mix(c,c*vec3(.78,.80,.70),smoothstep(.55,.80,g5.r*.5+g3.a*.5)*.5);
+          if(q==0) hAlt=(g4.r*.006+g3.g*.0016)*cerca;
+          else { float j=raya(u.x,.95,.012,w.x); c*=1.-.45*j; hAlt=-j*.006*cerca+g4.r*.0014*fino; }
+        }
+        else if(q==1){ // losa del paseo: hiladas en anillo y franjas oscuras que salen del centro
+          float r=length(u), a=atan(u.y,u.x), hil=floor(r/.62), lado=6.28318/floor(r*6.28318/1.15+.5), ar=a+hil*.37*lado; vec2 id=vec2(floor(ar/lado),hil);
+          float ja=raya(ar,lado,.012/r,max(fwidth(ar)*step(fwidth(ar),1.),f/r)), jr=raya(r,.62,.012,f), z=h1(id+3.);
+          float fr=abs(fract(a/.2618+.5)-.5)*.2618*r, banda=tapa1(.32-fr,f)*step(24.05,r)*step(r,33.2);
+          vec3 tono=mix(vec3(1.03,1.,.95),mix(vec3(1.05,.97,.88),vec3(.92,.96,1.),h1(id+9.)),medio); c*=tono*mix(1.,.82+.34*z,medio)*(.82+.34*g3.r)*mix(1.,.90+.20*g4.g,fino);
+          c=mix(c,vec3(.215,.205,.190)*(.80+.40*g3.r),banda*.72); float j=max(ja,jr); c*=1.-.46*j;
+          c*=1.-.20*smoothstep(.55,.8,g5.a*.6+g3.a*.4); hAlt=(-j*.005+z*.0016)*cerca+g4.r*.0010*fino;
+        }
+        else if(q==2){ // losas atravesadas de la pasarela, con vetas de óxido
+          float fila=floor(u.x/.44), cor=h1(vec2(fila,5.))*1.3, col=floor((u.y+cor)/1.18), z=h1(vec2(col,fila)), j=max(raya(u.x,.44,.010,w.x),raya(u.y+cor,1.18,.010,w.y));
+          vec4 v=texture2D(uRuido,u*vec2(.55,.21)+z*3.7); c*=(.80+.32*z)*(.84+.32*g3.r)*mix(1.,.90+.20*g4.g,fino);
+          c=mix(c,c*vec3(1.34,.93,.66),smoothstep(.60,.74,v.r)*.65*medio); c=mix(c,c*vec3(.70,.73,.76),smoothstep(.58,.78,v.a)*.55);
+          float raja=1.-smoothstep(.0,.012,abs(v.g*.12+v.r-.52)); c*=1.-.25*raja*fino*step(.72,z); c*=1.-.52*j;
+          hAlt=(-j*.005+z*.0022+v.r*.0025)*cerca+g4.r*.0010*fino;
+        }
+        else if(q==4){ // seto podado: hojitas apretadas, verde amarillo arriba y hueco adentro
+          vec2 p=n.y>.6?vHP:vec2(vHP.x+vHP.y,u.y); vec4 h2=texture2D(uRuido,p*2.1), h3=texture2D(uRuido,p*5.3); float hoja=clamp(1.15-h2.b*1.25,0.,1.), hoja2=clamp(1.1-h3.b*1.2,0.,1.), v=mix(.5,hoja*.6+hoja2*.4,medio);
+          c*=(.34+1.05*v)*(.78+.44*g3.r)*mix(.62,1.12,smoothstep(-.1,.9,n.y)); c=mix(c,c*vec3(1.30,1.10,.55),smoothstep(.55,.8,g5.r*.4+h2.a*.6)*.55); hAlt=v*.022*cerca; hRug=.80;
+        }
+        else if(q==5){ // prado cuidado: la misma brizna del suelo (relieve.js)
+          vec2 p=vHP; vec4 nA=texture2D(uRuido,p/2.7)*.55+texture2D(uRuido,mat2(.6,-.8,.8,.6)*p/8.3)*.45; nA=clamp((nA-.5)*1.35+.5,0.,1.);
+          vec4 f1=texture2D(uRuido,mat2(.9,.44,-.44,.9)*p/1.61), f2=texture2D(uRuido,mat2(.6,-.8,.8,.6)*p/.57), nB=texture2D(uRuido,p/29.);
+          float grano=clamp((f1.g*.5+f2.g*.5-.5)*1.9+.5,0.,1.), pie=1.-smoothstep(10.,42.,length(vViewPosition));
+          c*=mix(vec3(.84,.88,.80),vec3(1.16,1.12,1.05),nB.r)*mix(.80+.40*nA.r,.42+.80*grano+.34*(nA.r*.6+nA.a*.4),pie);
+          c=mix(c,vec3(.150,.112,.060)*(.7+.6*grano),smoothstep(.62,.80,nB.b*.5+nA.a*.5)*.45); hAlt=(grano*.012+f1.r*.02)*pie; hRug=.99;
+        }
+        else if(q==6){ // laja irregular: piezas de tres a cinco lados con junta de tierra
+          vec2 p=u/.52, ip=floor(p), fp=fract(p); float d1=9., d2=9.; vec2 id=vec2(0.);
+          for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 k=vec2(float(i),float(j)), o2=vec2(h1(ip+k+1.7),h1(ip+k+8.3)); float d=length(k+o2-fp); if(d<d1){ d2=d1; d1=d; id=ip+k; } else if(d<d2) d2=d; }
+          float b=(d2-d1)*.52, j=1.-smoothstep(.014,.030+f*1.2,b), z=h1(id+4.); j*=1.-smoothstep(.15,.5,f)*.6;
+          c*=(.74+.46*z)*(.80+.40*g3.r)*mix(1.,.88+.24*g4.g,fino)*mix(vec3(1.),mix(vec3(1.06,.98,.88),vec3(.92,.98,1.02),h1(id+2.)),.8);
+          c=mix(c,vec3(.115,.105,.082)*(.7+.6*g4.g),j*.8); hAlt=(-j*.010+z*.004+g3.r*.003)*cerca;
+        }
+        else if(q==7){ // piso de la isla: anillos concéntricos de piedra
+          float r=length(u), a=atan(u.y,u.x), hil=floor(r/.55), n1=max(6.,floor(hil*3.5+6.)), ar=a+hil*.31; vec2 id=vec2(floor(ar/6.28318*n1),hil);
+          float j=max(raya(r,.55,.010,f),raya(ar,6.28318/n1,.010/max(r,.2),max(fwidth(ar)*step(fwidth(ar),1.),f/max(r,.2)))), z=h1(id+3.);
+          float aro=tapa1(.07-abs(r-1.65),f)+tapa1(.07-abs(r-2.75),f); c*=(.82+.30*z)*(.84+.32*g3.r)*mix(1.,.90+.20*g4.g,fino); c=mix(c,c*vec3(.66,.60,.55),aro*.7); c*=1.-.48*j; hAlt=(-j*.005+z*.0015)*cerca;
+        }
+        else if(q==8){ // tierra de jardinera con corteza
+          float k=clamp(1.2-texture2D(uRuido,u*1.7).b*1.3,0.,1.); c*=(.5+.9*k)*(.7+.6*g4.g); hAlt=k*.03*cerca; hRug=.97;
+        }
+        else if(q==9){ // ladrillo de la plazoleta, en espina de pescado
+          vec2 p=mat2(.7071,.7071,-.7071,.7071)*u/.115; float e=floor(p.x)+floor(p.y), m=mod(floor(p.x)-floor(p.y),4.); vec2 fp=fract(p), id; vec2 bl;
+          if(m<.5){ id=floor(p); bl=vec2(fp.x*.5,fp.y); } else if(m<1.5){ id=floor(p)-vec2(1.,0.); bl=vec2(fp.x*.5+.5,fp.y); } else if(m<2.5){ id=floor(p)+17.; bl=vec2(fp.x,fp.y*.5+.5); id.y-=1.; } else { id=floor(p)+17.; bl=vec2(fp.x,fp.y*.5); }
+          vec2 bo=min(bl,1.-bl)*(m<1.5?vec2(.23,.115):vec2(.115,.23)); float j=(1.-smoothstep(.003,.007+f,min(bo.x,bo.y)))*(1.-smoothstep(.03,.12,f)), z=h1(id);
+          c*=mix(1.,.72+.52*z,cerca)*(.80+.40*g3.r); c=mix(c,vec3(.20,.18,.155),j*.62); c*=1.-.22*smoothstep(.55,.8,g5.a); hAlt=(-j*.005+z*.002)*cerca;
+        }
+        else if(q==10){ // madera barnizada
+          float veta=texture2D(uRuido,vec2(u.x*.7,u.y*7.+u.x*.2)).r; c*=(.62+.70*veta)*(.86+.28*g3.r); hAlt=veta*.002*fino; hRug=.62;
+        }
+        else if(q==11){ // cemento de una escultura: u es la altura y v la oclusión
+          float ao=clamp(vHU.y,0.,1.); vec2 p=vec2(vHP.x+vHP.y*.63,vHU.x); vec4 k1=texture2D(uRuido,p*1.9), k2=texture2D(uRuido,p*7.3); float gota=texture2D(uRuido,vec2(p.x*2.3,p.y*.16)).r, fb=1.-smoothstep(.003,.02,fwidth(p.x)+fwidth(p.y));
+          c*=(.80+.36*k1.r)*mix(1.,.86+.28*k2.r,fb)*mix(.34,1.,ao); c=mix(c,vec3(.10,.105,.085)*(.7+.6*k1.g),smoothstep(.52,.82,gota*.6+k1.a*.4+(1.-ao)*.18)*.42); hAlt=k2.r*.0016*fb;
+        }
+        c*=mix(1.,.62,uMojado*step(.5,float(q!=4&&q!=5))); t=12;
+      }
+      #endif
+      #if PARTE==3
+      else if(t==31){ // estanque de El Lago: fondo pintado visto a través del agua
+        float r=length(u); vec3 dx=dFdx(-vViewPosition), dy=dFdy(-vViewPosition), nv=cross(dx,dy), r1=cross(dy,nv), r2=cross(nv,dx);
+        vec2 rayo=-(dFdx(u)*dot(vViewPosition,r1)+dFdy(u)*dot(vViewPosition,r2))/max(length(nv)*abs(dot(vViewPosition,nv)),1e-20);
+        // ondas: dos capas de ruido que se cruzan, más las gotas cuando llueve
+        float T=uTh, lejosA=1.-smoothstep(25.,140.,length(vViewPosition)); vec2 e=vec2(.03,0.), q1=mat2(.86,.51,-.51,.86)*u/3.1+vec2(T*.021,T*.013), q2=mat2(.6,-.8,.8,.6)*u/1.27-vec2(T*.034,-T*.027), q3=u/9.7+vec2(-T*.007,T*.009);
+        float a0=texture2D(uRuido,q1).r, b0=texture2D(uRuido,q2).a, c0=texture2D(uRuido,q3).r;
+        vec2 G=vec2(texture2D(uRuido,q1+e.xy).r-a0,texture2D(uRuido,q1+e.yx).r-a0)*.34+vec2(texture2D(uRuido,q2+e.xy).a-b0,texture2D(uRuido,q2+e.yx).a-b0)*.24+vec2(texture2D(uRuido,q3+e.xy).r-c0,texture2D(uRuido,q3+e.yx).r-c0)*.30;
+        if(uMojado>.05&&lejosA>.01){ for(int k=0;k<2;k++){ vec2 p=u/.62+float(k)*vec2(.37,.71), ip=floor(p), o2=vec2(h1(ip+float(k)*7.),h1(ip+3.+float(k)*5.))*.6+.2, d=fract(p)-o2; float fa=fract(T*1.3+h1(ip+11.)), l=length(d), on=sin((l-fa*.45)*46.)*exp(-abs(l-fa*.45)*22.)*(1.-fa); G+=d/max(l,.02)*on*.16*uMojado*lejosA; } }
+        G*=mix(.35,1.,lejosA); hGiro=(viewMatrix*vec4(-G.x,0.,-G.y,0.)).xyz;
+        // el rayo se quiebra al entrar y llega al fondo unos centímetros más allá
+        float ta=length(rayo), si=ta/sqrt(1.+ta*ta)/1.33, tr=si/sqrt(1.-si*si), H=.42; vec2 p=u+rayo/max(ta,1e-4)*tr*H-G*.5; float R=length(p), an=abs(atan(p.y,abs(p.x))), fp=max(f,length(fwidth(p))*.7);
+        vec2 ap=abs(p); float oc=max(max(ap.x,ap.y),(ap.x+ap.y)*.7071);
+        vec3 claro=vec3(.52,.43,.125), rojo=vec3(.255,.082,.052), verde=vec3(.056,.078,.066);
+        float cu=tapa1((.455-an)*R,fp), dn=tapa1(oc*1.0-15.4,fp); vec3 fo=mix(mix(rojo,verde,dn),claro,cu);
+        float man2=texture2D(uRuido,p*.043+.2).r*.55+texture2D(uRuido,p*.31).a*.45, lama=smoothstep(.50,.78,texture2D(uRuido,p*.021+.7).r*.5+man2*.5);
+        fo*=.72+.56*man2; fo=mix(fo,vec3(.075,.088,.040),lama*.38); fo*=1.-.30*raya(p.x,3.,.03,fp)*(1.-cu)-.18*raya(p.y,3.,.03,fp)*(1.-cu);
+        fo*=mix(1.,.86+.28*texture2D(uRuido,p*2.1).g,fino); // mortero del fondo
+        float ca=pow(1.-abs(texture2D(uRuido,p/1.9+vec2(T*.031,-T*.024)).r-texture2D(uRuido,p/2.3+vec2(-T*.027,T*.019)).a)*2.4,3.); fo*=1.+.42*clamp(ca,-.4,1.)*lejosA*(1.-uNoche);
+        float hondo=H/max(sqrt(1.-si*si),.3); c=fo*exp(-hondo*vec3(.52,.33,.48))+vec3(.009,.013,.011);
+        // orilla: el agua se adelgaza contra el borde y deja una línea húmeda
+        float ori=min(23.-r,r-5.9); c*=mix(.62,1.,smoothstep(0.,.35,ori));
+        { // hojas y pétalos que flotan
+          vec2 z=u/1.15+vec2(T*.006,-T*.004), iz=floor(z); float hay=step(.80,h1(iz+21.)); vec2 d=(fract(z)-.5-(vec2(h1(iz+2.),h1(iz+6.))-.5)*.6)*1.15; float g=h1(iz+9.)*6.28+T*.03; d=mat2(cos(g),sin(g),-sin(g),cos(g))*d;
+          float hj=hay*tapa1(.050-length(d*vec2(1.,2.1)),f)*(1.-smoothstep(.012,.05,f)); c=mix(c,mix(vec3(.42,.20,.27),vec3(.20,.12,.045),step(.5,h1(iz+13.))),hj); hRug=mix(hRug,.7,hj); hLago=1.-hj;
+        }
+        hMet=0.; hRug=max(hRug,mix(.16,.06,lejosA)); t=12;
+      }
+      #endif
       #ifdef OBRA
         float y01=(vYo-uObraH.x)/uObraH.y, hecho=trh(uObraH.w>.5?.58:.18,.93)*1.02;
         if(y01>max(trh(.34,.80)*1.02,uDesde)) discard;
@@ -681,8 +927,30 @@ const DESPEJE_HITOS = [
         hViejo=1.;
       #endif
       if(t!=4&&t!=5&&t!=9) hEmi=c*vec3(1.,.72,.42)*br*uNoche*(.25+.75*exp(-max(u.y,0.)*.05));
-      if(t==7||t==8||t==12||t==13) hEmi+=c*vec3(1.,.80,.55)*texture2D(uMapa,vHP/uCaja*.5+.5).r*uNoche*3.6*(n.y>.5?1.:.55*exp(-max(u.y,0.)*.25)); // pisos, sardineles y bancas reciben la luz de las luminarias
+      #if PARTE==1
+      if(t==21||t==22&&s<.75){ float x=(fract(u.x/4.9)-.5)*4.9/(.60+.17*max(u.y,0.)); hEmi=c*(t==21?vec3(1.,.72,.44):vec3(.62,.50,.33))*br*uNoche*(.42+2.8*exp(-x*x)/(1.+.012*u.y*u.y)); } // reflectores al pie de cada cuerpo
+      if(t==20&&uNoche>.01){ // cuatro reflectores en las esquinas de la base y algo de luz de la plaza
+        float luzR=0.; vec3 q=vec3(vHP.x,vHY,vHP.y);
+        for(int i=0;i<4;i++){ vec3 l=(i==0?vec3(REFLECTOR0):i==1?vec3(REFLECTOR1):i==2?vec3(REFLECTOR2):vec3(REFLECTOR3))-q; float d2=dot(l,l); luzR+=pow(clamp(dot(n,l)/sqrt(d2)*.88+.12,0.,1.),1.4)*22./(9.+d2)*(i<2?1.35:.65); }
+        hEmi=(c+.007)*vec3(1.,.80,.55)*uNoche*u.y*(luzR*4.2+texture2D(uMapa,vHP/uCaja*.5+.5).r*.8);
+      }
+      #endif
+      if(t==7||t==8||t==12||t==13||(t==26||t==0)&&n.y>.5&&br>.08) hEmi+=c*vec3(1.,.80,.55)*texture2D(uMapa,vHP/uCaja*.5+.5).r*uNoche*3.6*(n.y>.5?1.:.55*exp(-max(u.y,0.)*.25)); // pisos, sardineles y bancas reciben la luz de las luminarias
+      float lejosH=length(vViewPosition);
+      #ifdef DANADO
+      if(hViejo>.5&&abs(n.y)<.5&&t!=4&&t!=5&&t!=9){ // de cerca el daño se ve en el muro: grietas finas por zonas y polvo al pie (ubicación ilustrativa)
+        vec2 q=u+s*37.; float ve=1.-smoothstep(70.,190.,lejosH);
+        if(ve>.01){
+          vec2 tuerce=vec2(hn(q*.9),hn(q*.9+31.))-.5; float d=abs(hn(q*vec2(.30,.20)+tuerce*.42)-.5), zonaG=smoothstep(.50,.66,hn(q*.085+3.));
+          float gr=(1.-smoothstep(.002,.005+fwidth(d)*1.3,d))*zonaG*ve; c*=1.-.72*gr; hAlt-=gr*.012*cerca;
+          c=mix(c,vec3(.34,.30,.25)*(.8+.4*man),(1.-smoothstep(.2,2.6,u.y+1.3*g1.r))*.34*ve*pared);
+        }
+      }
+      #endif
       float tinte=uTinteH*hViejo;
+      #ifndef LOTE
+      tinte*=smoothstep(90.,300.,lejosH); // el color del mapa se apaga al llegar: en la calle se ven los materiales
+      #endif
       #ifdef OBRA
         if(alza) tinte=0.;
       #endif
@@ -701,20 +969,57 @@ const DESPEJE_HITOS = [
       }
       return c;
     }`;
+  // Grupo de cada tipo de acabado: 0 los corrientes, 1 plaza y Catedral, 2 monumentos y parques, 3 el estanque
+  const GRUPO = new Uint8Array(256);
+  for (const t of [13, 20, 21, 22]) GRUPO[t] = 1;
+  for (const t of [29, 30]) GRUPO[t] = 2;
+  GRUPO[31] = 3;
+  // Ordena los triángulos de una geometría por grupo y devuelve el material o la lista de materiales con que se dibuja
+  function reparte(U, g, m) {
+    const K = g.attributes.hk.array, I = g.index.array, n = [0, 0, 0, 0];
+    for (let i = 0; i < I.length; i += 3) n[GRUPO[K[I[i] * 4]]] += 3;
+    if (n[0] === I.length) return m;
+    const ini = n.map((_, k) => n.slice(0, k).reduce((a, b) => a + b, 0)), va = ini.slice(), J = new I.constructor(I.length), lista = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const k = GRUPO[K[I[i] * 4]], j = va[k];
+      J[j] = I[i]; J[j + 1] = I[i + 1]; J[j + 2] = I[i + 2];
+      va[k] += 3;
+    }
+    I.set(J);
+    const otros = m.userData.partes ||= [m];
+    n.forEach((c, k) => {
+      if (!c) return;
+      if (!otros[k]) {
+        otros[k] = material(U, false, null, false, k);
+        Object.assign(otros[k], { polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits });
+      }
+      g.addGroup(ini[k], c, lista.push(otros[k]) - 1);
+    });
+    return lista;
+  }
+  Ciudad.reparteHito = reparte;
   // obra (opcional): { uObraH, uDesde } de un lugar en reconstrucción. salas: con los cuartos que se ven de noche
-  function material(U, danado, obra, salas) {
+  // sitio de los reflectores del Bolívar Desnudo; se conoce cuando el relieve ya fijó el nivel de la plaza
+  const conReflectores = glsl => [[4.55, 2.05], [4.55, -2.05], [-4.55, 2.05], [-4.55, -2.05]].reduce((t, [u, v], i) => {
+    const p = PlazaBolivar.mundo(u, v), y = PlazaBolivar.NIVEL + PlazaBolivar.SOBRE + PlazaBolivar.BASE + .1;
+    return t.replace('REFLECTOR' + i, [p[0], y, p[1]].map(x => x.toFixed(2)).join());
+  }, glsl);
+  // parte: qué grupo de acabados lleva. Un solo sombreador con todos tardaba 20 s en compilar; así cada malla usa solo lo suyo (reparte)
+  function material(U, danado, obra, salas, parte = danado === 'lote' ? 9 : 0) {
     const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
+    m.defines = { ...m.defines, PARTE: parte };
     if (obra) m.defines = { ...m.defines, OBRA: '' };
-    if (danado === 'lote') m.defines = { ...m.defines, LOTE: '' };
+    if (danado) m.defines = { ...m.defines, [danado === 'lote' ? 'LOTE' : 'DANADO']: '' };
     if (salas) m.defines = { ...m.defines, SALAS: '' };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uNoche: U.uNoche, uMojado: U.uMojado, uTinteH: danado ? U.uTinte : { value: 0 }, uRuido: U.uRuido, uSolH: U.uSol, uMapa: U.uMapa, uCaja: U.uCaja }, obra);
+      s.uniforms.uTh = U.uT; // ondas del Parque El Lago
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 hc; attribute vec4 hk; attribute vec2 hu; varying vec4 vHC; varying vec4 vHK; varying vec2 vHU, vHP; varying vec3 vHN;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHC=hc; vHK=hk; vHU=hu; vHN=normal; vHP=(modelMatrix*vec4(position,1.)).xz;' + (obra ? ' vYo=position.y;' : ''))
+        .replace('#include <common>', '#include <common>\nattribute vec4 hc; attribute vec4 hk; attribute vec2 hu; varying vec4 vHC; varying vec4 vHK; varying vec2 vHU, vHP; varying vec3 vHN; varying float vHY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHC=hc; vHK=hk; vHU=hu; vHN=normal; vHP=(modelMatrix*vec4(position,1.)).xz; vHY=position.y;\n#ifdef USE_INSTANCING\nvHP=(instanceMatrix*vec4(position,1.)).xz;\n#endif\n' + (obra ? ' vYo=position.y;' : ''))
         .replace('varying vec4 vHC;', (obra ? 'varying float vYo; ' : '') + 'varying vec4 vHC;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uSolH;\n' + GLSL_COMUN.replace(' varying float vHD;', ''))
+        .replace('#include <common>', '#include <common>\nuniform vec3 uSolH;\n' + conReflectores(GLSL_COMUN.replace(' varying float vHD;', '')))
         .replace('#include <color_fragment>', 'diffuseColor.rgb=acabado(vHN);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(hRug,.05,1.);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=hMet;')
@@ -726,12 +1031,18 @@ const DESPEJE_HITOS = [
         }`)
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
           #if NUM_DIR_LIGHTS > 0
+          #if PARTE==3
+          if(hLago>.01){ // el estanque refleja los árboles y las fachadas que lo rodean
+            vec3 R=inverseTransformDirection(reflect(-geometry.viewDir,normal),viewMatrix); radiance=orillaLago(R,radiance,irradiance+directionalLights[0].color*.30);
+          }
+          #elif PARTE==0
           if(hVid>.01){ // el vidrio refleja la hilera de edificios de enfrente bajo el horizonte de los tejados
             vec3 R=inverseTransformDirection(reflect(-geometry.viewDir,normal),viewMatrix); float az=atan(R.z,R.x)*7., H=.10+.34*h1(vec2(floor(az),3.)), w=fwidth(R.y)+.004;
             float ven=step(abs(fract(az*5.)-.5),.24)*step(abs(fract(R.y*17.)-.5),.24);
             vec3 casas=mix(vec3(.30,.27,.23),vec3(.46,.42,.37),h1(vec2(floor(az),9.)))*(1.-.55*ven);
             radiance=mix(radiance,casas*(irradiance*.30+directionalLights[0].color*max(-dot(vHN,uSolH),0.)*.24+vec3(1.,.62,.30)*uNoche*.04),(1.-smoothstep(H-w,H+w,R.y))*hVid);
           }
+          #endif
           #endif`)
         .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=hEmi${obra ? '*mix(1.,.12,hViejo)' : danado ? '*.12' : ''};`)
         .replace('#include <output_fragment>', '#include <output_fragment>\ngl_FragColor.a=hRug>.98?.99:1.;'); // el césped no refleja cuando llueve (post.js)
@@ -741,8 +1052,7 @@ const DESPEJE_HITOS = [
   }
 
   // ---------------------------------------------------------------- colores
-  const LAD = 0xa0785f, LADO = 0x8a634d, OLIVA = 0x8f8c78, CORN = 0x9ba3a2, ALUM = 0xc9ced2, TEJA = 0x8a5a44, OSC = 0x2a2622;
-  const VID = 0x39464d, CONC = 0xa7a39a, BLAN = 0xe4e3dd, GRIS = 0x8b8f91;
+  const ALUM = 0xb0b5b9, TEJA = 0x8a5a44, VID = 0x39464d, CONC = 0xa7a39a, BLAN = 0xe4e3dd;
 
   // ---------------------------------------------------------------- Catedral
   function domoNervado(o, x, y, z, r, h, lados, color, linterna) {
@@ -770,11 +1080,84 @@ const DESPEJE_HITOS = [
     return [x + Math.cos(a) * r, z + Math.sin(a) * r];
   });
 
+  // arquivolta: orden de ladrillo que rodea un portal, metido z0..z1 en el muro. w y h: luz libre por fuera del orden
+  function arquivolta(o, x, y, w, h, z0, z1, g) {
+    const R = w / 2, c = y + h - R, afuera = [[R, y]], eje = t => { const a = t * Math.PI; return [Math.cos(a), Math.sin(a)]; };
+    const p = r => [[x + r, y], ...Array.from({ length: 13 }, (_, i) => { const d = eje(i / 12); return [x + d[0] * r, c + d[1] * r]; }), [x - r, y]];
+    const e = p(R + .02), d = p(R - g);
+    let u = 0;
+    for (let i = 1; i < e.length; i++) {
+      const l = Math.hypot(e[i][0] - e[i - 1][0], e[i][1] - e[i - 1][1]), recto = i === 1 || i === e.length - 1, uv = recto ? 0 : [[u, 0], [u + l, 0], [u + l, g], [u, g]];
+      const m = [x - (d[i][0] + d[i - 1][0]) / 2, recto ? 0 : c - (d[i][1] + d[i - 1][1]) / 2, 0];
+      o.cara([[...e[i - 1], z0], [...e[i], z0], [...d[i], z0], [...d[i - 1], z0]], uv, [0, 0, 1]);
+      o.cara([[...d[i - 1], z0], [...d[i], z0], [...d[i], z1], [...d[i - 1], z1]], recto ? 0 : [[u, 0], [u + l, 0], [u + l, z0 - z1], [u, z0 - z1]], m);
+      u += l;
+    }
+  }
+  // puerta de dos hojas con tableros en relieve y abanico de madera sobre el dintel
+  function puertaDeArco(o, x, y, w, h, z, madera, vidrio) {
+    const R = w / 2, c = y + h - R, oscura = { ...madera, c: madera.c.map((v, i) => i < 3 ? Math.round(v * .72) : v) };
+    o.t = madera;
+    o.cara([[x - R, y, z], [x + R, y, z], [x + R, c, z], [x - R, c, z]], 0, [0, 0, 1]);
+    o.t = vidrio;
+    o.tapaVertical(Array.from({ length: 15 }, (_, i) => [x + Math.cos(i / 14 * Math.PI) * R, c + Math.sin(i / 14 * Math.PI) * R]), z);
+    o.t = oscura;
+    o.caja(x, c - .11, z + .06, w, .24, .16, false).caja(x, y, z + .05, .13, c - y, .12);
+    for (const s of [-1, 1]) {
+      o.caja(x + s * (R - .07), y, z + .05, .14, c - y, .12);
+      for (let i = 0; i < 4; i++) { // tableros
+        const a = (c - y - .3) / 4, cx = x + s * R / 2;
+        o.t = oscura;
+        o.caja(cx, y + .1 + i * a, z + .02, R - .34, a - .13, .06, false);
+        o.t = madera;
+        o.caja(cx, y + .19 + i * a, z + .05, R - .54, a - .31, .07, false);
+      }
+      o.pintar(0x8d7a45, 0, .35, .7).torno(x + s * .16, y + 1.05, z + .16, [[0, -.05], [.05, 0], [0, .05]], 6);
+    }
+    o.t = madera;
+    for (let i = 1; i < 6; i++) { const a = i / 6 * Math.PI; o.viga([x + Math.cos(a) * R * .34, c + Math.sin(a) * R * .34, z + .05], [x + Math.cos(a) * R * .98, c + Math.sin(a) * R * .98, z + .05], .07, .07); }
+    for (const q of [.34, .70]) for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI, b = (i + 1) / 8 * Math.PI; o.viga([x + Math.cos(a) * R * q, c + Math.sin(a) * R * q, z + .05], [x + Math.cos(b) * R * q, c + Math.sin(b) * R * q, z + .05], .06, .07); }
+  }
+  // bastidor de madera de una ventana de arco: parteluz y travesaños
+  function bastidor(o, v, z, est) {
+    const a = o.t, c = v.y + v.h - v.w / 2, n = Math.max(2, Math.round((c - v.y) / .8));
+    o.t = est;
+    o.caja(v.x, v.y, z, .07, v.h - .04, .07);
+    for (let i = 0; i <= n; i++) o.caja(v.x, v.y + (c - v.y) * i / n, z, v.w, .07, .06, false);
+    o.t = a;
+  }
+  // rosetón: aro central, doce pétalos de vidrio y tracería
+  function roseton(o, x, y, R, z, plomo) {
+    const V = [0x6f3a2c, 0x4d6470, 0x84683a, 0x4b5a3c], seg = 24, p = (r, i) => [x + Math.cos(i / seg * Math.PI * 2) * r, y + Math.sin(i / seg * Math.PI * 2) * r, z];
+    [[0, .46], [.46, 1.02], [1.02, R]].forEach(([a, b], k) => {
+      for (let i = 0; i < seg; i++) {
+        o.pintar(V[((i >> 1) * (k + 1) + k) % 4], TIPO.luz, .22, .15, .20);
+        o.cara([p(a, i), p(b, i), p(b, i + 1), p(a, i + 1)], 0, [0, 0, 1]);
+      }
+    });
+    o.t = plomo;
+    for (const r of [.46, 1.02]) for (let i = 0; i < seg; i++) o.viga([...p(r, i).slice(0, 2), z + .04], [...p(r, i + 1).slice(0, 2), z + .04], .07, .07);
+    for (let i = 0; i < 12; i++) o.viga([...p(.46, i * 2).slice(0, 2), z + .03], [...p(R, i * 2).slice(0, 2), z + .03], .06, .06);
+    o.viga([x - .2, y, z + .05], [x + .2, y, z + .05], .06, .05).viga([x, y - .32, z + .05], [x, y + .3, z + .05], .06, .05);
+  }
+  // hilera de dentellones al pie de una cornisa, por fuera de un polígono
+  function dentellones(o, P, y, paso, a, h, vuelo, lados) {
+    const g = signo(P);
+    P.forEach((p, i) => {
+      if (lados && !lados.includes(i)) return;
+      const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.round(l / paso), ux = (q[0] - p[0]) / l, uz = (q[1] - p[1]) / l;
+      for (let k = 0; k < n; k++) {
+        const t = (k + .5) * l / n;
+        o.con(p[0] + ux * t + uz * g * vuelo / 2, y, p[1] + uz * t - ux * g * vuelo / 2, Math.atan2(uz, ux) / GRADO, m => m.caja(0, 0, 0, a, h, vuelo, false));
+      }
+    });
+  }
+
   function catedral(o) {
-    const lad = estilo(LAD, TIPO.ladrillo, .92, 0, .3, .9), ladF = estilo(LADO, TIPO.ladrillo, .92, 0, .3, .3);
-    const oliva = estilo(OLIVA, TIPO.lamina, .7, .1, .3), corn = estilo(CORN, 0, .6, .15, .3), negro = estilo(0x16120f, 0, .9), porton = estilo(0x5d3a22, TIPO.puerta, .62);
-    const vit = estilo(0x2b3438, TIPO.vitral, .2, .35, .22, .3);
-    const W = 29.5, R = W / 2, PB = 5.9;
+    const lad = estilo(0x866a57, TIPO.ladrilloFino, .92, 0, .34, .9), ladF = estilo(0x7a5c4a, TIPO.ladrilloFino, .92, 0, .34, .3), dov = estilo(0x735444, TIPO.ladrilloFino, .92, 0, .34, .5);
+    const oliva = estilo(0x787769, TIPO.laminaFina, .66, .08, .30, .2), corn = estilo(0x75807f, 0, .6, .15, .30), negro = estilo(0x16120f, 0, .9), porton = estilo(0x5a3a25, TIPO.puerta, .62);
+    const vit = estilo(0x2b3438, TIPO.vitral, .2, .35, .22, .3), mad = estilo(0x5c3a29, 0, .75);
+    const W = 29.5, R = W / 2, PB = 4.7; // ancho y torrecillas medidos sobre la foto de frente
     const usa = t => { o.t = t; return o; };
     // --- cuerpo: naves y muros laterales (x de -62 a 0)
     const X0 = -64, ZN = 14.1;
@@ -785,8 +1168,8 @@ const DESPEJE_HITOS = [
         for (let i = 0; i < 9; i++) {
           const x = 4 + i * 6.4, puerta = i % 3 === 1;
           if (x > l - 3) break;
-          if (puerta) v.push({ x, y: .4, w: 2.4, h: 4.6, arco: 1, d: .6, fondo: porton, aro: ladF, anchoAro: .4 });
-          else for (const e of [-.85, .85]) v.push({ x: x + e, y: 3.6, w: 1.1, h: 3.6, arco: 1, d: .4, fondo: vit, aro: ladF, anchoAro: .22 });
+          if (puerta) v.push({ x, y: .4, w: 2.4, h: 4.6, arco: 1, d: .6, fondo: porton, aro: dov, anchoAro: .4, dovelas: 1 });
+          else for (const e of [-.85, .85]) v.push({ x: x + e, y: 3.6, w: 1.1, h: 3.6, arco: 1, d: .4, fondo: vit, aro: dov, anchoAro: .24, dovelas: 1 });
         }
         return v;
       };
@@ -795,7 +1178,11 @@ const DESPEJE_HITOS = [
       for (let i = 0; i <= 9; i++) {
         const x = -4.4 - i * 6.4;
         usa(ladF).caja(x, -9, s * (ZN + .25), .9, 18.4, .7);
+        usa(ladF).cara([[x - .45, 9.4, s * (ZN + .6)], [x + .45, 9.4, s * (ZN + .6)], [x + .45, 9.85, s * ZN], [x - .45, 9.85, s * ZN]], 0, [0, 1, s]);
       }
+      usa(ladF).caja((X0 - 3) / 2, 2.55, s * (ZN + .04), Math.abs(X0) - 3, .16, .12, false);
+      usa(ladF).caja((X0 - 3) / 2, 7.75, s * (ZN + .04), Math.abs(X0) - 3, .16, .12, false);
+      dentellones(usa(ladF), s < 0 ? [[-3, -ZN], [X0, -ZN]] : [[X0, ZN], [-3, ZN]], 9.86, .62, .26, .26, .26, [0]);
       usa(ladF).caja((X0 - 3) / 2, 10.1, s * (ZN + .2), Math.abs(X0) - 3, .55, .9, false);
       // cubierta inclinada de la nave lateral
       o.pintar(TEJA, TIPO.teja, .9);
@@ -835,7 +1222,7 @@ const DESPEJE_HITOS = [
       usa(corn).torno(tx, y - .5, 0, [[1.7, 0], [1.7, .7]], 8, false, 22.5);
       for (let i = 0; i < 8; i++) { const a = (i * 45 + 22.5) * GRADO; usa(corn).tubo([tx + Math.cos(a) * 1.25, y, Math.sin(a) * 1.25], [tx + Math.cos(a) * 1.2, y + 2.4, Math.sin(a) * 1.2], .16, .16, 6); }
       usa(negro).torno(tx, y, 0, [[.7, 0], [.7, 2.4]], 8, false);
-      o.pintar(ALUM, TIPO.lamina, .42, .55).torno(tx, y + 2.3, 0, [[1.75, 0], [1.5, .25], [1.1, 1], [.5, 1.7], [.2, 3.6], [.05, 4.6]], 8, false, 22.5);
+      o.pintar(ALUM, TIPO.laminaFina, .40, .72, .2, .5).torno(tx, y + 2.3, 0, [[1.75, 0], [1.5, .25], [1.1, 1], [.5, 1.7], [.2, 3.6], [.05, 4.6]], 8, false, 22.5);
       usa(corn).cruz(tx, y + 6.8, 0, 1.5, 90);
     });
 
@@ -843,12 +1230,19 @@ const DESPEJE_HITOS = [
     const absis = (x, z, r, h) => {
       usa(lad).torno(x, -9, z, [[r, 0], [r, 9 + h]], 28, true, 80, 200);
       usa(ladF).torno(x, h - 2.6, z, [[r + .02, 0], [r + .3, .2], [r + .3, .5], [r, .6]], 28, true, 80, 200);
+      for (let i = 0; i < Math.round(r * 5.6); i++) { // canes bajo la cornisa
+        const a = (81 + i * 198 / (Math.round(r * 5.6) - 1)) * GRADO;
+        o.con(x + Math.cos(a) * (r + .12), h - 1.02, z + Math.sin(a) * (r + .12), a / GRADO, q => usa(ladF).caja(0, 0, 0, .30, .34, .26, false));
+      }
+      usa(ladF).torno(x, 4.2, z, [[r + .01, 0], [r + .10, .05], [r + .10, .22], [r, .27]], 28, true, 80, 200);
       usa(ladF).torno(x, h - .7, z, [[r, 0], [r + .45, .35], [r + .45, .8], [r - .2, .8]], 28, true, 80, 200);
       for (let i = 0; i < 5; i++) {
-        const a = (108 + i * 36) * GRADO, n = [Math.cos(a), Math.sin(a)];
-        o.con(x + n[0] * (r + .03) - n[1] * .75, h - 7.6, z + n[1] * (r + .03) + n[0] * .75, a / GRADO - 90, q => usa(ladF).muro(1.5, 4.2, [{ x: .75, y: .3, w: .95, h: 3.5, arco: 1, d: .1, fondo: vit }], {}));
+        const a = (108 + i * 36) * GRADO, n = [Math.cos(a), Math.sin(a)], sale = r * Math.cos(.85 / r) + .06;
+        o.con(x + n[0] * sale - n[1] * .85, h - 8.6, z + n[1] * sale + n[0] * .85, a / GRADO - 90, q => { // arco ciego
+          usa(lad).muro(1.7, 5.4, [{ x: .85, y: .3, w: 1.05, h: 4.5, arco: 1, d: .12, fondo: ladF, aro: dov, anchoAro: .3, dovelas: 1 }]);
+        });
       }
-      o.pintar(ALUM, TIPO.lamina, .5, .45).torno(x, h + .05, z, [[r + .55, 0], [r * .5, r * .26], [.05, r * .42]], 28, true, 80, 200);
+      o.pintar(ALUM, TIPO.laminaFina, .46, .5, .2, .5).torno(x, h + .05, z, [[r + .55, 0], [r * .5, r * .26], [.05, r * .42]], 28, true, 80, 200);
     };
     absis(-73.4, 0, 5.9, 13.4);
     usa(lad).muros(rect(-73.6, X0 + .1, -5.9, 5.9), -9, 13.4);
@@ -862,9 +1256,20 @@ const DESPEJE_HITOS = [
       const cen = W - PB * 2;
       usa(ladF).caja(W / 2, -9, -.35, W + .5, 9.7, 1.7);
       // cuerpo central, primer nivel: tres portales
-      const portal = (x, w, h) => ({ x, y: .7, w, h, arco: 1, d: 1.3, fondo: porton, aro: ladF, anchoAro: .55 });
+      const PORT = [[2.7, 3.1, 5.3], [cen / 2, 3.6, 5.9], [cen - 2.7, 3.1, 5.3]], portal = ([x, w, h]) => ({ x, y: .7, w, h, arco: 1, d: 1.3, aro: dov, anchoAro: .58, dovelas: 1 });
+      for (let i = 0; i < 3; i++) o.pintar(0x99948a, TIPO.placa, .88).caja(W / 2, 0, .5 + .19 * (3 - i), cen - .2, .22 + i * .15, .38 * (3 - i)); // gradas del atrio al zócalo
       q.con(PB, 0, 0, 0, t => {
-        usa(lad).muro(cen, 7.9, [portal(3.3, 3.1, 5.3), portal(cen / 2, 3.6, 5.9), portal(cen - 3.3, 3.1, 5.3)]);
+        usa(lad).muro(cen, 7.9, PORT.map(portal));
+        for (const [x, w, h] of PORT) {
+          usa(dov);
+          arquivolta(o, x, .7, w, h, -.32, -.74, .24);
+          arquivolta(o, x, .7, w - .48, h - .24, -.74, -1.16, .22);
+          puertaDeArco(o, x, .7, w - .92, h - .46, -1.16, porton, vit);
+          usa(ladF); // impostas donde arranca el arco
+          for (const e of [-1, 1]) o.caja(x + e * (w / 2 + .30), .7 + h - w / 2 - .14, .06, .72, .2, .2, false);
+          o.pintar(0xffe2b8, TIPO.luz, .5, 0, .5).caja(x, .7 + h - .72, -.5, .16, .22, .16, false); // farol del portal
+        }
+        usa(ladF).caja(cen / 2, 6.95, .03, cen, .14, .14, false);
         usa(ladF).caja(cen / 2, 7.35, .02, cen, .5, .5, false);
         // galería: piso, muro retirado, siete columnas y arquitrabe
         usa(ladF).caja(cen / 2, 7.7, -.65, cen, .35, 1.7, false);
@@ -872,65 +1277,89 @@ const DESPEJE_HITOS = [
           const v = [], b = cen / 8;
           for (let i = 0; i < 8; i++) {
             const c = b * (i + .5), arco = [0, 3, 4, 7].includes(i);
-            v.push(arco ? { x: c, y: .9, w: 1.05, h: 3, arco: 1, d: .3, fondo: vit, aro: ladF, anchoAro: .2 } : { x: c, y: 2.5, w: 1.15, oculo: 1, d: .3, fondo: vit, aro: ladF, anchoAro: .22 });
+            v.push(arco ? { x: c, y: .9, w: 1.05, h: 3, arco: 1, d: .3, fondo: vit, aro: dov, anchoAro: .24, dovelas: 1 } : { x: c, y: 2.5, w: 1.15, oculo: 1, d: .3, fondo: vit, aro: dov, anchoAro: .24, dovelas: 1 });
           }
           usa(lad).muro(cen, 5.2, v);
+          for (const k of v) if (k.arco) bastidor(o, k, -.24, mad);
         });
-        o.pintar(0xc08a62, 0, .85, 0, .12);
-        for (let i = 1; i < 8; i++) t.torno(cen / 8 * i, 8.05, -.2, [[.42, 0], [.42, .22], [.3, .34], [.27, 4.3], [.42, 4.5], [.45, 4.8]], 12);
+        for (let i = 1; i < 8; i++) { // columnas de ladrillo con basa y capitel cuadrados
+          const x = cen / 8 * i;
+          usa(ladF).torno(x, 8.05, -.2, [[.36, .2], [.30, .3], [.285, 4.2], [.36, 4.32], [.37, 4.5]], 14).caja(x, 8.05, -.2, .82, .22, .82, false).caja(x, 12.5, -.2, .86, .36, .86, false);
+        }
         for (const z of [-.2, -1.05]) usa(ladF).caja(cen / 2, 12.85, z, cen, .55, .85, false);
         // cornisa sobre canes
-        for (let i = 0; i <= 36; i++) usa(ladF).caja(cen / 36 * i, 13.1, .35, .22, .55, .5, false);
+        for (let i = 0; i <= 36; i++) usa(ladF).caja(cen / 36 * i, 13.1, .32, .22, .5, .5, false).caja(cen / 36 * i, 12.86, .22, .16, .26, .24, false);
         usa(lad).caja(cen / 2, 13.35, -.5, cen, .8, 1.6);
         usa(ladF).caja(cen / 2, 13.75, .1, cen, .7, 1.5, false);
         // muro revestido con rosetón y frontón aplicado
         t.con(-PB, 14.4, -.5, 0, m => {
-          usa(oliva).muro(W, 7, [{ x: W / 2, y: 3.1, w: 3, oculo: 1, d: .35, fondo: estilo(0x3b3a34, TIPO.liso, .35, .3, .5), aro: corn, anchoAro: .32 }]);
-          for (let i = 0; i < 6; i++) { const a = i * 30 * GRADO; usa(corn).viga([W / 2 - Math.cos(a) * 1.5, 3.1 - Math.sin(a) * 1.5, -.25], [W / 2 + Math.cos(a) * 1.5, 3.1 + Math.sin(a) * 1.5, -.25], .1, .1); }
-          for (const s of [-1, 1]) usa(corn).viga([W / 2 + s * 8.6, 2.9, .1], [W / 2, 6.3, .1], .32, .34);
+          usa(oliva).muro(W, 7, [{ x: W / 2, y: 3.1, w: 3, oculo: 1, d: .3, aro: corn, anchoAro: .34 }]);
+          roseton(o, W / 2, 3.1, 1.5, -.28, estilo(0x2c2724, 0, .6, .3));
+          for (const s of [-1, 1]) usa(corn).viga([W / 2 + s * 9.95, 2.5, .08], [W / 2, 6.2, .08], .22, .22).viga([W / 2 + s * 9.95, 2.68, .16], [W / 2, 6.38, .16], .36, .13);
         });
       });
       // pabellones de las esquinas
       for (const x0 of [0, W - PB]) q.con(x0, 0, .7, 0, t => {
-        const vent = (x, y, w, h) => ({ x, y, w, h, arco: 1, d: .45, fondo: vit, aro: ladF, anchoAro: .28 });
+        const vent = (x, y, w, h) => ({ x, y, w, h, arco: 1, d: .45, fondo: vit, aro: dov, anchoAro: .3, dovelas: 1, basto: 1 });
         const fondo = -6.6;
         const nivel = (y, h, v, est) => { // frente, dos costados y espalda
           const lado = v.map(k => ({ ...k, x: 3.3 }));
           usa(est);
-          o.con(0, y, 0, 0, a => a.muro(PB, h, v));
-          o.con(PB, y, 0, -90, a => a.muro(-fondo, h, lado));
-          o.con(0, y, fondo, 90, a => a.muro(-fondo, h, lado));
+          const pared = (a, w, q) => {
+            a.muro(w, h, q);
+            for (const k of q) if (k.basto) bastidor(a, k, -(k.d - .1), mad);
+          };
+          o.con(0, y, 0, 0, a => pared(a, PB, v));
+          o.con(PB, y, 0, -90, a => pared(a, -fondo, lado));
+          o.con(0, y, fondo, 90, a => pared(a, -fondo, lado));
           o.cara([[0, y, fondo], [PB, y, fondo], [PB, y + h, fondo], [0, y + h, fondo]], 0, [0, 0, -1]);
         };
         const P = rect(0, PB, fondo, 0);
-        nivel(0, 7.6, [], lad);
-        usa(ladF).losa(P, 0, .75, .2).losa(P, 2.1, 2.35, .1).losa(P, 4.2, 4.45, .1).losa(P, 6.2, 6.45, .1).losa(P, 7.4, 8, .32);
+        // nicho ciego con repisa entre las fajas del primer piso
+        nivel(0, 7.6, [{ x: PB / 2, y: 2.75, w: 1.25, h: 3.1, arco: 1, d: .32, fondo: ladF, aro: dov, anchoAro: .28, dovelas: 1 }], lad);
+        usa(ladF).caja(PB / 2, 2.52, .08, 1.9, .2, .42, false);
+        usa(ladF).losa(P, 0, .75, .2).losa(P, 2.1, 2.35, .1).losa(P, 6.3, 6.5, .1).losa(P, 7.4, 7.62, .14).losa(P, 7.62, 8, .32);
+        dentellones(usa(ladF), P, 7.36, .56, .24, .26, .27, [1, 2, 3]);
+        dentellones(usa(ladF), P, 12.84, .56, .26, .28, .40, [1, 2, 3]);
         nivel(7.6, 6, [vent(PB / 2, 1.2, 1.5, 3.7)], lad);
-        usa(ladF).losa(P, 12.7, 13.1, .2).losa(P, 13.1, 13.6, .45).losa(P, 13.6, 14.3, .75);
+        usa(ladF).losa(P, 12.55, 12.8, .16).losa(P, 13.1, 13.55, .45).losa(P, 13.55, 13.85, .62).losa(P, 13.85, 14.3, .78);
         usa(ladF).tapa(crecer(P, .75), 14.3);
-        nivel(14.3, 7.2, [{ x: PB / 2, y: 1.3, w: 1.05, h: 3.7, arco: 1, d: .5, fondo: negro, aro: corn, anchoAro: .22 }], oliva);
-        usa(corn).losa(P, 21, 21.35, .25).losa(P, 21.35, 21.8, .5).tapa(crecer(P, .5), 21.8);
+        nivel(14.3, 8.5, [{ x: PB / 2, y: 1.7, w: 1.05, h: 3.7, arco: 1, d: .5, fondo: negro, aro: corn, anchoAro: .22, basto: 1 }], oliva);
+        usa(corn).losa(P, 21.9, 22.02, .08).losa(P, 22.3, 22.65, .25).losa(P, 22.65, 23.1, .5).tapa(crecer(P, .5), 23.1);
         // transición acampanada, cuerpo octogonal, domo bajo y cruz
-        const cx = PB / 2, cz = fondo / 2, oc = octo(cx, cz, 2.35), cu = [[3, 1.35], [1.35, 3], [-1.35, 3], [-3, 1.35], [-3, -1.35], [-1.35, -3], [1.35, -3], [3, -1.35]].map(p => [cx + p[0], cz + p[1]]);
-        usa(oliva).trama([cu.map(p => [p[0], 21.8, p[1]]), oc.map(p => [p[0], 23.6, p[1]])]);
-        octogono(usa(oliva), cx, 23.6, cz, 2.35, 4.7, i => i % 2 ? [] : [{ x: .97, y: .9, w: .85, h: 2.6, arco: 1, d: .4, fondo: negro, aro: corn, anchoAro: .16 }]);
-        usa(corn).losa(oc, 28.1, 28.4, .25).losa(oc, 28.4, 28.7, .45).tapa(octo(cx, cz, 2.8), 28.7);
-        domoNervado(o, cx, 28.7, cz, 2.5, 1.7, 8, ALUM, (r, y) => {
+        const cx = PB / 2, cz = fondo / 2, oc = octo(cx, cz, 2.3), cu = [[2.4, 1.3], [1.35, 2.9], [-1.35, 2.9], [-2.4, 1.3], [-2.4, -1.3], [-1.35, -2.9], [1.35, -2.9], [2.4, -1.3]].map(p => [cx + p[0], cz + p[1]]);
+        usa(oliva).trama([cu.map(p => [p[0], 23.1, p[1]]), oc.map(p => [p[0], 24.7, p[1]])]);
+        octogono(usa(oliva), cx, 24.7, cz, 2.3, 5.7, i => i % 2 ? [] : [{ x: .95, y: 1.2, w: .85, h: 3.2, arco: 1, d: .4, fondo: negro, aro: corn, anchoAro: .16, basto: 1 }]);
+        usa(corn).losa(oc, 29.8, 30.1, .25).losa(oc, 30.1, 30.4, .45).tapa(octo(cx, cz, 2.75), 30.4);
+        domoNervado(o, cx, 30.4, cz, 2.45, 1.7, 8, ALUM, (r, y) => {
           o.pintar(ALUM, 0, .45, .5).torno(cx, y - .15, cz, [[.4, 0], [.4, .5], [.18, .7], [.05, 1]], 8);
           usa(corn).cruz(cx, y + .8, cz, 1.3);
         });
       });
       // reja de hierro del atrio
-      o.pintar(0x1f1f20, 0, .6, .4);
-      for (let i = 0; i <= 74; i++) { const x = .4 + i * .388; if (Math.abs(x - W / 2) > 2) q.caja(x, .1, 3.4, .045, 2, .045); }
-      for (const y of [.35, 1.8]) for (const [a, b] of [[.4, W / 2 - 2], [W / 2 + 2, W - .4]]) q.caja((a + b) / 2, y, 3.4, b - a, .06, .06, false);
-      o.pintar(0x9d978c, TIPO.placa, .85).caja(W / 2, -4, 1.9, W + .6, 4.1, 3.6);
+      const vanoReja = x => Math.abs(x - W / 2) > 2;
+      o.pintar(0x1a1a1b, 0, .55, .45);
+      for (let i = 0; i <= 148; i++) { // barrotes con punta de lanza
+        const x = .4 + i * .194;
+        if (vanoReja(x)) o.torno(x, .1, 3.4, [[.016, 0], [.016, 1.86], [.034, 1.90], [0, 2.06]], 4, false);
+      }
+      for (const y of [.30, 1.02, 1.76]) for (const [a, b] of [[.4, W / 2 - 2], [W / 2 + 2, W - .4]]) o.caja((a + b) / 2, y, 3.4, b - a, .05, .05, false);
+      for (const x of [.4, 3.9, 7.4, 10.9, W / 2 - 2, W / 2 + 2, W - 10.9, W - 7.4, W - 3.9, W - .4]) o.caja(x, .1, 3.4, .11, 2.05, .11).torno(x, 2.15, 3.4, [[.05, 0], [.09, .08], [0, .2]], 6);
+      for (const e of [-1, 1]) o.con(W / 2 + e * 2, .1, 3.4, e < 0 ? -62 : -118, h => { // hojas abiertas hacia el atrio: hacia afuera tapaban el paso contra el cerramiento de obra
+        for (let i = 1; i < 10; i++) h.torno(i * .194, 0, 0, [[.016, 0], [.016, 1.86], [.034, 1.90], [0, 2.06]], 4, false);
+        for (const y of [.2, .92, 1.66]) h.caja(.95, y, 0, 1.9, .05, .05, false);
+      });
+      o.pintar(0x99948a, TIPO.placa, .88).caja(W / 2, -4, 1.9, W + .6, 4.1, 3.6);
+      for (const x of [3.2, 9.6, W - 9.6, W - 3.2]) { // materas de concreto con arbustos
+        o.pintar(0xa39e93, 0, .92).torno(x, -.35, 4.35, [[.30, 0], [.46, .75], [.50, .78], [.50, .92], [.42, .92], [.42, .84], [0, .84]], 14);
+        o.pintar(0x3f5a2a, TIPO.laminaFina, .8, 0, 0, .9).torno(x, .45, 4.35, [[.22, 0], [.50, .28], [.52, .55], [.34, .82], [0, .92]], 9);
+      }
     });
 
     // --- torre central con relojes, domo y linterna
     const cx = -6.8, L = 5.75;
     const cu = [[6.9, 3.1], [3.1, 6.9], [-3.1, 6.9], [-6.9, 3.1], [-6.9, -3.1], [-3.1, -6.9], [3.1, -6.9], [6.9, -3.1]].map(p => [cx + p[0], p[1]]);
-    usa(oliva).muros(rect(-13.8, -.5, -9, 9), 14, 21.4).tapa(rect(-13.8, -.5, -R + PB, R - PB), 21.4);
+    usa(oliva).muros(rect(-13.8, -1.3, -9, 9), 14, 21.4).tapa(rect(-13.8, -.5, -R + PB, R - PB), 21.4);
     usa(corn).caja(-.35, 20.95, 0, .9, .5, W - PB * 2, false);
     usa(oliva).trama([cu.map(p => [p[0], 21.3, p[1]]), octo(cx, 0, 6.15).map(p => [p[0], 23.2, p[1]]), octo(cx, 0, L).map(p => [p[0], 25.4, p[1]])]);
     octogono(usa(oliva), cx, 25.4, 0, L, 4, () => []);
@@ -963,7 +1392,7 @@ const DESPEJE_HITOS = [
       usa(corn).torno(cx, y - .45, 0, [[1.75, 0], [1.75, .5], [1.5, .7]], 8, false, 22.5);
       octogono(usa(corn), cx, y + .2, 0, 1.2, 2.1, () => [{ x: .5, y: .25, w: .56, h: 1.6, arco: 1, d: .22, fondo: negro }]);
       usa(corn).torno(cx, y + 2.3, 0, [[1.3, 0], [1.6, .2], [1.6, .4]], 8, false, 22.5);
-      o.pintar(ALUM, TIPO.lamina, .42, .55).torno(cx, y + 2.7, 0, [[1.5, 0], [1.2, .5], [.6, 1], [.12, 1.25]], 8, false, 22.5);
+      o.pintar(ALUM, TIPO.laminaFina, .40, .72, .2, .5).torno(cx, y + 2.7, 0, [[1.5, 0], [1.2, .5], [.6, 1], [.12, 1.25]], 8, false, 22.5);
       usa(corn).torno(cx, y + 3.9, 0, [[.0, 0], [.2, .15], [.2, .3], [0, .5]], 8).cruz(cx, y + 4.2, 0, 1.7, 90);
     });
 
@@ -997,203 +1426,282 @@ const DESPEJE_HITOS = [
   }
 
   // ---------------------------------------------------------------- Plaza de Bolívar
-  const PLAZA = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]];
-  const ESTATUA = [1719.6, 81.1];
-  function plaza(o, suelo) {
-    // piso tendido sobre el terreno; coordenadas del dibujo relativas a la estatua y a su rumbo
-    const g = (276 - 90) * GRADO, c = Math.cos(g), s = Math.sin(g), n = 34;
-    o.lugar(0, 0, 0).pintar(0x8a6152, TIPO.plaza, .88);
-    const [A, B, C, D] = PLAZA, base = o.n;
-    const p = (u, v) => [0, 1].map(k => (A[k] * (1 - u) + B[k] * u) * (1 - v) + (D[k] * (1 - u) + C[k] * u) * v);
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-      const [x, z] = p(i / n, j / n), dx = x - ESTATUA[0], dz = z - ESTATUA[1], e = 1.5;
-      const nx = suelo(x - e, z) - suelo(x + e, z), nz = suelo(x, z - e) - suelo(x, z + e), l = Math.hypot(nx, 2 * e, nz);
-      o.vert([x, suelo(x, z) + .44, z], [nx / l, 2 * e / l, nz / l], dx * c + dz * s, -dx * s + dz * c);
-    }
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = base + j * (n + 1) + i;
-      o.tri(k, k + 1, k + n + 2);
-      o.tri(k, k + n + 2, k + n + 1);
-    }
-    // sardinel perimetral
-    o.pintar(0x9a978f, TIPO.placa, .85);
-    for (let e = 0; e < 4; e++) {
-      const a = PLAZA[e], b = PLAZA[(e + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.ceil(L / 4);
-      for (let i = 0; i < m; i++) {
-        const q = t => { const x = a[0] + (b[0] - a[0]) * t / m, z = a[1] + (b[1] - a[1]) * t / m; return [x, suelo(x, z) + .32, z]; };
-        o.viga(q(i), q(i + 1), .35, .34);
+  const ESTATUA = PlazaBolivar.ESTATUA;
+  // parte de un polígono que cae dentro de un rectángulo [x0, x1, z0, z1]
+  const recorta = (q, r) => {
+    [[0, r[0], 1], [0, r[1], -1], [1, r[2], 1], [1, r[3], -1]].forEach(([e, lim, sg]) => {
+      const sal = [], dentro = p => (p[e] - lim) * sg >= 0;
+      q.forEach((b, i) => {
+        const a = q[(i + q.length - 1) % q.length];
+        if (dentro(a) !== dentro(b)) {
+          const t = (lim - a[e]) / (b[e] - a[e]);
+          sal.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+        if (dentro(b)) sal.push(b);
+      });
+      q = sal;
+    });
+    return q;
+  };
+  const LADRILLO_PISO = 0x5a463e, GRADA = 0x605d57, BANCO = 0x98948a, HIERRO = 0x1b1d1f;
+  // Dibujo en planta (u, v) de PlazaBolivar: x local = u, z local = v
+  function plaza(o) {
+    const { NIVEL, SOBRE, SUBE, GRADAS, HUELLA } = PlazaBolivar, [A, B, C, D] = PlazaBolivar.ESQUINAS, y0 = NIVEL + SOBRE;
+    const L = p => PlazaBolivar.local(...p), alza = p => PlazaBolivar.subida(...PlazaBolivar.mundo(...p));
+    const pie = PlazaBolivar.pie(), n = pie.length, mz = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    o.lugar(ESTATUA[0], y0, ESTATUA[1], PlazaBolivar.RUMBO);
+    const a = L(A), b = L(B), c = L(C), d = L(D);
+    const enOriente = v => mz(d, a, (v - d[1]) / (a[1] - d[1])), enSur = u => mz(c, d, (u - c[0]) / (d[0] - c[0]));
+
+    // explanada: plana, en paños de 9 m para que quien camina encuentre rápido su piso
+    const norte = enOriente(pie[n - 1][1]), poli = [...pie, norte, a, b, c, enSur(pie[0][0])];
+    o.pintar(LADRILLO_PISO, TIPO.plaza, .9, 0, 0, .2);
+    for (const t of THREE.ShapeUtils.triangulateShape(poli.map(p => new THREE.Vector2(...p)), [])) {
+      const q = t.map(i => poli[i]);
+      for (let i = -3; i < 7; i++) for (let j = -5; j < 6; j++) {
+        const r = recorta(q, [i * 9, i * 9 + 9, j * 9, j * 9 + 9]);
+        if (r.length < 3) continue;
+        const k = r.map(p => o.vert([p[0], 0, p[1]], [0, 1, 0], p[0], p[1]));
+        for (let m = 2; m < k.length; m++) o.tri(k[0], k[m - 1], k[m]);
       }
     }
-    // bancas de concreto en los costados
-    for (const [a, b] of [[A, B], [D, C]]) for (let i = 1; i < 9; i++) {
-      const t = i / 9, sx = a === A ? 1 : -1, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t + sx * 4.2;
-      o.lugar(x, suelo(x, z) + .44, z, 96.5).pintar(0xb3afa5, TIPO.placa, .8).caja(0, .35, 0, 3.2, .16, .55, false).caja(-1.2, -.3, 0, .3, .7, .45).caja(1.2, -.3, 0, .3, .7, .45);
+
+    // gradas: la contrahuella se va cerrando hacia el norte, donde la calle baja hasta la explanada
+    const nor = pie.map((p, i) => {
+      const s = pie[Math.max(0, i - 1)], t = pie[Math.min(n - 1, i + 1)], l1 = Math.hypot(p[0] - s[0], p[1] - s[1]) || 1, l2 = Math.hypot(t[0] - p[0], t[1] - p[1]) || 1;
+      const e1 = i ? [(p[0] - s[0]) / l1, (p[1] - s[1]) / l1] : [(t[0] - p[0]) / l2, (t[1] - p[1]) / l2], e2 = i < n - 1 ? [(t[0] - p[0]) / l2, (t[1] - p[1]) / l2] : e1;
+      const k = 1 + e1[0] * e2[0] + e1[1] * e2[1];
+      return [-(e1[1] + e2[1]) / k, (e1[0] + e2[0]) / k];
+    });
+    const linea = (i, k) => [pie[i][0] + nor[i][0] * HUELLA * k, pie[i][1] + nor[i][1] * HUELLA * k];
+    const alto = pie.map(alza);
+    const T3 = (p, y) => [p[0], y, p[1]];
+    for (let i = 1; i < n; i++) for (let k = 0; k < GRADAS; k++) {
+      const p = linea(i - 1, k), q = linea(i, k), h = [alto[i - 1], alto[i]], y = (j, m) => h[j] * m / GRADAS, af = [-nor[i][0], 0, -nor[i][1]];
+      if (h[0] + h[1] < .02) continue;
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]), u = i * 2.1;
+      o.pintar(0x6b6862, TIPO.placa, .88).cara([T3(p, y(0, k)), T3(q, y(1, k)), T3(q, y(1, k + 1)), T3(p, y(0, k + 1))], [[u, 0], [u + l, 0], [u + l, .14], [u, .14]], af);
+      if (k === GRADAS - 1) continue;
+      const r = linea(i, k + 1), s = linea(i - 1, k + 1);
+      o.pintar(GRADA, TIPO.placa, .85).cara([T3(p, y(0, k + 1)), T3(q, y(1, k + 1)), T3(r, y(1, k + 1)), T3(s, y(0, k + 1))], [[u, 0], [u + l, 0], [u + l, HUELLA], [u, HUELLA]], [0, 1, 0]);
     }
-    // astas detrás de la estatua, en arco (nueve, según fotos)
-    const y0 = suelo(...ESTATUA);
-    o.lugar(ESTATUA[0], y0, ESTATUA[1], 276);
+
+    // andén alto entre las gradas y la calle
+    const recto = pie.findIndex((p, i) => i && Math.abs(p[1] - pie[i - 1][1]) > 1) - 1, tangente = recto + 4;
+    const afuera = pie.map((p, i) => {
+      if (i <= recto) return enSur(p[0]);
+      if (i < tangente) return [enSur(pie[recto][0] - 6), enSur(pie[recto][0] - 13), d][i - recto - 1];
+      const t = clamp((i - tangente) / (n - 1 - tangente), 0, 1);
+      return enOriente(d[1] + 8 + (pie[n - 1][1] - d[1] - 8) * t);
+    });
+    o.pintar(LADRILLO_PISO, TIPO.plaza, .9, 0, 0, .2);
+    const M = 5, filas = pie.map((p, i) => Array.from({ length: M + 1 }, (_, k) => mz(linea(i, GRADAS - 1), afuera[i], k / M)));
+    const cima = p => o.vert([p[0], alza(p), p[1]], [0, 1, 0], p[0], p[1]);
+    let antes = filas[0].map(cima);
+    for (let i = 1; i < n; i++) {
+      const K = filas[i].map(cima);
+      for (let k = 0; k < M; k++) {
+        o.tri(antes[k], K[k], K[k + 1]);
+        o.tri(antes[k], K[k + 1], antes[k + 1]);
+      }
+      antes = K;
+      if (i === tangente) { // hacia el oriente, losetas grises
+        o.pintar(0x5e5b55, TIPO.plaza, .9, 0, 0, .8);
+        antes = filas[i].map(cima);
+      }
+    }
+
+    // sardinel perimetral y bolardos de concreto con cabeza amarilla
+    const borde = [a, b, c, d];
+    for (let e = 0; e < 4; e++) {
+      const p = borde[e], q = borde[(e + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.ceil(l / 6), en = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
+      o.pintar(0x9a978f, TIPO.placa, .85);
+      for (let i = 0; i < m; i++) {
+        const r = mz(p, q, i / m), s = mz(p, q, (i + 1) / m);
+        o.viga([r[0], alza(r) - .13, r[1]], [s[0], alza(s) - .13, s[1]], .34, .32);
+      }
+      const nb = Math.round(l / 2.9);
+      for (let i = 1; i < nb; i++) {
+        const r = mz(p, q, i / nb), x = r[0] + en[0] * .5, z = r[1] + en[1] * .5, y = alza([x, z]);
+        o.pintar(0x8d8a83, 0, .9).torno(x, y - .05, z, [[.115, 0], [.105, .66]], 7);
+        o.pintar(0xc79a1f, 0, .7).torno(x, y + .61, z, [[.12, 0], [.12, .07], [.085, .15], [0, .17]], 7);
+      }
+    }
+
+    // bancas largas de concreto en los costados norte y sur
+    for (const [p, q, adentro] of [[a, b, -4.2], [d, c, 4.2]]) for (let i = 1; i < 9; i++) {
+      const t = mz(p, q, i / 9), x = t[0], z = t[1] + adentro, y = alza([x, z]);
+      o.pintar(BANCO, TIPO.placa, .8).trama([[-1.75, .29], [-1.7, .30], [1.7, .30], [1.75, .29]].map(([dx, h]) => [[x + dx, y + .36, z - h], [x + dx, y + .47, z - h], [x + dx, y + .49, z - h + .03], [x + dx, y + .49, z + h - .03], [x + dx, y + .47, z + h], [x + dx, y + .36, z + h]]), true);
+      o.pintar(0x8b8780, TIPO.placa, .85);
+      for (const dx of [-1.15, 1.15]) o.caja(x + dx, y - .1, z, .34, .47, .44);
+    }
+
+    // jardineras con banco sobre las gradas del sur, en los dos sitios donde las muestran las fotos
+    for (const u of [28.5, 15.5]) {
+      const p = enSur(u), z = p[1] + PlazaBolivar.SUR - 2.15, y = alza([u, z]);
+      o.pintar(0x9c988e, TIPO.placa, .85);
+      for (const dz of [-.62, .62]) o.caja(u, y - .1, z + dz, 7.6, .72, .16);
+      for (const dx of [-3.72, 3.72]) o.caja(u + dx, y - .1, z, .16, .72, 1.1);
+      o.caja(u, y + .34, z + .98, 7.6, .11, .56, false);
+      for (const dx of [-3, 0, 3]) o.caja(u + dx, y - .1, z + .95, .3, .45, .4);
+      o.pintar(0x3a2f26, 0, .98).tapa([[u - 3.7, z - .6], [u + 3.7, z - .6], [u + 3.7, z + .6], [u - 3.7, z + .6]], y + .5);
+      seto(o, u, y + .46, z, 3.62, .52, u);
+    }
+
+    // alcorques de los árboles: tierra a ras y un aro de concreto
+    const alcorque = (p, r, y) => {
+      o.pintar(0x3a2f26, 0, .98).torno(p[0], y + .012, p[1], [[r, 0], [0, .03]], 14);
+      o.pintar(0x8b8780, 0, .9).torno(p[0], y, p[1], [[r + .16, -.02], [r + .16, .05], [r - .02, .05], [r - .02, .0]], 14, false);
+    };
+    for (const p of PlazaBolivar.palmas()) alcorque(L(p), .62, 0);
+    for (let i = 0; i < 4; i++) for (const s of MANGOS_POR_COSTADO[i]) {
+      const p = borde[i], q = borde[(i + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]), t = mz(p, q, s), x = t[0] - (q[1] - p[1]) / l * 3.1, z = t[1] + (q[0] - p[0]) / l * 3.1;
+      alcorque([x, z], .85, alza([x, z]));
+    }
+
+    // luminarias: poste negro con dos brazos curvos
+    PlazaBolivar.faroles().forEach(([x, z, haciaX, haciaZ]) => {
+      const p = L([x, z]), q = L([haciaX, haciaZ]), y = PlazaBolivar.altura(x, z) - y0, dx = q[0] - p[0], dz = q[1] - p[1];
+      farolDoble(o, p[0], y, p[1], dx, dz);
+    });
+
+    // astas detrás de la estatua, en arco (nueve, según fotos), con esfera arriba y reflectores hacia el monumento
     for (let i = 0; i < 9; i++) {
-      const a = (180 - 52 + i * 13) * GRADO, x = Math.cos(a) * 12.4, z = Math.sin(a) * 12.4, w = o.mundo(x, z), y = suelo(...w) + .44 - y0;
-      o.pintar(0x3b3d3f, 0, .5, .5).torno(x, y - .4, z, [[.28, 0], [.28, .7], [.11, .75], [.075, 11.4], [.0, 11.45]], 8);
-      o.pintar(0x8a7a40, 0, .35, .8).torno(x, y + 11, z, [[0, 0], [.13, .1], [.13, .2], [0, .32]], 8);
-      const col = [0, [0xd9b400, 0x1f3f86, 0xb3202a], 0, [0x2f7a4a, 0x2f7a4a, 0x2f7a4a], 0, [0xb3202a, 0xd9a400, 0xb3202a], 0, [0xd9b400, 0x1f3f86, 0xb3202a], 0][i];
-      if (col) col.forEach((k, j) => o.pintar(k, 0, .9).manto((u, v) => { // paño caído, sin viento
-        const ancho = .5 + v * .1;
-        return [x - .1 - (j + u) / 3 * ancho, y + 10.6 - v * 2.7 - (j + u) / 3 * .75, z + Math.sin((j + u) * 3.3 + v * 1.4) * .11 * (1 - v * .3)];
-      }, 4, 8));
+      const g = (128 + i * 13) * GRADO, x = Math.cos(g) * 12.4, z = Math.sin(g) * 12.4;
+      o.pintar(0x2a2d31, 0, .5, .45).torno(x, -.05, z, [[.21, 0], [.21, .10], [.115, .16], [.105, 5], [.085, 11.2], [.06, 11.25]], 9);
+      o.pintar(0x23262a, 0, .42, .6).torno(x, 11.18, z, [[.05, 0], [.13, .08], [.155, .19], [.12, .30], [0, .36]], 9);
+      if (i % 3 === 1) {
+        const ex = -Math.cos(g), ez = -Math.sin(g);
+        o.pintar(HIERRO, 0, .6, .4).caja(x + ex * .22, 10.72, z + ez * .22, .3, .26, .3, false);
+        o.pintar(0xffe9c6, TIPO.luz, .5, 0, .8).caja(x + ex * .30, 10.70, z + ez * .30, .2, .03, .2, false);
+      }
+      // las banderas las pone y las mueve js/viento.js
     }
   }
+  // seto recortado a mano: caja redondeada con bultos
+  function seto(o, x, y, z, medio, ancho, semilla) {
+    o.pintar(0x3f5a2a, TIPO.laminaFina, .8, 0, 0, .9);
+    o.manto((u, v) => {
+      const g = v * Math.PI, e = 2 / 5, c = Math.cos(g), s = Math.sin(g), b = 1 + .10 * Math.sin(u * 31 + semilla) * Math.sin(g * 3 + u * 17) + .07 * Math.sin(u * 53 + v * 9), fin = Math.pow(Math.sin(Math.PI * clamp(u, .004, .996)), .22);
+      return [x + (u * 2 - 1) * medio, y + Math.pow(Math.abs(s), e) * .68 * b * fin, z + Math.sign(c) * Math.pow(Math.abs(c), e) * ancho * b * (.6 + .4 * fin)];
+    }, 44, 10);
+  }
+  function farolDoble(o, x, y, z, dx, dz) {
+    o.pintar(HIERRO, 0, .5, .5).torno(x, y - .05, z, [[.17, 0], [.17, .12], [.11, .18], [.10, .62], [.13, .66], [.13, .72], [.075, .80], [.058, 5.3], [.085, 5.34], [.085, 5.42], [.05, 5.5], [.042, 6.75], [.075, 6.80], [.07, 6.92], [0, 7.02]], 8);
+    for (const s of [-1, 1]) {
+      const p = [[.03, 5.72], [.34, 5.80], [.78, 6.16], [1.08, 6.60], [1.33, 6.78], [1.52, 6.70], [1.55, 6.56]].map(([d, h]) => [x + dx * d * s, y + h, z + dz * d * s]);
+      o.pintar(HIERRO, 0, .5, .5);
+      for (let i = 1; i < p.length; i++) o.tubo(p[i - 1], p[i], .036, .034, 5);
+      o.tubo([x + dx * .04 * s, y + 6.45, z + dz * .04 * s], p[3], .018, .018, 4);
+      const q = p[p.length - 1];
+      o.torno(q[0], q[1] - .30, q[2], [[.27, 0], [.255, .06], [.16, .20], [.06, .26], [.05, .32], [0, .33]], 10);
+      o.pintar(0xffe2b8, TIPO.luz, .5, 0, .9).torno(q[0], q[1] - .36, q[2], [[0, 0], [.13, .015], [.20, .06], [.2, .07]], 10);
+    }
+  }
+  // sitio de los mangos a lo largo de cada costado (los siembra vegetacion.js)
+  const MANGOS_POR_COSTADO = [7, 6, 4, 5].map((n, i) => Array.from({ length: n }, (_, k) => i % 2 ? (k + .75) / (n + .5) : ((n === 4 ? 2 * k : k) + 1.5) / 9));
 
   // ---------------------------------------------------------------- Bolívar Desnudo (x hacia el frente, y = 0 en la cara superior de la base)
+  // El caballo y el jinete vienen modelados en js/bolivar.js; las banderas acanaladas, el mástil y el pie se arman aquí.
+  // En el acabado bronce, u es la coordenada de canal (0 si no hay) y v la luz que alcanza a entrar en ese punto.
   function bolivarDesnudo(o) {
-    const patas = [], cola = [], crin = [], pelo = [], fuego = [];
-    // caballo: manos recogidas y patas estiradas atrás
-    const pata = (...p) => { for (let i = 1; i < p.length; i++) patas.push(cap(p[i - 1][0], p[i][0], p[i - 1][1], p[i][1])); };
-    pata([[2.75, 5.35, .42], .4], [[3.75, 5.42, .5], .21], [[3.62, 4.72, .5], .125], [[3.36, 4.45, .5], .14]);
-    pata([[3.36, 4.45, .5], .13], [[3.16, 4.42, .5], .16]);
-    pata([[2.6, 5.2, -.42], .4], [[3.5, 4.98, -.54], .2], [[3.12, 4.44, -.52], .12], [[2.86, 4.34, -.52], .15]);
-    pata([[-.95, 5.6, .4], .56], [[-.95, 4.98, .52], .33], [[-1.95, 5.02, .5], .17], [[-2.6, 4.62, .5], .11], [[-2.9, 4.46, .5], .15]);
-    pata([[-.8, 5.55, -.4], .56], [[-.7, 4.86, -.52], .33], [[-1.7, 4.8, -.5], .17], [[-2.3, 4.42, -.5], .11], [[-2.58, 4.26, -.5], .15]);
-    for (let i = 0; i < 9; i++) {
-      const z = (i - 4) * .1, d = Math.sin(i * 2.3) * .22;
-      cola.push(cap([-1.5, 6.12, z * .3], [-2.25, 6.15 + d * .4, z], .13, .11), cap([-2.25, 6.15 + d * .4, z], [-2.95, 5.72 + d, z * 1.6], .11, .08), cap([-2.95, 5.72 + d, z * 1.6], [-3.45 - d * .6, 5.28 + d * 1.3, z * 1.9], .08, .025));
+    const m = BolivarDesnudo.malla(), k0 = o.n, bronce = () => o.pintar(0x39342e, TIPO.bronce, .46, .55, .5);
+    bronce();
+    for (let i = 0; i < m.O.length; i++) o.vert([m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]], [m.N[i * 3], m.N[i * 3 + 1], m.N[i * 3 + 2]], 0, m.O[i]);
+    for (const i of m.I) o.I.push(k0 + i);
+    BolivarDesnudo.PANOS.forEach((q, k) => { for (const lado of [-1, 1]) panoAcanalado(o, k, lado, q.n); });
+    // núcleo macizo entre los paños: cierra el paso de la luz y recibe el vientre del caballo
+    const secs = [[2.6, 3.45, 3.95, .05], [2, 2.7, 4.15, .16], [1.3, 1.9, 4.25, .24], [.5, 1.5, 4.25, .28], [-.3, 1.9, 4.15, .28], [-1, 2.5, 4, .22], [-1.5, 2.9, 3.8, .06]], K = secs.map(([x, y0, y1, w]) => Array.from({ length: 13 }, (_, i) => {
+      const g = i / 6 * Math.PI, c = Math.cos(g), s = Math.sin(g);
+      return o.vert([x, (y0 + y1) / 2 + s * (y1 - y0) / 2, c * w], [0, s, c], 1 + i * 2.5, .22 + .2 * Math.max(0, s));
+    }));
+    for (let j = 1; j < K.length; j++) for (let i = 0; i < 12; i++) {
+      o.tri(K[j - 1][i], K[j - 1][i + 1], K[j][i + 1]);
+      o.tri(K[j - 1][i], K[j][i + 1], K[j][i]);
     }
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8, x = 3.72 - t * 1.15, y = 7.18 - t * .42, s = i % 2 ? 1 : -1;
-      crin.push(cap([x, y, 0], [x - .42, y + .1 - t * .05, .12 * s], .13, .08), cap([x - .42, y + .1, .12 * s], [x - .82, y - .06, .2 * s], .08, .025));
-    }
-    const caballo = [
-      eli([2.35, 5.62, 0], [1.02, .92, .66]), eli([1.15, 5.45, 0], [1.4, .78, .7]), eli([-.65, 5.72, 0], [1.08, .86, .72]),
-      cap([2.6, 6, 0], [3.72, 6.86, 0], .62, .35), cap([3.75, 6.92, 0], [4.72, 6.36, 0], .31, .185),
-      eli([4.02, 6.62, 0], [.36, .3, .2]), eli([4.84, 6.27, 0], [.2, .17, .17]), cap([4.35, 6.38, 0], [4.72, 6.12, 0], .12, .09),
-      cap([3.62, 7.12, .14], [3.55, 7.44, .19], .08, .025), cap([3.62, 7.12, -.14], [3.55, 7.44, -.19], .08, .025), ...patas
-    ];
-    // jinete: tronco inclinado, brazo derecho con la antorcha, izquierdo recogido
-    const jinete = [
-      eli([1.42, 6.42, 0], [.42, .4, .44]), cap([1.55, 6.55, 0], [2.55, 7.08, 0], .36, .42), eli([2.62, 7.14, 0], [.5, .42, .6]),
-      cap([2.78, 7.28, -.5], [2.78, 7.28, .5], .22), eli([2.25, 7.2, .22], [.5, .2, .24]), eli([2.25, 7.2, -.22], [.5, .2, .24]),
-      cap([2.95, 7.4, 0], [3.28, 7.66, 0], .17, .15),
-      eli([3.42, 7.93, 0], [.29, .33, .23]), cap([3.5, 7.78, 0], [3.68, 7.7, 0], .14, .09), cap([3.68, 7.98, 0], [3.76, 7.86, 0], .045, .05), cap([3.6, 8.04, -.1], [3.6, 8.04, .1], .07),
-      cap([2.82, 7.3, .56], [3.72, 7.6, .66], .21, .15), cap([3.72, 7.6, .66], [4.62, 7.98, .56], .15, .1), eli([4.78, 8.05, .55], [.17, .15, .14]),
-      cap([2.74, 7.22, -.6], [2.12, 6.62, -.88], .2, .15), cap([2.12, 6.62, -.88], [2.98, 6.78, -.48], .15, .1), eli([3.08, 6.82, -.44], [.15, .15, .14])
-    ];
-    const piernas = [];
-    for (const s of [-1, 1]) piernas.push(cap([1.4, 6.3, .3 * s], [2.2, 5.72, .8 * s], .34, .22), cap([2.2, 5.72, .8 * s], [1.55, 5.26, .86 * s], .2, .19), cap([1.55, 5.26, .86 * s], [.85, 4.9, .84 * s], .18, .1), cap([.85, 4.9, .84 * s], [.55, 4.66, .86 * s], .1, .07));
-    for (let i = 0; i < 8; i++) { const a = i / 7 * 2 - 1; pelo.push(cap([3.4, 8.18, a * .14], [3.08, 8.1 - Math.abs(a) * .2, a * .26], .09, .05)); }
-    // llama de la antorcha, barrida hacia atrás
-    fuego.push(cap([4.72, 7.95, .55], [4.95, 8.2, .55], .1, .16), eli([5.35, 8.42, .55], [.5, .3, .3]), eli([5.75, 8.5, .55], [.24, .24, .2]));
-    for (let i = 0; i < 9; i++) {
-      const a = i / 9 * Math.PI * 2, z = .55 + Math.sin(a) * .26, y = 8.45 + Math.cos(a) * .22, f = .5 + .5 * Math.sin(i * 1.9);
-      fuego.push(cap([5.75, y, z], [5, y + .12 * f, z + .05], .13, .13), cap([5, y + .12 * f, z + .05], [4.2 - f * .35, y + .2 + f * .16, z * 1.02], .12, .025));
-    }
-    const m = esculpir([
-      { k: .34, p: caballo }, { k: .07, p: cola }, { k: .06, p: crin }, { k: .17, p: jinete }, { k: .16, p: piernas }, { k: .05, p: pelo }, { k: .08, p: fuego }
-    ], .06, [-3.9, 4, -1.5], [6.3, 9.2, 1.5]);
-    o.pintar(0x78715f, 0, .5, .5, .16);
-    ponerEscultura(o, m);
-
-    // cuatro banderas acanaladas que sostienen el grupo
-    const mz = (a, b, t) => a + (b - a) * t;
-    const bandera = (A, B, C, D, amp, panza, z0, fase) => { // A-B borde delantero (arriba-abajo), D-C borde trasero
-      const f = grueso => (u, v) => {
-        const w = u * u * (3 - 2 * u);
-        const x = mz(mz(A[0], B[0], v), mz(D[0], C[0], v), u) - Math.sin(v * Math.PI) * .25 * u;
-        const y = mz(mz(A[1], B[1], v), mz(D[1], C[1], v), u) - Math.sin(u * Math.PI) * .38 * (1 - v * .6) + Math.sin(u * 5 + v * 3 + fase) * .1 * u;
-        const cu = Math.pow(Math.sin(Math.PI * Math.min(1, .12 + u * .8)), .8);
-        const z = z0 * (1 - v * .72) + panza * cu * (1 - v * .75) + Math.sin(u * 6.5 + v * 2 + fase) * .2 * w * (1 - v * .5);
-        const canal = Math.sin(v * 17 * Math.PI) * amp * (.35 + .65 * (1 - v * .3));
-        return [x, y, z + (canal + grueso) * Math.sign(panza)];
-      };
-      o.manto(f(.05), 34, 102).manto(f(-.05), 22, 34);
+    // mástil, larguero de atrás y tablero del pie
+    const tubo = (p, r) => {
+      const aros = p.map((q, i) => {
+        const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), e = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+        return Array.from({ length: 9 }, (_, j) => {
+          const g = j / 4 * Math.PI, c = Math.cos(g), s = Math.sin(g);
+          return o.vert([q[0] + e[0] * c * r, q[1] + e[1] * c * r, s * r * 1.5], [e[0] * c, e[1] * c, s], 0, .75);
+        });
+      });
+      for (let i = 1; i < aros.length; i++) for (let j = 0; j < 8; j++) {
+        o.tri(aros[i - 1][j], aros[i - 1][j + 1], aros[i][j + 1]);
+        o.tri(aros[i - 1][j], aros[i][j + 1], aros[i][j]);
+      }
     };
-    o.pintar(0x716a59, 0, .54, .5, .14);
-    bandera([2.95, 3.95], [1.0, -.05], [-.75, -.05], [-3.0, 1.75], .045, .62, .2, 0);
-    bandera([2.8, 4.05], [.95, -.05], [-.7, -.05], [-3.2, 2.1], .045, -.62, -.2, 1.1);
-    bandera([2.7, 4.25], [1.9, 3.1], [-2.6, 2.35], [-3.85, 3.6], .05, .7, .28, 2);
-    bandera([2.6, 4.3], [1.8, 3.1], [-2.9, 2.5], [-3.6, 3.95], .05, -.7, -.28, .6);
-    // núcleo macizo entre los paños y pliegues bajo el vientre
-    o.trama([[-1.1, -.1, .22, .5], [-1.0, 1.4, .3, .8], [-1.2, 2.7, .42, 1.2], [-.6, 4, .4, 1.5], [.1, 4.75, .25, 1.0]].map(([x, y, w, l], i) => anillo(0, 0, 1, 14).map(p => [x + [.95, 1.0, 1.3, 1.1, .8][i] + p[0] * l, y, p[1] * w])), true);
-    for (let i = 0; i < 7; i++) {
-      const z = (i - 3) * .17;
-      o.manto((u, v) => { const a = v * Math.PI * 2, r = .17 * Math.sin(Math.PI * clamp(u * .9 + .08, 0, 1)); return [3.0 - u * 5.4, 4.32 + Math.sin(u * 5 + i) * .12 + u * .06 + Math.cos(a) * r, z * (1 + u * .6) + Math.sin(a) * r]; }, 18, 8);
+    tubo([[3.10, 3.74], [2.72, 3.13], [1.9, 1.85], [1.05, .53], [.70, -.03]], .115);
+    tubo([[.02, 1.16], [-.40, .52], [-.77, -.03]], .10);
+    for (const z of [-1, 1]) {
+      const q = [[.70, 0], [-.76, 0], [.02, 1.2], [1.48, 1.2]].map(([x, y]) => o.vert([x, y, z * .15], [0, 0, z], 0, y ? .4 : .8));
+      o.tri(q[0], q[1], q[2]);
+      o.tri(q[0], q[2], q[3]);
+      // placa fundida con renglones en relieve, sin texto legible
+      const e = [.555, .832], pl = (s, t, d) => [.02 + s + e[0] * t, e[1] * t, z * (.15 + d)];
+      const lamina = (s0, s1, t0, t1, d, luz) => {
+        const v = [[s0, t0], [s1, t0], [s1, t1], [s0, t1]].map(([s, t]) => o.vert(pl(s, t, d), [0, 0, z], 0, luz));
+        o.tri(v[0], v[1], v[2]);
+        o.tri(v[0], v[2], v[3]);
+      };
+      lamina(-.42, .30, .14, .74, .012, .95);
+      for (let i = 0; i < 5; i++) lamina(-.34 + (i % 2) * .05, .22 - (i * 7 % 3) * .06, .64 - i * .10, .675 - i * .10, .02, 1);
     }
   }
-  function baseBolivar(o) {
-    o.pintar(0xa9a79f, TIPO.placa, .75, 0, .10).caja(0, -2.5, 0, 10, 4.35, 5).pintar(0x9b9991, TIPO.placa, .7).caja(0, 1.85, 0, 10.2, .15, 5.2, false);
+  // Un paño de las banderas: dos caras y sus cantos
+  function panoAcanalado(o, k, lado, canales) {
+    const NU = 26, NV = 14, col = NV + 1, e = 1e-3, f = (u, v) => BolivarDesnudo.tela(k, lado, u, v);
+    const pts = [], nor = [], n0 = o.n, M = (NU + 1) * col;
+    for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
+      const u = i / NU, v = j / NV, a = f(Math.min(1, u + e), v), b = f(Math.max(0, u - e), v), c = f(u, Math.min(1, v + e)), d = f(u, Math.max(0, v - e));
+      const x = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], y = [c[0] - d[0], c[1] - d[1], c[2] - d[2]];
+      let n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+      const l = (Math.hypot(...n) || 1) * (n[2] * lado < 0 ? -1 : 1);
+      n = [n[0] / l, n[1] / l, n[2] / l];
+      pts.push(f(u, v));
+      nor.push(n);
+    }
+    const p = (i, cara) => pts[i].map((x, h) => x + nor[i][h] * .028 * cara);
+    const luz = (i, cara) => {
+      const u = Math.floor(i / col) / NU, v = i % col / NV;
+      return (cara < 0 ? .30 : .55 + .45 * Math.min(1, u * 1.4)) * (k ? .55 + .45 * (1 - v) : 1 - .35 * Math.exp(-v * 9));
+    };
+    for (const cara of [1, -1]) for (let i = 0; i < M; i++) o.vert(p(i, cara), nor[i].map(x => x * cara), 1 + i % col / NV * canales, luz(i, cara));
+    for (const base of [n0, n0 + M]) for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+      const a = base + i * col + j;
+      o.tri(a, a + 1, a + col + 1);
+      o.tri(a, a + col + 1, a + col);
+    }
+    const canto = (l, n) => { // sin canales: un borde tan angosto titila
+      const v = l.map(i => [1, -1].map(cara => o.vert(p(i, cara), n, 0, .6)));
+      for (let i = 1; i < v.length; i++) {
+        o.tri(v[i - 1][0], v[i][0], v[i][1]);
+        o.tri(v[i - 1][0], v[i][1], v[i - 1][1]);
+      }
+    };
+    canto(Array.from({ length: NU + 1 }, (_, i) => i * col), [0, 1, 0]);
+    canto(Array.from({ length: NU + 1 }, (_, i) => i * col + NV), [0, -1, 0]);
+    canto(Array.from({ length: col }, (_, j) => NU * col + j), [-1, 0, 0]);
+  }
+  // Base de 10 x 5 m en granito gris, con zócalo, placa genérica y un reflector en cada esquina. y = 0 en la cara superior
+  function baseBolivar(o, alto) {
+    const g = 0x77787a;
+    o.pintar(g, TIPO.placa, .62, 0, .10).caja(0, -alto - .05, 0, 9.84, alto - .10, 4.84).pintar(0x7f8182, TIPO.placa, .55, 0, .06).caja(0, -.15, 0, 10, .15, 5, false);
+    o.pintar(0x55575a, TIPO.placa, .7).caja(0, -alto - .05, 0, 10.36, .17, 5.36);
+    o.pintar(0x4a3d2c, 0, .45, .6).caja(5.0 - .06, -.86, 0, .08, .46, 1.1).pintar(0x9a8a63, 0, .5, .5);
+    for (let i = 0; i < 4; i++) o.caja(5.0 - .01, -.50 - i * .09, (i * 5 % 3 - 1) * .05, .02, .035, .8 - (i * 7 % 4) * .1);
+    for (const x of [-4.55, 4.55]) for (const z of [-2.05, 2.05]) {
+      o.pintar(HIERRO, 0, .6, .4).caja(x, 0, z, .42, .13, .42);
+      o.pintar(0xffe9c6, TIPO.luz, .5, 0, .7).caja(x, .13, z, .32, .012, .32);
+    }
   }
 
   // ---------------------------------------------------------------- Viaducto César Gaviria Trujillo
   const EJE = { a: [2563.6, -50.5], u: [.33, -.944], pilonos: [113.4, 325], ini: -2, fin: 440 };
-  function viaducto(o, suelo, alto) {
-    const [ux, uz] = EJE.u, rumbo = Math.atan2(ux, -uz) / GRADO;
-    const g = s => suelo(EJE.a[0] + ux * s, EJE.a[1] + uz * s);
-    o.lugar(EJE.a[0], 0, EJE.a[1], rumbo);
-    const conc = estilo(CONC, TIPO.concreto, .88, 0, .32), rojo = estilo(0xa5282b, 0, .55, .2, .05), malla = estilo(0xb7babb, 0, .55, .35, .04);
-    const usa = t => { o.t = t; return o; };
-    const paso = 5.5, N = Math.round((EJE.fin - EJE.ini) / paso), S = i => EJE.ini + (EJE.fin - EJE.ini) * i / N;
-    // tablero: losa, vigas de borde rojas, viguetas y ménsulas
-    for (let i = 0; i < N; i++) {
-      const a = S(i), b = S(i + 1), ya = alto(a), yb = alto(b);
-      const v = (z, dy, w, h) => o.viga([a, ya + dy, z], [b, yb + dy, z], w, h);
-      usa(conc);
-      v(0, -.5, 26.2, .42);
-      for (const z of [-13.2, 13.2]) {
-        usa(rojo);
-        v(z, -1.55, .32, 2.1);
-        v(z, -2.62, .8, .14);
-        v(z, -.5, .8, .14);
-        usa(conc);
-        v(z * .955, -.12, 2.5, .3); // andén
-        o.pintar(0xd6ab22, 0, .5, .3);
-        v(z * .83, .55, .1, .3);
-        o.pintar(0xa5282b, 0, .55, .3);
-        v(z * 1.012, 1.02, .08, .08);
-        v(z * 1.012, .6, .05, .05);
-      }
-      usa(rojo).viga([a, ya - 1.5, -13], [a, ya - 1.5, 13], .3, 1.3);
-      if (i % 2) o.viga([a, ya - 2.3, 0], [b, yb - 2.3, 0], .4, .2);
-      // mamparas metálicas inclinadas hacia adentro
-      usa(malla);
-      for (const s of [-1, 1]) {
-        const p = (q, y, h) => [q, y + h, s * (13.35 - h * .33)];
-        for (let k = 0; k < 4; k++) { const q = a + (b - a) * k / 4, y = ya + (yb - ya) * k / 4; o.viga(p(q, y, .05), p(q, y, 2.7), k ? .05 : .11, k ? .05 : .11); }
-        for (const h of [.45, .9, 1.35, 1.8, 2.25, 2.7]) o.viga(p(a, ya, h), p(b, yb, h), .1, h > 2.6 ? .1 : .045);
-      }
-      for (const z of [-10.95, 10.95]) o.pintar(0xd6ab22, 0, .5, .3).caja(a, ya, z, .1, .72, .1);
-    }
-    // pilonos en forma de diamante
-    for (const sp of EJE.pilonos) {
-      const yt = alto(sp), pie = Math.min(g(sp - 3), g(sp + 3)) - 3, cima = yt + 56, codo = yt - 4;
-      const sec = (y, z, a, b) => { // sección achaflanada
-        const c = .5;
-        return [[-a, -b + c], [-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c]].map(p => [sp + p[0], y, z + p[1]]);
-      };
-      usa(conc);
-      for (const l of [-1, 1]) {
-        const z = y => y > codo ? (15.9 - (y - codo) / (cima - 8 - codo) * 13.9) : 5.4 + (y - pie) / (codo - pie) * 10.5;
-        o.trama([pie, codo].map((y, i) => sec(y, l * z(y), 2.6 - i * .2, 1.75 - i * .1)));
-        o.trama([sec(codo, l * z(codo), 2.4, 1.65), sec(codo + 3, l * z(codo + 3), 2.35, 1.6), sec(cima - 8, l * 2, 2.1, 1.5)]);
-        o.caja(sp, pie - 4, l * 5.4, 9, 4.6, 7);
-      }
-      o.trama([[cima - 9.4, 3.35, 1.0], [cima - 6, 3.1, 1.05], [cima, 2.7, 1]].map(([y, b, q]) => sec(y, 0, 2.1 * q, b)), true);
-      o.viga([sp, codo + .2, -15.5], [sp, codo + .2, 15.5], 3, 2.2);
-      o.caja(sp, pie - 1.5, 0, 6, 2, 12);
-      // emblema romboidal en las dos caras de la corona
-      for (const e of [-1, 1]) for (const [r, d, k] of [[1.9, .06, 0xd2501e], [1.0, .1, 0xe9e4d6], [.55, .14, 0xd2501e]]) {
-        o.pintar(k, 0, .6, 0, .35);
-        const x = sp + e * (2.13 + d), y = cima - 4.2;
-        o.cara([[x, y - r * 1.25, 0], [x, y, r], [x, y + r * 1.25, 0], [x, y, -r]], 0, [e, 0, 0]);
-      }
-      o.pintar(0xd6281e, TIPO.luz, .5, 0, .9).caja(sp, cima, 0, .5, .5, .5);
-      // tirantes: nueve por pierna y por lado
-      for (let i = 1; i <= 9; i++) for (const q of [-1, 1]) for (const l of [-1, 1]) {
-        const y = cima - 7 - (9 - i) * 2.55, z = l * (15.9 - (y - codo) / (cima - 8 - codo) * 13.9 + .9), d = sp + q * (6 + i * 10.95);
-        const A = [sp + q * 1.9, y, Math.abs(z) < 1.4 ? l * 1.4 : z], B = [d, alto(clamp(d, EJE.ini, EJE.fin)) + .1, l * 13.2];
-        o.pintar(0xe6e6e0, 0, .5, .05, .22).tubo(A, B, .13, .13, 5);
-        o.pintar(0x4b4d4e, 0, .6, .4).tubo(B, [B[0] + (A[0] - B[0]) * .035, B[1] + (A[1] - B[1]) * .035, B[2] + (A[2] - B[2]) * .035], .24, .2, 6);
-      }
-    }
-  }
+  const viaducto = (...a) => Ciudad.grandes.viaducto(...a); // está en grandes.js, como las demás obras de gran tamaño
+  Ciudad.kitHitos = Object.assign(Ciudad.kitHitos || {}, { Obra, TIPO, GRADO, EJE, estilo, crecer, signo, rect, anillo, bloque, equipos, aLocal, zocalo, material });
 
   // ---------------------------------------------------------------- Edificio Invico
   const INVICO = [[2162, 728.2], [2175.2, 717.6], [2178.8, 722.2], [2185.4, 717.2], [2186.8, 719], [2191, 715.8], [2194.2, 720], [2192.8, 721], [2196.8, 726.2], [2191.2, 730.6], [2189.6, 728.6], [2182.2, 734.2], [2180, 731.6], [2176.6, 734], [2177.8, 735.6], [2171.2, 740.6]];
@@ -1273,951 +1781,394 @@ const DESPEJE_HITOS = [
   }
 
   // ---------------------------------------------------------------- Megacable
-  const PILONAS = [[1705.9, 967.2], [1806.9, 1136.1], [1949.2, 1344.4], [2139.2, 1435.9], [2518.5, 1610.6], [2548.8, 1625.6], [2652, 1675.9], [2671.2, 1685.2], [2871.9, 1782.5], [3164.5, 1924.4], [3446.6, 2061.1], [3774.1, 2219.9], [3972.1, 2315.8], [4208.6, 2430.5]];
-  const ESTACIONES = [
-    { p: [[1527, 677.4], [1502.2, 674.2], [1504.8, 655], [1547.4, 660.6], [1545, 679.8], [1538.8, 679], [1540.8, 682.6], [1532.8, 687.4]], c: [1535.5, 669.5] },
-    { p: [[1900.6, 1338.4], [1901.4, 1331], [1909.8, 1332], [1910.6, 1326.6], [1916.6, 1312.8], [1929, 1320.2], [1939.8, 1325.2], [1943.8, 1336.4], [1939.8, 1345.4], [1930.2, 1344.4], [1909.2, 1341.4]], c: [1923.3, 1330.6] },
-    { p: [[2607, 1683], [2616.2, 1665], [2604.6, 1659.2], [2609.2, 1650], [2620.8, 1655.8], [2626, 1645.6], [2642, 1653.6], [2637.2, 1663.2], [2644, 1666.6], [2640, 1674.4], [2633.2, 1671], [2632.2, 1673], [2650.8, 1682.4], [2641.6, 1700.4]], c: [2627.6, 1664] },
-    { p: [[4297, 2453.4], [4292.6, 2474], [4262.4, 2467.6], [4263.6, 2461.8], [4254.6, 2458.2], [4258.6, 2450], [4265.6, 2452.6], [4266.8, 2447]], c: [4274.4, 2462.4] }
-  ];
-  // Alturas de cable: no hay dato por pilona; se resuelven para librar el terreno dentro del rango publicado (7 a 52 m)
-  function trazarCable(suelo) {
-    const orden = (p) => p[0] + p[1];
-    const A = [...PILONAS.map(p => ({ x: p[0], z: p[1], h: 15 })), ...ESTACIONES.map((e, i) => ({ x: e.c[0], z: e.c[1], h: 10.8, est: i + 1 }))].sort((a, b) => orden([a.x, a.z]) - orden([b.x, b.z]));
-    for (const a of A) { a.g = suelo(a.x, a.z); a.y = a.g + a.h; }
-    const flecha = L => L * .02;
-    for (let it = 0; it < 60; it++) for (let i = 1; i < A.length; i++) {
-      const a = A[i - 1], b = A[i], L = Math.hypot(b.x - a.x, b.z - a.z);
-      for (let t = .08; t < .95; t += .06) {
-        const y = a.y + (b.y - a.y) * t - 4 * flecha(L) * t * (1 - t), f = suelo(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) + 12.5 - y;
-        if (f <= 0) continue;
-        if (!a.est) a.y = Math.min(a.g + 52, a.y + f * (1 - t) * 1.2);
-        if (!b.est) b.y = Math.min(b.g + 52, b.y + f * t * 1.2);
-      }
-    }
-    const ruta = [];
-    for (let i = 1; i < A.length; i++) {
-      const a = A[i - 1], b = A[i], L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(2, Math.ceil(L / 14));
-      for (let j = i > 1 ? 1 : 0; j <= n; j++) { const t = j / n; ruta.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - 4 * flecha(L) * t * (1 - t), a.z + (b.z - a.z) * t]); }
-    }
-    return { apoyos: A, ruta };
-  }
-  function pilonaCable(o, h) { // x local a lo largo del cable; h: altura del cable
-    o.pintar(0xc9cccc, 0, .5, .35, .04);
-    const p = [[1.25, 0], [1.25, .12], [1.0, .14]];
-    const tr = Math.max(2, Math.round(h / 9));
-    for (let i = 0; i < tr; i++) { const r = 1 - i * .5 / tr, y = i * h / tr, y1 = (i + 1) * h / tr - .5; p.push([r, y + .2], [r - .3 / tr, y1 - .25], [r + .08, y1 - .22], [r + .08, y1 - .08], [r - .4 / tr, y1]); }
-    o.torno(0, 0, 0, p, 18);
-    o.pintar(0x9f9c94, TIPO.concreto, .9).torno(0, -4, 0, [[1.9, 0], [1.9, 4.6], [1.5, 4.9], [0, 4.9]], 20);
-    o.pintar(0x8b9092, 0, .55, .45);
-    o.viga([0, h + .15, -3.5], [0, h + .15, 3.5], .55, .6);
-    for (const s of [-1, 1]) {
-      o.viga([-3, h - .45, s * 2.6], [3, h - .45, s * 2.6], .12, .3);
-      o.viga([0, h + .2, s * 2.6], [0, h - .5, s * 2.6], .4, .3);
-      o.viga([-2.6, h - .9, s * 3.4], [2.6, h - .9, s * 3.4], .7, .06); // pasarela
-      o.viga([-2.6, h + .1, s * 3.75], [2.6, h + .1, s * 3.75], .04, .04);
-      for (const e of [-2.6, 0, 2.6]) o.viga([e, h - .9, s * 3.75], [e, h + .1, s * 3.75], .04, .04);
-      o.pintar(0x3a3d3f, 0, .6, .3);
-      for (let i = 0; i < 6; i++) o.tubo([-2.5 + i, h - .3, s * 2.6 - .07], [-2.5 + i, h - .3, s * 2.6 + .07], .27, .27, 10, true);
-      o.pintar(0x8b9092, 0, .55, .45);
-    }
-    o.viga([.0, h + .4, -3.1], [0, h + 1.7, -2.2], .14, .14).viga([0, h + .4, 3.1], [0, h + 1.7, 2.2], .14, .14).viga([0, h + 1.7, -2.3], [0, h + 1.7, 2.3], .16, .16);
-    o.pintar(0x777b7d, 0, .6, .4); // escalera
-    for (const s of [-.22, .22]) o.tubo([1.08, .4, s], [.62, h - .6, s], .03, .03, 4);
-    for (let y = .8; y < h - .8; y += .6) { const x = 1.08 - .46 * y / h; o.tubo([x, y, -.22], [x, y, .22], .02, .02, 3); }
-  }
-  function salida(P, giro) { // distancia del origen al borde del polígono en una dirección
-    const dx = Math.cos(giro * GRADO), dz = Math.sin(giro * GRADO);
-    let r = 0;
-    P.forEach((p, i) => {
-      const q = P[(i + 1) % P.length], ex = q[0] - p[0], ez = q[1] - p[1], D = dx * ez - dz * ex;
-      if (Math.abs(D) < 1e-6) return;
-      const t = (p[0] * ez - p[1] * ex) / D, u = (p[0] * dz - p[1] * dx) / D;
-      if (t > 0 && u >= 0 && u <= 1) r = Math.max(r, t);
-    });
-    return r;
-  }
-  function estacion(o, e, a, dirs, suelo) { // marco del mundo con origen en el apoyo; a.y es la altura del cable
-    const P = e.p.map(p => [p[0] - a.x, p[1] - a.z]), min = Math.min(...e.p.map(p => suelo(...p))) - a.g - 1.5;
-    const y0 = a.y - a.g - 5.6, y1 = y0 + 9.4;
-    zocalo(o, P, min, .15, 0x9d9a92);
-    // primer nivel abierto sobre columnas, con núcleo oscuro
-    o.pintar(0x2e3133, TIPO.panel, .75, .1, .1).muros(crecer(P, -3.2), 0, y0);
-    o.pintar(0xa7a49b, TIPO.concreto, .9);
-    const q = crecer(P, -.9);
-    q.forEach((p, i) => {
-      const r = q[(i + 1) % q.length], L = Math.hypot(r[0] - p[0], r[1] - p[1]), n = Math.max(1, Math.round(L / 7));
-      for (let j = 0; j < n; j++) o.caja(p[0] + (r[0] - p[0]) * j / n, min, p[1] + (r[1] - p[1]) * j / n, .8, y0 - min, .8);
-    });
-    o.pintar(0xb9b8b2, TIPO.concreto, .85).losa(P, y0 - .5, y0 + .1, .25).tapa(P, y0 + .05).tapa(crecer(P, .25), y0 - .48, false);
-    // caja superior de paneles claros con franja de vidrio
-    o.pintar(0x2b3438, TIPO.cortina, .12, .5, .6, .6).muros(crecer(P, -.25), y0, y1);
-    o.pintar(0xc9cccb, TIPO.panel, .55, .15, .05).losa(P, y0 + 3.3, y1 + 1.1, .2).losa(P, y0 + .1, y0 + 1, .2);
-    o.pintar(0xb4b7b7, TIPO.corrugado, .6, .3).tapa(P, y1 + .3);
-    equipos(o, 0, 0, y1 + .3, [[-3, 2, 3, 1.4, 2.2], [3, -1, 2.2, 1.1, 2.2]]);
-    // boca del cable: marquesina corrugada sobre columnas y mecanismo
-    for (const g of dirs) o.con(0, 0, 0, g, () => {
-      const yc = a.y - a.g, r0 = salida(P, g) - 1.5, l = r0 + 12; // distancia del eje al borde del edificio
-      if (r0 > 40) return;
-      o.pintar(0x8b9092, TIPO.corrugado, .6, .35).cara([[r0, yc + 2.6, -5.4], [l, yc + 3.6, -5.4], [l, yc + 3.6, 5.4], [r0, yc + 2.6, 5.4]], [[0, 0], [12, 0], [12, 11], [0, 11]], [0, 1, 0]);
-      for (const s of [-1, 1]) {
-        o.cara([[r0, yc + 2.6, 5.4 * s], [l, yc + 3.6, 5.4 * s], [l - 2.6, yc - .6, 5.4 * s], [r0, yc - 1, 5.4 * s]], [[0, 3.6], [12, 4.6], [9.4, .4], [0, 0]], [0, 0, s]);
-        o.pintar(0x5d6163, 0, .55, .4).viga([r0 - 3, yc + .3, 2.6 * s], [l + 1.5, yc + .3, 2.6 * s], .3, .4);
-        for (let i = 0; i < 12; i++) o.pintar(0x2d2f30, 0, .6, .3).tubo([r0 + .5 + i * 1.05, yc - .25, 2.6 * s - .09], [r0 + .5 + i * 1.05, yc - .25, 2.6 * s + .09], .32, .32, 10, true);
-        o.pintar(0x8b9092, TIPO.corrugado, .6, .35);
-      }
-      o.pintar(0x4d5153, 0, .7, .3).caja(r0 + 4.5, yc - 6.2, 0, 11, .35, 10.2, false); // andén
-      const w = o.mundo(r0 + 7, 0), gy = suelo(...w) - a.g;
-      o.pintar(0xa7a49b, TIPO.concreto, .9).caja(r0 + 7, gy - 2, 0, 1.6, yc - 6.2 - gy + 2, 2.6);
-      o.pintar(0xfff0d0, TIPO.luz, .5, 0, .35).caja(l - 4, yc + 2.9, 0, .2, .08, 6, false);
-    });
-  }
-  function cabina() {
-    const o = new Obra(), aro = (y, a, b) => {
-      const q = [], r = .28;
-      for (const [sx, sz, f] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]]) for (let i = 0; i <= 3; i++) { const g = (f + i * 30) * GRADO; q.push([sx * (a - r) + Math.cos(g) * r, y, sz * (b - r) + Math.sin(g) * r]); }
-      return q;
-    };
-    const verde = [0x14864e, 0, .32, .1, .04];
-    o.pintar(...verde).trama([[-5.05, .82], [-4.9, .98], [-4.12, 1.18]].map(([y, r]) => aro(y, r, r * .94)), true);
-    o.pintar(0x2b2628, 0, .08, .45, 0).trama([[-4.12, 1.15], [-4.0, 1.165], [-3.06, 1.03]].map(([y, r]) => aro(y, r, r * .94)));
-    o.pintar(0xffe2b0, TIPO.luz, .5, 0, .22).trama([[-3.12, .9], [-3.1, .9]].map(([y, r]) => aro(y, r, r * .94)), true);
-    o.pintar(...verde).trama([[-3.06, 1.06], [-2.82, 1.0], [-2.7, .84]].map(([y, r]) => aro(y, r, r * .94)), true);
-    for (const x of [-1, 1]) for (const z of [-1, 1]) o.viga([x * 1.08, -4.14, z * 1.0], [x * .95, -3.02, z * .88], .15, .15);
-    for (const y of [-4.35, -4.5, -4.65]) for (const s of [-1, 1]) { const r = 1.0 + (y + 4.9) * .25; o.pintar(0x1a9a5b, 0, .35, .1).caja(0, y, s * r * .95, 1.5, .05, .06, false).caja(s * r, y, 0, .06, .05, 1.3, false); }
-    for (const s of [-1, 1]) o.pintar(0xd7dada, 0, .35, .6).tubo([-.85, -5.0, s * 1.02], [.85, -5.0, s * 1.02], .035, .035, 6);
-    o.pintar(0x20283a, TIPO.cortina, .15, .4, 0, .4).caja(-.35, -2.62, -.35, .8, .04, .6, false);
-    // brazo curvo y mordaza
-    o.pintar(0x9da2a3, 0, .45, .6).caja(0, -2.7, 0, 1.1, .1, .4, false);
-    const B = [[0, -2.65, 0], [0, -2.2, .02], [0, -1.7, .16], [0, -1.1, .3], [0, -.55, .26], [0, -.1, .06]];
-    for (let i = 1; i < B.length; i++) o.tubo(B[i - 1], B[i], .075, .075, 8);
-    o.pintar(0x4c5051, 0, .5, .6).caja(0, -.16, 0, .55, .22, .2, false);
-    return o.geometria();
-  }
+  // está en grandes.js
 
   // ---------------------------------------------------------------- Estadio
-  const EST_IN = [62.2, 62.2, 62.5, 63.1, 63.9, 65.1, 66.5, 68.2, 70.4, 72.8, 75.7, 78.9, 82.6, 86.7, 91.3, 97, 101, 103, 104.4, 104.3, 103, 101, 97, 92, 88, 84.9, 81.8, 78.9, 76.5, 74.3, 72.5, 71.1, 70, 69.1, 68.4, 68, 67.9, 68, 68.2, 68.9, 70.2, 71.3, 72.9, 74.8, 77.2, 79.3, 81.7, 84.5, 87.5, 91, 95, 99, 101, 102, 102.5, 102, 101, 98, 94, 90, 85.5, 81.5, 77.9, 74.8, 72, 69.8, 67.7, 66, 64.7, 63.7, 62.9, 62.4];
-  const EST_EX = [104.2, 104.3, 104.4, 104.4, 104.3, 104.3, 104.3, 104.3, 104.2, 104.6, 106, 112.6, 116.1, 118.9, 121.3, 123.2, 124.6, 125.3, 125.5, 125.3, 124.3, 122.8, 120.9, 118.2, 115.2, 111, 106, 103.6, 103.5, 104, 104.4, 104.9, 105.2, 105.4, 105.5, 105.7, 105.8, 105.8, 105.8, 105.6, 105.4, 105.1, 104.8, 104.5, 104.1, 104.4, 106, 108.9, 111.6, 114, 115.9, 117.9, 119.7, 120.4, 120.9, 121.2, 120.7, 119.3, 117.6, 116.1, 114.1, 111, 107, 103, 102.5, 102.8, 103, 103.2, 103.4, 103.7, 103.9, 104.1];
-  function estadio(o, suelo) {
-    const C = [-4675, 1143.5], n = 72, dir = i => { const a = i * 5 * GRADO; return [Math.cos(a), Math.sin(a)]; };
-    let Y = -1e9;
-    for (let i = 0; i < n; i += 2) for (const r of [0, 20, 40, 58]) { const d = dir(i); Y = Math.max(Y, suelo(C[0] + d[0] * r, C[1] + d[1] * r)); }
-    Y += .25;
-    o.lugar(C[0], Y, C[1]);
-    const g = (i, r) => { const d = dir(i); return suelo(C[0] + d[0] * r, C[1] + d[1] * r) - Y; };
-    const P = (i, r, y) => { const d = dir(i % n); return [d[0] * r, y, d[1] * r]; };
-    const at = (T, i) => T[(i + n) % n];
-    const ini = i => at(EST_IN, i) - 5, fin = i => at(EST_EX, i) - 5, alto = i => 2 + (fin(i) - ini(i)) * .37;
-    const banda = (fa, fb, nor, uv) => { for (let i = 0; i < n; i++) o.cara([fa(i), fa(i + 1), fb(i + 1), fb(i)], uv && uv(i), nor || [0, 1, 0]); };
-    // pista atlética, zona verde y cancha
-    o.pintar(0x5b4a42, 0, .95).tapa(Array.from({ length: n }, (_, i) => P(i, ini(i) + .4, 0)).map(p => [p[0], p[2]]), 0);
-    o.pintar(0x567f3a, TIPO.cesped, .95).tapa(Array.from({ length: n }, (_, i) => { const d = dir(i), r = Math.min(ini(i) - 9.5, 37.5 / Math.max(.01, Math.abs(d[0])), 62); return [d[0] * r, d[1] * r]; }), .05);
-    o.con(0, .09, 0, 91.2, q => {
-      const A = 52.35, B = 34.1, l = (x0, z0, x1, z1) => o.cara([[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], 0, [0, 1, 0]), e = .09;
-      o.pintar(0x5d8f3a, TIPO.cesped, .95);
-      o.tapa(rect(-A - 1.5, A + 1.5, -B - 1.5, B + 1.5), -.01);
-      o.pintar(0xf2f2ee, 0, .9);
-      const H = (x0, x1, z) => q.con(0, .03, 0, 0, () => l(x0, z - e, x1, z + e)), V = (z0, z1, x) => q.con(0, .03, 0, 0, () => l(x - e, z0, x + e, z1));
-      H(-A, A, -B); H(-A, A, B); V(-B, B, -A); V(-B, B, A); V(-B, B, 0);
-      for (const s of [-1, 1]) {
-        V(-20.15, 20.15, s * (A - 16.5)); V(-9.15, 9.15, s * (A - 5.5));
-        for (const z of [-20.15, 20.15]) H(Math.min(s * A, s * (A - 16.5)), Math.max(s * A, s * (A - 16.5)), z);
-        for (const z of [-9.15, 9.15]) H(Math.min(s * A, s * (A - 5.5)), Math.max(s * A, s * (A - 5.5)), z);
-        for (const z of [-3.66, 3.66]) o.tubo([s * A, 0, z], [s * A, 2.44, z], .06, .06, 6);
-        o.tubo([s * A, 2.44, -3.66], [s * A, 2.44, 3.66], .06, .06, 6);
-      }
-      for (let i = 0; i < 40; i++) { const a = i * 9 * GRADO, b = (i + 1) * 9 * GRADO; o.viga([Math.cos(a) * 9.15, .03, Math.sin(a) * 9.15], [Math.cos(b) * 9.15, .03, Math.sin(b) * 9.15], .18, .01); }
-    });
-    // graderías: dos anillos con colores del estadio
-    const med = i => ini(i) + (fin(i) - ini(i)) * .5, ym = i => 2 + (med(i) - ini(i)) * .32;
-    const tono = i => { const s = (i % n) / n; return s < .125 || s > .875 ? 0x44689f : s < .375 ? 0xb99c33 : s < .625 ? 0x44689f : 0xb99c33; };
-    for (let i = 0; i < n; i++) {
-      const u0 = i * 7, uv = L => [[u0, 0], [u0 + 7, 0], [u0 + 7, L], [u0, L]];
-      o.pintar(tono(i), TIPO.asientos, .75);
-      o.cara([P(i, ini(i), 1.9), P(i + 1, ini(i + 1), 1.9), P(i + 1, med(i + 1), ym(i + 1)), P(i, med(i), ym(i))], uv(med(i) - ini(i)), [0, 1, 0]);
-      o.cara([P(i, med(i) + 1.4, ym(i) + 1.6), P(i + 1, med(i + 1) + 1.4, ym(i + 1) + 1.6), P(i + 1, fin(i + 1), alto(i + 1) + 2.4), P(i, fin(i), alto(i) + 2.4)], uv(fin(i) - med(i)), [0, 1, 0]);
-    }
-    o.pintar(CONC, TIPO.concreto, .9);
-    banda(i => P(i, ini(i), -.2), i => P(i, ini(i), 1.95), [0, 0, 0]);
-    banda(i => P(i, med(i), ym(i)), i => P(i, med(i) + 1.4, ym(i)));
-    banda(i => P(i, med(i) + 1.4, ym(i)), i => P(i, med(i) + 1.4, ym(i) + 1.6), [0, 0, 0]);
-    // fachada exterior: pórticos y zócalo de concreto
-    const uvm = (h0, h1) => i => [[i * 9, h0(i)], [i * 9 + 9, h0(i + 1)], [i * 9 + 9, h1(i + 1)], [i * 9, h1(i)]];
-    const pie = i => g(i % n, fin(i)) - 1.5, tope = i => alto(i) + 3.4;
-    banda(i => P(i, fin(i), alto(i) + .2), i => P(i, fin(i), tope(i)), [0, 0, 0], uvm(i => alto(i), tope));
-    o.pintar(0x4a4c4d, TIPO.panel, .85, 0, .06);
-    banda(i => P(i, fin(i) - 2.4, pie(i)), i => P(i, fin(i) - 2.4, alto(i) + .3), [0, 0, 0], uvm(pie, alto));
-    o.pintar(0xb5b2a9, TIPO.concreto, .9);
-    for (let i = 0; i < n; i++) o.viga(P(i, fin(i) - .6, pie(i)), P(i, fin(i) - .6, alto(i) + .6), .9, 1.6);
-    banda(i => P(i, fin(i) - 2.4, 5.2), i => P(i, fin(i) + .3, 5.2));
-    banda(i => P(i, fin(i) + .3, 4.6), i => P(i, fin(i) + .3, 5.9), [0, 0, 0]);
-    // cubierta blanca en anillo, con borde y cerchas exteriores
-    const yi = 20.6, ye = 18.4, rm = i => (at(EST_IN, i) + at(EST_EX, i)) / 2;
-    const uvr = (a, b) => i => [[i * 7, a], [i * 7 + 7, a], [i * 7 + 7, b], [i * 7, b]];
-    o.pintar(0xe6e6e2, TIPO.lamina, .55, .12, .03);
-    banda(i => P(i, at(EST_IN, i), yi), i => P(i, rm(i), yi + .5), 0, uvr(0, 20));
-    banda(i => P(i, rm(i), yi + .5), i => P(i, at(EST_EX, i), ye), 0, uvr(20, 40));
-    o.pintar(0xf0f0ec, 0, .6, .1, .05);
-    banda(i => P(i, at(EST_IN, i), yi), i => P(i, at(EST_IN, i), yi - .9), [0, 0, 0]);
-    banda(i => P(i, at(EST_EX, i), ye), i => P(i, at(EST_EX, i), ye - 1.1), [0, 0, 0]);
-    o.pintar(0xb9bcbc, TIPO.corrugado, .7, .1);
-    banda(i => P(i, at(EST_IN, i), yi - .5), i => P(i, at(EST_EX, i), ye - .5), [0, -1, 0], uvr(0, 40));
-    o.pintar(0xdfe1e0, 0, .5, .3, .05);
-    for (let i = 0; i < n; i++) {
-      const a = at(EST_EX, i), b = at(EST_IN, i), y0 = g(i, a + 2.4) - .5;
-      o.tubo(P(i, a + 2.4, y0), P(i, a - .4, ye + 2.2), .26, .2, 6);
-      o.tubo(P(i, a - .4, ye + 2.2), P(i, rm(i), yi + 1.7), .15, .13, 5);
-      o.tubo(P(i, rm(i), yi + 1.7), P(i, b + 1.5, yi + .2), .13, .1, 5);
-      o.tubo(P(i, a - .4, ye + 2.2), P(i, a - 1, ye - .6), .12, .12, 5);
-      o.tubo(P(i, a + 1.3, (y0 + ye) / 2 + 1), P(i, fin(i), alto(i) + 2.4), .12, .12, 5);
-      o.tubo(P(i, a - 6, ye + 1.9), P(i, a - 6, ye + .4), .07, .07, 4);
-    }
-    for (let i = 0; i < n; i += 3) if (!(i % 18 < 4 || i % 18 > 14) || i % 2) o.pintar(0xf4f8ff, TIPO.luz, .4, 0, .12).viga(P(i, at(EST_IN, i) + .3, yi - 1.1), P(i + 1, at(EST_IN, i + 1) + .3, yi - 1.1), .3, .35);
-  }
-  function obelisco(o) {
-    o.pintar(0x9a978f, TIPO.placa, .85).torno(0, -2, 0, [[4.6, 0], [4.6, 2.5], [3.2, 2.6], [3.2, 3.2], [0, 3.2]], 24, false);
-    const n = 24, q = (r, k) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, s = r * (i % 2 ? k : 1); return [Math.cos(a) * s, Math.sin(a) * s]; });
-    const sec = (y, r) => q(r, .86).map(p => [p[0], y, p[1]]);
-    o.pintar(0xd3dbe1, TIPO.liso, .6, 0, .35).trama([sec(1, 1.75), sec(12, 1.4), sec(26, .95)]);
-    o.pintar(0x8e3b2e, 0, .5, .3, .2).trama([sec(26, 1.05), sec(27.4, 1.0), sec(35, .06)], true);
-  }
+  const estadio = (...a) => Ciudad.grandes.estadio(...a);
+  const obelisco = o => Ciudad.parques.obelisco(o, (x, z) => ciudad.suelo(x, z)); // js/parques.js
 
   // ---------------------------------------------------------------- Aeropuerto Matecaña
-  const PISTA = [[-2305.2, -59.7], [-4234.7, 564.1]];
-  const ARCO = [[-3199.8, -35], [-3190.5, -39.2], [-3179.7, -46], [-3169.3, -53.5], [-3160.9, -59.9], [-3143.9, -69], [-3127.9, -76.1], [-3103.9, -83.7], [-3080, -88.1], [-3058.6, -89.8], [-3041.7, -90], [-3021.9, -91.3]];
-  function aeropuerto(o, suelo) {
-    const y0 = Math.max(suelo(-3100, -10), suelo(-3040, -30), suelo(-3170, 10)) + .5;
-    o.lugar(0, y0, 0);
-    const A = [-3186.6, 6.8], B = [-3007.9, -49.5], cuerpo = [...ARCO, B, A];
-    const min = Math.min(...cuerpo.map(p => suelo(...p))) - y0 - 2;
-    zocalo(o, cuerpo, min, .1);
-    // vidrio verdoso en retícula blanca, tres hileras
-    o.pintar(0x6d8d85, TIPO.cortina, .1, .55, .62, .95).muros(cuerpo, .1, 13, .7);
-    o.pintar(0xdcdedc, TIPO.panel, .6, .1).losa(cuerpo, 4.6, 5.3, .5).losa(cuerpo, 9, 9.5, .25);
-    // cubierta larga y curva con alero profundo
-    const enArco = u => { const t = u * (ARCO.length - 1), i = Math.min(ARCO.length - 2, t | 0), f = t - i; return [ARCO[i][0] + (ARCO[i + 1][0] - ARCO[i][0]) * f, ARCO[i][1] + (ARCO[i + 1][1] - ARCO[i][1]) * f]; };
-    const n0 = [-.301, -.954];
-    const techo = dy => (u, v) => {
-      const e = -.03 + u * 1.06, a = [A[0] + (B[0] - A[0]) * e, A[1] + (B[1] - A[1]) * e], c = enArco(clamp(u, 0, 1));
-      const k = -4.5 + v * (Math.hypot(c[0] - a[0], c[1] - a[1]) + 11);
-      const L = Math.hypot(c[0] - a[0], c[1] - a[1]) + 6.5, t = clamp(k / L, -.2, 1.1);
-      return [a[0] + n0[0] * k, 13.4 + 3.6 * Math.sin(Math.PI * clamp(t * .92 + .1, 0, 1)) - (t < .03 ? (.03 - t) * 6 : 0) + dy, a[1] + n0[1] * k];
-    };
-    o.pintar(0xb9babb, TIPO.lamina, .45, .4).manto(techo(.55), 40, 18, 188, 70);
-    o.pintar(0xe4e5e3, 0, .7).manto(techo(0), 30, 12);
-    for (const v of [0, 1]) { // canto del alero
-      const f = techo(0);
-      for (let i = 0; i < 40; i++) { const a = f(i / 40, v), b = f((i + 1) / 40, v); o.cara([a, b, [b[0], b[1] + .55, b[2]], [a[0], a[1] + .55, a[2]]], 0); }
-    }
-    o.pintar(0x1f2a3c, TIPO.cortina, .18, .5, 0, .5); // paneles solares
-    for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) {
-      const f = techo(.78), u = .1 + i * .09, v = .34 + j * .19;
-      o.cara([f(u, v), f(u + .075, v), f(u + .075, v + .14), f(u, v + .14)], [[0, 0], [13, 0], [13, 9], [0, 9]], [0, 1, 0]);
-    }
-    // columnas del costado de plataforma
-    o.pintar(0xe4e5e2, 0, .6, .1);
-    for (let i = 0; i <= 16; i++) { const x = A[0] + (B[0] - A[0]) * i / 16 + .9, z = A[1] + (B[1] - A[1]) * i / 16 + 2.9; o.tubo([x, min, z], [x, 13.2, z], .35, .28, 10); }
-    // tres muelles hacia la plataforma
-    const M = [[[-3042.2, -39.1], [-3034.4, -15], [-3040.9, -13], [-3048.8, -36.9]], [[-3081.2, -27], [-3073, -2.8], [-3079.2, -.7], [-3087.5, -25]], [[-3118.6, -15.2], [-3111, 8.7], [-3117.3, 10.8], [-3125.1, -13.2]], [[-3156.6, -3.2], [-3148.6, 20.8], [-3155.3, 22.9], [-3163.2, -1.1]]];
-    for (const m of M) {
-      zocalo(o, m, min, .1);
-      o.pintar(0x4b5052, TIPO.panel, .8).muros(m, .1, 4.4);
-      o.pintar(0x6d8d85, TIPO.cortina, .1, .55, .6, .95).muros(m, 4.4, 8.2);
-      o.pintar(0xdcdedc, TIPO.lamina, .55, .2).losa(m, 4.1, 4.7, .3).losa(m, 8, 8.7, .6).tapa(crecer(m, .6), 8.7);
-    }
-    // puentes de abordaje
-    for (const [m, s] of [[M[1], 1], [M[2], 1], [M[3], 1]]) {
-      const p = [(m[1][0] + m[2][0]) / 2, (m[1][1] + m[2][1]) / 2], q = [p[0] + 9 * s + 4, p[1] + 13];
-      o.pintar(0xd4d7d6, TIPO.corrugado, .6, .3).viga([p[0], 6.2, p[1]], [q[0], 5.4, q[1]], 2.6, 2.7);
-      o.pintar(0x5b5f61, 0, .7, .3).caja(q[0], -3, q[1], .7, 7.2, .7).pintar(0x3f7f79, 0, .6, .1).caja(q[0], 3.9, q[1], 3.8, 3.1, 3.4, false);
-    }
-    // pista con señalización
-    const L = Math.hypot(PISTA[1][0] - PISTA[0][0], PISTA[1][1] - PISTA[0][1]), ux = (PISTA[1][0] - PISTA[0][0]) / L, uz = (PISTA[1][1] - PISTA[0][1]) / L;
-    const alt = s => { let y = 0, w = 0; for (let k = -60; k <= 60; k += 15) { const t = clamp(s + k, 0, L); let m = -1e9; for (const l of [-22, 0, 22]) m = Math.max(m, suelo(PISTA[0][0] + ux * t - uz * l, PISTA[0][1] + uz * t + ux * l)); y += m; w++; } return y / w; };
-    const N = 200, perfil = Array.from({ length: N + 1 }, (_, i) => alt(L * i / N));
-    o.lugar(0, 0, 0).pintar(0x55585b, TIPO.pista, .92);
-    const base = o.n;
-    for (let i = 0; i <= N; i++) for (const l of [-24, 0, 24]) {
-      const s = L * i / N, x = PISTA[0][0] + ux * s - uz * l, z = PISTA[0][1] + uz * s + ux * l;
-      o.vert([x, Math.max(perfil[i], suelo(x, z)) + .22, z], [0, 1, 0], l, s);
-    }
-    for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const k = base + i * 3 + j; o.tri(k, k + 1, k + 4); o.tri(k, k + 4, k + 3); }
-    // aviones estacionados (simulados, sin aerolínea) en posiciones 9, 10 y 12 de OpenStreetMap
-    for (const [a, b, franja] of [[[-3037.1, 60.8], [-3058.8, -6.4], 0x35618c], [[-3075.9, 73.3], [-3097.7, 5.7], 0x8c3b35], [[-3150.1, 108.2], [-3173.9, 29.4], 0x5a6c74]]) {
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, cx = b[0] - dx * 36, cz = b[1] - dz * 36;
-      let y = -1e9;
-      for (const t of [-15, -4, 0, 4, 15]) y = Math.max(y, suelo(cx + dx * t, cz + dz * t));
-      o.lugar(cx, y + .15, cz, Math.atan2(dx, -dz) / GRADO);
-      avion(o, franja);
-    }
-  }
-  function avion(o, franja) { // bimotor de pasillo único: 37,6 m de largo y 35,8 m de envergadura
-    const R = 1.98, Y = 3.55;
-    const perfil = [[-18.8, .16, 1.35], [-16.5, .75, .95], [-13, 1.4, .5], [-9, 1.86, .12], [-6, R, 0], [12.5, R, 0], [14.8, 1.86, -.06], [16.6, 1.45, -.2], [17.9, .88, -.38], [18.6, .4, -.52], [18.8, .04, -.58]];
-    const en = t => { const k = t * (perfil.length - 1), i = Math.min(perfil.length - 2, k | 0), f = k - i; return perfil[i].map((v, j) => v + (perfil[i + 1][j] - v) * f); };
-    o.pintar(0xecedee, 0, .32, .1, .06).manto((u, v) => { const [x, r, d] = en(u), a = v * Math.PI * 2; return [x, Y + d + Math.sin(a) * r, Math.cos(a) * r]; }, 40, 20);
-    o.pintar(0x1b2126, 0, .2, .4, .0);
-    for (const s of [-1, 1]) {
-      for (let x = -11.5; x < 13; x += .82) o.con(x, Y + .42, s * (R * .978), 0, q => q.caja(0, 0, 0, .3, .42, .03, false));
-      o.cara([[17.0, Y + .15, s * .98], [16.1, Y + .35, s * 1.32], [16.1, Y + .85, s * 1.02], [16.8, Y + .7, s * .62]], 0);
-      // ala, estabilizador y motor
-      o.pintar(0xc9cdd0, 0, .4, .35);
-      const ala = (x0, y0, z0, c0, x1, y1, z1, c1, g) => {
-        const sec = (x, y, z, c) => [[x, y, z], [x - c * .3, y + c * g, z], [x - c, y, z], [x - c * .3, y - c * g * .5, z]];
-        o.trama([sec(x0, y0, s * z0, c0), sec(x1, y1, s * z1, c1)], true);
-      };
-      ala(4.2, Y - 1.2, 1.2, 7.2, 0, Y - .75, 6.6, 4.1, .06);
-      ala(0, Y - .75, 6.6, 4.1, -5.4, Y + .15, 17.2, 1.5, .055);
-      ala(-5.4, Y + .15, 17.2, 1.5, -6.3, Y + 2.2, 17.8, .7, .05);
-      ala(-13.6, Y + .9, .6, 3.6, -16.6, Y + 1.4, 6.2, 1.4, .05);
-      o.pintar(0xdfe2e4, 0, .35, .3).tubo([4.6, Y - 2.05, s * 5.75], [2.3, Y - 2.05, s * 5.75], 1.06, 1.05, 18).tubo([2.3, Y - 2.05, s * 5.75], [.1, Y - 1.95, s * 5.75], 1.05, .62, 18);
-      o.pintar(0x202427, 0, .5, .5).tubo([4.5, Y - 2.05, s * 5.75], [4.4, Y - 2.05, s * 5.75], .92, .92, 18, true).tubo([.1, Y - 1.95, s * 5.75], [-.9, Y - 1.95, s * 5.75], .42, .12, 12);
-      o.pintar(0xc9cdd0, 0, .4, .35).viga([2.6, Y - 1.05, s * 5.75], [-.6, Y - .85, s * 5.75], .25, .7);
-      o.pintar(0x55595b, 0, .5, .5).tubo([-1.4, Y - 1.3, s * 3.7], [-1.4, .55, s * 3.7], .14, .12, 8);
-      o.pintar(0x17181a, 0, .85);
-      for (const e of [-.42, .42]) o.tubo([-1.4, .56, s * 3.7 + e - .18], [-1.4, .56, s * 3.7 + e + .18], .56, .56, 14, true);
-    }
-    o.pintar(franja, 0, .4, .1, .05).trama([[-12.6, Y + 1.7, 5.9], [-17.1, Y + 7.6, 1.9]].map(([x, y, c]) => [[x, y, 0], [x - c * .35, y, .19], [x - c, y, 0], [x - c * .35, y, -.19]]), true);
-    o.pintar(0x55595b, 0, .5, .5).tubo([12.6, Y - 1.7, 0], [12.6, .4, 0], .1, .1, 8).pintar(0x17181a, 0, .85);
-    for (const e of [-.22, .22]) o.tubo([12.6, .4, e - .1], [12.6, .4, e + .1], .4, .4, 12, true);
-  }
-
-  // ---------------------------------------------------------------- edificios públicos
-  // hilera de aletas verticales de concreto a lo largo de un contorno
-  function aletas(o, poli, y0, y1, paso, prof, grueso) {
-    const s = signo(poli);
-    poli.forEach((a, i) => {
-      const b = poli[(i + 1) % poli.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / paso));
-      const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, nx = dz * s, nz = -dx * s;
-      for (let j = 0; j <= n; j++) {
-        const t = L * j / n, x = a[0] + dx * t, z = a[1] + dz * t;
-        // aleta trapezoidal: más saliente arriba
-        const p = (d, y, w) => [x + nx * d + dx * w, y, z + nz * d + dz * w], g = grueso / 2;
-        o.cara([p(prof * .35, y0, -g), p(prof, y1, -g), p(prof, y1, g), p(prof * .35, y0, g)], 0, [nx, -.3, nz]);
-        for (const w of [-g, g]) o.cara([p(0, y0, w), p(prof * .35, y0, w), p(prof, y1, w), p(0, y1, w)], 0, [dx * w, 0, dz * w]);
-      }
-    });
-  }
-  function gobernacion(o, suelo) {
-    const vol = [
-      { p: [[1693.6, 663.4], [1765.2, 670.8], [1762.8, 694.8], [1691.2, 687.8]], n: 6 },
-      { p: [[1712.2, 638.4], [1714.6, 616.4], [1735, 618.6], [1733, 640.4]], n: 2 },
-      { p: [[1735.2, 667.8], [1738.4, 637.6], [1733.4, 636.8], [1734.4, 625.4], [1739.8, 625.8], [1740.6, 618], [1759, 619.8], [1757.4, 634], [1761.4, 634.4], [1760.2, 644.6], [1756.4, 644], [1753.6, 669.6]], n: 2 }
-    ];
-    const y0 = suelo(1728, 660);
-    o.lugar(1728, y0, 679, 95.7);
-    for (const v of vol) {
-      const P = aLocal(o, v.p), min = Math.min(...v.p.map(q => suelo(...q))) - y0 - 1.5, h = 3.6, H = v.n * h, alta = v.n > 2;
-      zocalo(o, P, min, .3, 0x8e8b84);
-      const D = crecer(P, alta ? -2.6 : -1.6);
-      o.pintar(0x2a2f33, TIPO.ventana, .15, .45, .3, .6).muros(D, .3, H - h, 3 / h);
-      o.pintar(0x8e8b84, TIPO.concreto, .92);
-      for (let i = 1; i < v.n; i++) o.losa(D, i * h - .3, i * h + .85, alta && i === 1 ? 2.3 : 1);
-      // pilares macizos
-      const C = crecer(P, -1.5);
-      C.forEach((a, i) => {
-        const b = C[(i + 1) % C.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / (alta ? 11 : 9)));
-        for (let j = 0; j < n; j++) o.caja(a[0] + (b[0] - a[0]) * j / n, min, a[1] + (b[1] - a[1]) * j / n, 1.5, H - h - min, 1.5);
-      });
-      // último piso volado con aletas y aberturas profundas
-      o.tapa(P, H - h, false).muros(P, H - h - .1, H - h + .5);
-      o.pintar(0x1f2326, TIPO.ventana, .2, .4, .3, .2).muros(crecer(P, -.8), H - h + .4, H - .8, 1);
-      o.pintar(0x98958d, TIPO.concreto, .92);
-      aletas(o, crecer(P, -.8), H - h + .4, H - .5, 1.15, 1.5, .28);
-      o.losa(P, H - .6, H + .9, .7).tapa(crecer(P, .1), H + .2);
-      o.pintar(0x7d7a74, TIPO.concreto, .95).tapa(P, H + .25);
-      if (alta) o.pintar(0x8e8b84, TIPO.concreto, .92).caja(12, H, 0, 13, 3.4, 8).caja(-18, H, 2, 7, 2.4, 6);
-    }
-    // muro ciego curvo, rampa y mástiles frente al acceso
-    o.pintar(0x98958d, TIPO.concreto, .92).torno(-14, 0, -30, [[5, -2], [5, 5.2], [4.6, 5.2], [4.6, -2]], 18, true, 150, 150);
-    for (let i = 0; i < 3; i++) o.pintar(0x2b2d2f, 0, .5, .4).tubo([-2 + i * 1.6, -1, -27], [-2 + i * 1.6, 9.5, -27], .09, .06, 8);
-  }
-  function alcaldia(o, suelo) {
-    const A = [[1755.8, 61.4], [1757.4, 46], [1815.4, 52.2], [1813.8, 67.6]], N = [[1759.6, 46.2], [1760.4, 39.6], [1814.4, 45.4], [1813.6, 52]], S = [[1794, 78.6], [1793.6, 81.8], [1782.4, 80.6], [1782.8, 75.8], [1777.2, 75.2], [1778, 68.4], [1804, 71], [1803.2, 79.6]];
-    const y0 = suelo(1754, 54);
-    o.lugar(1785.6, y0, 56.8, 96.1);
-    const a = aLocal(o, A), x0 = -29.1, x1 = 29.1, zz = 7.7, min = p => Math.min(...p.map(q => suelo(...q))) - y0 - 1.5, h = 3.3;
-    zocalo(o, a, min(A), .1, 0xb6ad92);
-    const pied = [0xcfc3a2, TIPO.placa, .8, 0, .06];
-    // cuerpo delantero hacia la plaza: 7 niveles, balcones al occidente
-    const F = rect(x0, -11, -zz, zz), H1 = 7 * h + .8;
-    o.pintar(...pied).muros(F, 0, H1).tapa(F, H1);
-    o.pintar(0x4e5558, TIPO.cortina, .14, .45, .45, .6).cara([[x0 - .05, .3, -zz + 1], [x0 - .05, .3, zz - 1], [x0 - .05, h - .2, zz - 1], [x0 - .05, h - .2, -zz + 1]], 0, [-1, 0, 0]);
-    for (let i = 1; i <= 6; i++) {
-      const y = i * h + .4;
-      o.pintar(0x4e5558, TIPO.ventana, .14, .45, .3, .3).cara([[x0 - .06, y, -zz + .8], [x0 - .06, y, zz - .8], [x0 - .06, y + h - .4, zz - .8], [x0 - .06, y + h - .4, -zz + .8]], [[0, i * 3], [13.8, i * 3], [13.8, i * 3 + 3], [0, i * 3 + 3]], [-1, 0, 0]);
-      o.pintar(0xd8cfb4, TIPO.liso, .8, 0, .05).caja(x0 - 1.05, y - .3, 0, 2.1, .32, zz * 2 - .3, false);
-      o.pintar(0xe6e4dc, 0, .5, .2);
-      for (const e of [.45, .8, 1.1]) o.viga([x0 - 2.02, y + e, -zz + .2], [x0 - 2.02, y + e, zz - .2], .05, .05);
-      for (let k = 0; k <= 12; k++) o.caja(x0 - 2.02, y, -zz + .2 + k * (zz * 2 - .4) / 12, .05, 1.1, .05);
-    }
-    for (const s of [-1, 1]) o.pintar(...pied).caja(x0 - 1.05, 0, s * (zz - .12), 2.2, H1 + .4, .5);
-    o.pintar(...pied).losa(F, H1 - .2, H1 + .9, .15);
-    // ventanas corridas en los costados
-    const franja = (X0, X1, z, y, k, sem, u = Math.round(X0 / 3.6) * 3.6, v = Math.round(y / h) * 3) => o.pintar(0x4e5558, TIPO.ventana, .14, .45, .3, sem).cara([[X0, y, z], [X1, y, z], [X1, y + k, z], [X0, y + k, z]], [[u, v + .6], [u + X1 - X0, v + .6], [u + X1 - X0, v + 2.6], [u, v + 2.6]], [0, 0, Math.sign(z)]);
-    for (let i = 1; i < 7; i++) for (const s of [-1, 1]) franja(x0 + 3, -12.5, s * (zz + .04), i * h + 1.3, 1.7, .2);
-    // cuerpo alto retrocedido con remate escalonado
-    const T = rect(-11, x1, -zz, zz), H2 = 10 * h;
-    o.pintar(...pied).muros(T, 0, H2).tapa(T, H2);
-    for (let i = 1; i < 10; i++) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-      const X = -9.4 + k * 6.5;
-      if (s > 0 && i < 6 && X > -8 && X < 18) continue;
-      franja(X, X + 4.9, s * (zz + .05), i * h + 1, 1.9, .3);
-      o.pintar(0xddd5bc, 0, .8).caja(X + 2.45, i * h + 2.9, s * (zz + .16), 5.3, .16, .4, false).caja(X + 2.45, i * h + .84, s * (zz + .12), 5.3, .16, .3, false);
-    }
-    o.pintar(...pied).losa(T, H2 - .3, H2 + 1.2, .15);
-    const U = rect(-7, x1 - 5, -5, 5);
-    o.muros(U, H2, H2 + 3.4).tapa(U, H2 + 3.4).losa(U, H2 + 3.2, H2 + 4.2, .15);
-    equipos(o, 16, 0, H2 + 3.5, [[0, 0, 4, 1.6, 3], [-8, 1, 2.6, 1.2, 2]]);
-    o.pintar(0xc9cccc, 0, .4, .5).tubo([x0 + 2, H1, 0], [x0 + 2, H1 + 8, 0], .07, .04, 6);
-    // volúmenes laterales
-    bloque(o, aLocal(o, N), 0, 7 * 3.1, 7, { banda: 0xcfc3a2, tipoBanda: TIPO.placa, vuelo: .08, ante: .45, luz: .25 });
-    zocalo(o, aLocal(o, N), min(N), .1, 0xb6ad92);
-    bloque(o, aLocal(o, S), 0, 4 * 3.1, 4, { banda: 0xcfcbb8, vuelo: .08, ante: .45, luz: .25 });
-    zocalo(o, aLocal(o, S), min(S), .1, 0xb6ad92);
-  }
-  function palacioJusticia(o, suelo, parches) {
-    const V = [
-      [[[-335.4, -164.2], [-336.6, -156.4], [-339.2, -156.6], [-341, -147.6], [-369.8, -155.6], [-371, -152.4], [-379.6, -153.8], [-377.4, -164], [-380.4, -165.2], [-379.6, -172], [-383.6, -172.4], [-382.2, -184.4], [-338.8, -176.6], [-340, -164.6]], 5],
-      [[[-347.8, -194.6], [-350, -179.6], [-375.6, -183.2], [-371.8, -198]], 2]
-    ];
-    const y0 = suelo(-355, -185);
-    o.lugar(-360, y0, -166, 99.2);
-    for (const [p, n] of V) {
-      const P = aLocal(o, p), min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5, h = 3.8, H = n * h, s = signo(P);
-      zocalo(o, P, min, .4, 0xa9a79c);
-      if (!parches) {
-        o.pintar(0x39424a, TIPO.ventana, .14, .45, .3, .5).muros(crecer(P, -1.1), .4, H, 3 / h);
-        o.pintar(0x8b897f, TIPO.concreto, .9).tapa(P, H + .3);
-      }
-      P.forEach((a, i) => {
-        const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (L < 1.5) return;
-        const [u, w] = s > 0 ? [b, a] : [a, b]; // recorrido con el exterior al frente
-        const m = Math.max(1, Math.round(L / 9)), paso = L / m;
-        for (let k = 0; k < m; k++) {
-          const f = t => [u[0] + (w[0] - u[0]) * t / L, u[1] + (w[1] - u[1]) * t / L], A = f(k * paso), B = f(k * paso + paso * .46);
-          const vent = [];
-          for (let q = 0; q < n; q++) vent.push({ x: paso * .23, y: q * h + 1.3, w: Math.min(1.5, paso * .24), h: 1.3, d: .3, fondo: estilo(0x39424a, TIPO.ventana, .14, .4, .3) });
-          if (parches) { // enchape caído: marco de concreto y bloque a la vista
-            if ((i + k) % 2) continue;
-            for (let q = 1; q < n; q++) {
-              const y = q * h + .2, g = Math.atan2(B[1] - A[1], B[0] - A[0]) / GRADO, W = Math.hypot(B[0] - A[0], B[1] - A[1]);
-              if (rnd(i * 7 + k * 3 + q) < .35) continue;
-              o.con(A[0], y, A[1], g, () => {
-                const x1 = W * (.05 + rnd(q + i) * .1), x2 = W * .3;
-                const q1 = [[x1, 0], [x2, .3], [x2 * .93, 1.4], [x2 * 1.02, 2.5], [x2 * .8, 3.3], [x1 * 1.6, 3.1], [x1 * 1.1, 1.8]];
-                o.pintar(0xb98a68, TIPO.ladrillo, .95, 0, 0, .3);
-                const z = q1.map(p1 => o.vert([p1[0], p1[1], .07], [0, 0, 1], p1[0] * .4, p1[1] * .4));
-                for (const t of THREE.ShapeUtils.triangulateShape(q1.map(p1 => new THREE.Vector2(...p1)), [])) o.tri(z[t[0]], z[t[1]], z[t[2]]);
-                o.pintar(0x9c9a92, TIPO.concreto, .95).cara([[x1 * 1.05, 2.45, .1], [x2 * .97, 2.45, .1], [x2 * .9, 2.95, .1], [x1 * 1.4, 2.95, .1]], 0, [0, 0, 1]);
-              });
-            }
-          } else o.pintar(0xa65c45, TIPO.ladrillo, .9, 0, .05, .3).muroEntre(A, B, .3, H - .3, () => vent);
-        }
-      });
-      if (parches) continue;
-      // bandas anchas de concreto abujardado
-      o.pintar(0xa9a79c, TIPO.corrugado, .92, 0, .04);
-      for (let q = 2; q < n; q++) o.losa(crecer(P, -.8), q * h - .7, q * h + .6, .85);
-      o.losa(P, H - .8, H + 1.6, .9);
-      o.pintar(0xa9a79c, TIPO.concreto, .92).losa(P, .1, .6, .5);
-      if (n > 2) o.caja(3, H, 0, 9, 3, 7).caja(-10, H, 1, 5, 2.2, 5);
-    }
-    if (!parches) { // gradería de ladrillo del acceso (costado norte)
-      o.pintar(0xb9afa0, TIPO.placa, .85);
-      for (let i = 0; i < 7; i++) o.caja(14, -3.5, -14.5 - i * .45, 13, 3.8 - i * .24, .5);
-    }
-  }
-  function lucyTejada(o, suelo) {
-    const p = [[1931.4, 278.8], [1998.2, 290.4], [1993.8, 334.4], [1927.2, 326.2]], y0 = suelo(1995, 312);
-    o.lugar(1962.6, y0, 307.5, 97.8);
-    const P = aLocal(o, p), xs = P.map(q => q[0]).sort((a, b) => a - b), zs = P.map(q => q[1]).sort((a, b) => a - b);
-    const x0 = (xs[0] + xs[1]) / 2, x1 = (xs[2] + xs[3]) / 2, z0 = (zs[0] + zs[1]) / 2, z1 = (zs[2] + zs[3]) / 2, H = 21, min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
-    const crema = [0xe4ddd0, TIPO.panel, .7, 0, .1];
-    zocalo(o, rect(x0, x1, z0, z1), min, .1, 0xc9c1b2);
-    // Fachadas largas (norte y sur): marco profundo que vuela sobre el gran ventanal
-    const D = 4.2;
-    o.pintar(...crema).muros(rect(x0 + .1, x1 - .1, z0 + D, z1 - D), 0, H).tapa(rect(x0, x1, z0, z1), H + .6);
-    o.pintar(0x9a9a96, TIPO.corrugado, .7, .2).tapa(rect(x0 + 1.5, x1 - 1.5, z0 + 1.5, z1 - 1.5), H + .7);
-    for (const s of [-1, 1]) {
-      const zf = s < 0 ? z0 : z1, L = x1 - x0;
-      o.con(s > 0 ? x0 : x1, 0, zf, s > 0 ? 0 : 180, () => {
-        const f = -D;
-        // marco: machón ciego a un lado, dintel alto y remate
-        o.pintar(...crema);
-        const vacio = { x: L * .585, y: 5.6, w: L * .73, h: 12.6, d: D - .35, marco: estilo(0xd8c4ac, TIPO.panel, .8), fondo: estilo(0x2f3a40, TIPO.cortina, .08, .6, .55, .15) };
-        const caja = { x: L * .1, y: 11, w: 3, h: 6, d: .8, fondo: estilo(0x2f3a40, TIPO.cortina, .08, .6, .4, .15) };
-        const bajos = [];
-        for (let i = 0; i < 9; i++) bajos.push({ x: L * .27 + i * 5.1, y: .4, w: 4.2, h: 3.4, d: .9, fondo: estilo(0x2f3a40, TIPO.cortina, .08, .55, .8, .2) });
-        o.muro(L, H + 1.4, [vacio, caja, ...bajos]);
-        o.cara([[0, H + 1.4, 0], [L, H + 1.4, 0], [L, H + 1.4, f], [0, H + 1.4, f]], 0, [0, 1, 0]);
-        // franja alta de ventanas y antepecho entre hileras de vidrio
-        o.pintar(0xe4ddd0, TIPO.liso, .7).caja(L * .585, 9.4, -2.4, L * .73, .5, 1.8, false);
-        o.pintar(0x2f3a40, TIPO.ventana, .1, .5, .4, .4).cara([[L * .24, 18.9, .04], [L * .96, 18.9, .04], [L * .96, 20.1, .04], [L * .24, 20.1, .04]], [[0, .5], [48, .5], [48, 2.3], [0, 2.3]], [0, 0, 1]);
-        // marquesina y escalera exterior
-        o.pintar(...crema).caja(L * .5, 4.2, 1.6, L * .5, .4, 3.2, false);
-        o.pintar(0x7a5a48, 0, .85);
-        for (let i = 0; i < 26; i++) o.caja(L * .78 + i * .38, 4.6 - (i + 1) * .177 - .15, 3.2, .4, .18, 3, false);
-        o.pintar(...crema);
-        o.cara([[L * .78, 0, 4.72], [L * .78 + 9.9, 0, 4.72], [L * .78, 4.6, 4.72]], 0, [0, 0, 1]);
-        o.viga([L * .78, 5.4, 4.75], [L * .78 + 9.9, .9, 4.75], .12, .9);
-      });
-    }
-    for (const [x, s] of [[x0, -1], [x1, 1]]) { // culatas panelizadas con rendijas
-      o.con(x, 0, s > 0 ? z1 : z0, s > 0 ? -90 : 90, () => {
-        const L = z1 - z0, oscuro = estilo(0x2f3a40, TIPO.ventana, .1, .5, .35, .3);
-        o.pintar(...crema).muro(L, H + 1.4, [
-          { x: L * .3, y: 3, w: 9, h: .9, d: .4, fondo: oscuro }, { x: L * .62, y: 6.6, w: 12, h: .9, d: .4, fondo: oscuro },
-          { x: L * .24, y: 9.8, w: 6, h: .9, d: .4, fondo: oscuro }, { x: L * .78, y: 11.5, w: 2.6, h: 7, d: .9, fondo: oscuro }, { x: L * .45, y: 14.4, w: 10, h: .9, d: .4, fondo: oscuro }]);
-      });
-    }
-    equipos(o, 0, 0, H + .7, [[-12, 0, 7, 2.6, 5], [6, -4, 4, 1.6, 3], [16, 5, 3, 1.4, 3]]);
-  }
-  function teatro(o, suelo) {
-    const p = [[1697.8, 596.2], [1707, 517.2], [1721.8, 518.8], [1733.4, 524.4], [1757.6, 527.4], [1762.2, 523.6], [1778.2, 525.4], [1784.4, 533.6], [1782.8, 549.6], [1778.6, 552.8], [1775.8, 578.6], [1778.8, 582.4], [1776.2, 604.6]];
-    const y0 = suelo(1745, 522);
-    o.lugar(1752, y0, 555, 96.6);
-    const P = aLocal(o, p), min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
-    zocalo(o, P, min, .1);
-    bloque(o, P, 0, 10.4, 3, { banda: 0xd6d1c4, tipoBanda: TIPO.panel, vuelo: .15, ante: .52, luz: .2, cubierta: 0x8e8c86 });
-    // sala y caja escénica: volumen ciego sobre la huella del teatro
-    const T = aLocal(o, [[1751, 541], [1767.5, 527.6], [1784, 541], [1768, 556]]);
-    o.pintar(0xc7bfae, TIPO.panel, .85, 0, .05).prisma(T, 10, 15.5).losa(T, 15.2, 16, .2);
-    const c = T.reduce((q, r) => [q[0] + r[0] / 4, q[1] + r[1] / 4], [0, 0]), E = T.map(q => [c[0] + (q[0] - c[0]) * .55, c[1] + (q[1] - c[1]) * .55]);
-    o.pintar(0xb9b09e, TIPO.panel, .85).prisma(E, 15.5, 21).losa(E, 20.8, 21.5, .15);
-    equipos(o, -20, 14, 10.6, [[0, 0, 5, 2, 4], [9, 8, 3, 1.4, 3], [-9, -12, 6, 1.8, 3]]);
-  }
+  const aeropuerto = (...a) => Ciudad.grandes.aeropuerto(...a);
 
   // ---------------------------------------------------------------- torres
+  // Torre octogonal: caras largas de vidrio azul, chaflanes con pares de aletas de concreto, coronación y basamento de paneles rosados (según fotos)
   function diarioOtun(o, suelo) {
     const p = [[1686.6, 275], [1699, 276], [1705.6, 281.8], [1704.6, 293.6], [1697.8, 297.4], [1684.2, 296.2], [1678.6, 290.4], [1679.6, 280]], y0 = suelo(1692, 286);
     o.lugar(1692.1, y0, 286.3, 94.4);
-    const P = aLocal(o, p), H = 85, h = H / 23, min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5, s = signo(P);
-    zocalo(o, P, min, .1, 0x8e6f5b);
-    o.pintar(0x20262b, TIPO.cortina, .1, .5, .6, .3).muros(crecer(P, -1.4), 0, 7.4);
-    o.pintar(0x2b4360, TIPO.cortina, .07, .72, .32, .12).muros(crecer(P, -.5), 7.2, H - 7.4, 3 / h);
-    const conc = [0xa88b78, TIPO.concreto, .85, 0, .10];
-    P.forEach((a, i) => { // pilastras rosadas en los vértices y al centro de las caras largas
-      const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = Math.atan2(b[1] - a[1], b[0] - a[0]) / GRADO;
-      o.con(a[0], 0, a[1], g, () => {
-        const z = s > 0 ? .35 : -.35, W = Math.min(1.7, L * .2);
-        o.pintar(...conc).caja(W / 2, 0, z, W, H, .9).caja(L - W / 2, 0, z, W, H, .9);
-        if (L > 11) {
-          o.pintar(0xc9c2b6, TIPO.concreto, .85, 0, .10).caja(L / 2, 0, z * .3, 1.5, H + 3.4, 1.9);
-          o.pintar(...conc).caja(L / 2 - 1.5, 0, z, .8, H, .9).caja(L / 2 + 1.5, 0, z, .8, H, .9);
+    let P = aLocal(o, p);
+    if (signo(P) > 0) P = P.reverse(); // así el eje z de cada cara mira hacia afuera
+    const H = 85, B0 = 4.6, B1 = 12.4, C0 = H - 9.4, h = (C0 - B1) / 21, min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
+    const rosa = estilo(0x9a745d, TIPO.panel, .78, 0, .10, .3), aleta = estilo(0xb3aca0, TIPO.concreto, .9, 0, .10), azul = estilo(0x3a5a7c, TIPO.cortina, .05, .78, .30, .12), oscuro = estilo(0x20262b, TIPO.cortina, .1, .5, .62, .3);
+    const usa = t => { o.t = t; return o; };
+    zocalo(o, P, min, .12, 0x7d6257);
+    usa(oscuro).muros(crecer(P, -2.2), 0, B0);
+    usa(azul).muros(crecer(P, -.55), B1 - .3, H - 1, 3 / h);
+    usa(rosa).tapa(crecer(P, .1), B0 - .02, false);
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = Math.atan2(b[1] - a[1], b[0] - a[0]) / GRADO, largo = L > 9.5;
+      o.con(a[0], 0, a[1], g, q => {
+        // basamento: paneles con ventanas cuadradas hundidas
+        const nv = Math.max(2, Math.round(L / 2.5)), vanos = [];
+        for (let k = 0; k < nv; k++) vanos.push({ x: L * (k + .5) / nv, y: 4.7, w: 1.45, h: 1.55, d: .38, fondo: oscuro }); // una sola hilera, como en la foto
+        usa(rosa).con(0, B0, .10, 0, m => m.muro(L, B1 - B0, vanos));
+        o.caja(L / 2, B0 - .35, -.1, L + .1, .5, .7, false).caja(L / 2, B1 - .15, .06, L + .14, .45, .55, false);
+        // columnas del primer piso, que queda retirado
+        for (const x of [.55, L - .55]) usa(aleta).caja(x, 0, -.45, .9, B0, .9);
+        if (largo) {
+          usa(rosa);
+          for (const x of [.22, L - .22]) o.caja(x, B1, -.2, .44, H - B1, .7); // el vidrio llega casi hasta la esquina
+          // ventanas proyectantes abiertas, repartidas al azar
+          for (let f = 0; f < 21; f++) for (let k = 0; k < 6; k++) {
+            if ((f * 7 + k * 11 + i * 5) % 9 > 1) continue;
+            const x = 1.7 + (L - 3.4) * (k + .5) / 6, y = B1 + (f + .32) * h;
+            o.pintar(0x1c2f45, 0, .12, .6).cara([[x - .55, y + .8, -.5], [x + .55, y + .8, -.5], [x + .55, y + .06, -.18], [x - .55, y + .06, -.18]], 0, [0, .4, 1]);
+            o.pintar(0x10151a, 0, .9).cara([[x - .55, y + .8, -.51], [x - .55, y + .06, -.18], [x - .55, y, -.51]], 0, [-1, 0, 0]);
+          }
+        } else {
+          // chaflán: dos aletas de concreto que pasan de largo y, entre ellas, un paño rosado
+          usa(rosa).caja(L / 2, B1, -.42, 2.5, H - B1 + .6, .7).caja(.45, B1, -.16, .9, H - B1, .8).caja(L - .45, B1, -.16, .9, H - B1, .8);
+          for (const e of [-1, 1]) usa(aleta).caja(L / 2 + e * 1.35, .1, .12, .62, H + 3.2, 1.35);
+          usa(aleta).caja(L / 2, H + 2.1, .02, 3.32, 1.3, 1.15, false);
+          o.pintar(0x7f5a4d, 0, .8).caja(L / 2, B1, -.06, .14, H - B1, .06);
         }
-        // corona: dos hileras de aberturas cuadradas
-        o.pintar(...conc);
-        for (const y of [H - 7.6, H - 4.4, H - 1.2]) o.caja(L / 2, y, z * .6, L, 1.2, .8, false);
-        const n = Math.max(2, Math.round(L / 2.4));
-        for (let k = 0; k <= n; k++) o.caja(L * k / n, H - 7, z * .6, .55, 6.6, .75);
+        // coronación: hilera de ventanas cuadradas, faja de vidrio y remate macizo
+        const nc = Math.max(3, Math.round(L / 1.75));
+        usa(rosa).con(0, C0, .06, 0, m => m.muro(L, 3.2, Array.from({ length: nc }, (_, k) => ({ x: L * (k + .5) / nc, y: .9, w: 1.05, h: 1.25, d: .5, fondo: oscuro }))));
+        usa(rosa).caja(L / 2, H - 2.1, -.05, L + .1, 2.3, .8, false).caja(L / 2, H + .2, .02, L + .3, .35, 1.1, false);
       });
     });
-    o.pintar(...conc).losa(P, 6.7, 7.7, .35);
-    o.pintar(0x1d2225, 0, .7).muros(crecer(P, -1.1), H - 7.4, H);
-    o.pintar(0x8d8a83, TIPO.concreto, .9).tapa(P, H);
-    o.pintar(0xc9c2b6, TIPO.concreto, .85).prisma(crecer(P, -5), H, H + 4.2);
-    o.pintar(0xc4c7c8, 0, .5, .5).tubo([1, H + 4, 1], [1, H + 13, 1], .12, .05, 6).tubo([-3, H + 4, -1], [-3, H + 9, -1], .08, .04, 6);
-    o.pintar(0xd6281e, TIPO.luz, .5, 0, .9).caja(1, H + 13, 1, .35, .35, .35);
-  }
-  function okoTower(o, suelo) {
-    const p = [[2698.6, 1105.6], [2718.8, 1105.8], [2719.4, 1129.2], [2696.8, 1129]], y0 = suelo(2708, 1117), min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
-    o.lugar(2708.2, y0, 1117.3, 90.6);
-    const P = aLocal(o, p), h = 3.1, H = 22 * h;
-    zocalo(o, P, min, .1, 0x6f7071);
-    o.pintar(0x33454f, TIPO.cortina, .09, .6, .4, .75).muros(crecer(P, -1.3), 0, H, 3 / h);
-    o.pintar(0xe3e3de, 0, .75, 0, .04);
-    for (let i = 1; i <= 22; i++) o.losa(crecer(P, -1.3), i * h - .22, i * h + .06, i % 2 ? 1.5 : 1.15);
-    P.forEach((a, i) => { // esquinas y pantallas verticales
-      const b = P[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = Math.atan2(b[1] - a[1], b[0] - a[0]) / GRADO;
-      o.con(a[0], 0, a[1], g, () => {
-        const z = signo(P) > 0 ? .5 : -.5;
-        o.pintar(0x55585a, TIPO.panel, .7, .1).caja(L * .5, 0, z, 3.2, H + 1.4, 1);
-        o.pintar(0xe3e3de, 0, .75).caja(.35, 0, z, .7, H + 1.4, 1).caja(L * .27, 0, z, .35, H, 1).caja(L * .73, 0, z, .35, H, 1);
-        o.pintar(0x9fb4b8, 0, .12, .3); // barandas de vidrio
-        for (let k = 1; k < 22; k++) for (const c of [L * .14, L * .86]) o.caja(c, k * h + .06, -z * .3, L * .22, .95, .05);
-      });
-    });
-    o.pintar(0x8d8c88, TIPO.concreto, .9).tapa(P, H + .1).pintar(0xe3e3de, 0, .75).losa(crecer(P, -.3), H - .1, H + 1.3, .35).caja(0, H, 0, 9, 4, 7);
-  }
-  function torrePlaza(o, suelo) { // torre blanca con paños granate, según fotos de la plaza
-    const p = [[1785, 146.6], [1791.8, 147.6], [1788.4, 174], [1771.2, 171.8], [1771.4, 167.4], [1764.4, 166.4], [1766, 153.4], [1772.4, 153.4], [1773, 145.4], [1785.4, 144.2]], y0 = suelo(1777, 158), min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
-    o.lugar(1777.2, y0, 157.9, 97.2);
-    const P = aLocal(o, p), h = 3, H = 60;
-    zocalo(o, P, min, .1);
-    o.pintar(0x2c3338, TIPO.cortina, .12, .5, .6, .5).muros(crecer(P, -.6), 0, 5.8);
-    bloque(o, P, 6, H, 18, { banda: 0xe9e8e3, vuelo: .3, ante: .4, luz: .36, semilla: .8, tipoVidrio: TIPO.vivienda });
+    o.pintar(0x8d8a83, TIPO.concreto, .9).tapa(P, H + .1);
+    usa(rosa).prisma(crecer(P, -5), H, H + 3.4);
+    o.pintar(0x9da1a3, TIPO.laminaFina, .6, .3, 0, .2).caja(-2, H + 3.4, 1.5, 3.4, 1.5, 2.6);
+    o.pintar(0xc4c7c8, 0, .5, .5).tubo([1, H + 3, 1], [1, H + 12, 1], .12, .05, 6).tubo([-3, H + 3, -1], [-3, H + 8, -1], .08, .04, 6);
+    o.pintar(0xd6281e, TIPO.luz, .5, 0, .9).caja(1, H + 12, 1, .35, .35, .35);
+    // primer piso comercial sin avisos: puerta con marquesina, jardineras y parasoles
     P.forEach((a, i) => {
       const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = Math.atan2(b[1] - a[1], b[0] - a[0]) / GRADO;
-      if (L < 3) return;
+      if (L < 9.5) return;
       o.con(a[0], 0, a[1], g, () => {
-        const z = signo(P) > 0 ? .05 : -.05, n = Math.max(1, Math.round(L / 5.5));
-        for (let k = 0; k < n; k++) {
-          const x = L * (k + .5) / n;
-          o.pintar(0x7c2b30, TIPO.liso, .8, 0, .03).caja(x - .95, 6, -z * 2, 1.5, H - 6, .34 + .3);
-          o.pintar(0xe9e8e3, 0, .8, 0, .03).caja(x + .1, 6, -z * 2, .5, H - 5, .9);
+        o.pintar(0x2a2d30, 0, .5, .4).caja(L / 2, 2.75, -1.5, 3.4, .16, 1.9, false).caja(L / 2, .1, -2.12, .08, 2.6, .08);
+        for (const e of [-1, 1]) {
+          o.pintar(0x2a2d30, 0, .5, .4).caja(L / 2 + e * 1.1, .1, -2.12, .1, 2.6, .1);
+          o.pintar(0x7f5a4d, TIPO.placa, .85).caja(L / 2 + e * 3.1, .1, -.75, 2.1, .5, .55);
+          o.pintar(0x3f5a2a, TIPO.laminaFina, .8, 0, 0, .9).torno(L / 2 + e * 3.1, .52, -.75, [[.24, 0], [.36, .2], [.26, .45], [0, .55]], 8).torno(L / 2 + e * 2.5, .52, -.75, [[.2, 0], [.3, .18], [.2, .36], [0, .44]], 7).torno(L / 2 + e * 3.7, .52, -.75, [[.2, 0], [.32, .2], [.2, .42], [0, .5]], 7);
         }
-        o.pintar(0xe9e8e3, 0, .8, 0, .03).caja(.3, 0, -z * 2, .6, H + 1, .9);
       });
     });
-    o.pintar(0xe9e8e3, 0, .8).caja(3, H, 2, 8, 4.4, 7);
-    o.pintar(0xb9bcbd, 0, .5, .5);
-    for (let i = 0; i < 6; i++) o.tubo([1 + i * .9, H + 4.4, i % 2 * 3], [1 + i * .9, H + 8 + i % 3 * 1.5, i % 2 * 3], .06, .04, 5);
   }
-  function monaco(o, suelo) { // la disposición de las torres dentro de la huella es estimada
-    const p = [[2866.8, 1402.6], [2878.8, 1423.2], [2865.6, 1473.8], [2858.4, 1528.8], [2804.4, 1495.6]], y0 = suelo(2850, 1465), min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
-    o.lugar(2850, y0, 1465, 90);
-    const P = aLocal(o, p);
-    zocalo(o, P, min, .2, 0x8f8a80);
-    bloque(o, P, .2, 7.4, 2, { banda: 0xcfc9ba, vuelo: .1, ante: .5, luz: .3 });
-    o.pintar(0x5f7a48, TIPO.liso, .95).tapa(crecer(P, -3), 7.7);
-    [[2, -32, 118], [-8, 18, 32]].forEach(([x, z, g], n) => o.con(x, 7.4, z, g, () => {
-      const q = [[-13, -8], [-4, -8], [-4, -10], [4, -10], [4, -8], [13, -8], [13, 8], [4, 8], [4, 10], [-4, 10], [-4, 8], [-13, 8]], h = 2.9, H = 25 * h;
-      bloque(o, q, 0, H, 25, { banda: n ? 0xdedad0 : 0xe2dfd6, vuelo: .3, ante: .36, luz: .4, semilla: .3 + n * .3, tipoVidrio: TIPO.vivienda });
-      for (const X of [-13, 13]) o.pintar(0x96604c, TIPO.ladrillo, .9, 0, .03, .3).caja(X, 0, 0, .9, H + 1.2, 9);
-      for (const s of [-1, 1]) for (const X of [-4.2, 4.2]) o.pintar(0x96604c, TIPO.ladrillo, .9, 0, .03, .3).caja(X, 0, s * 8.7, .8, H + 1.2, 2.2);
-      o.pintar(0xd2cec3, 0, .8).caja(0, H, 0, 9, 4, 6);
-    }));
+  const okoTower = (...a) => Ciudad.grandes.okoTower(...a);
+  const torrePlaza = (...a) => Ciudad.grandes.torrePlaza(...a);
+  const monaco = (...a) => Ciudad.grandes.monaco(...a);
+  // ---------------------------------------------------------------- edificios que miran a la Plaza de Bolívar, según fotos (alturas y espaldas aproximadas)
+  // Recorre las caras de una huella: x de 0 a L sobre la cara, z hacia afuera. fn(L, i)
+  function porCaras(o, P, fn) {
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      o.con(a[0], 0, a[1], Math.atan2(b[1] - a[1], b[0] - a[0]) / GRADO, () => fn(L, i));
+    });
+  }
+  // huella en el mundo -> marco local con las caras ordenadas para que z mire hacia afuera; la cara 0 es la que da a la plaza
+  function sitio(o, suelo, p, frente) {
+    const cx = p.reduce((t, q) => t + q[0], 0) / p.length, cz = p.reduce((t, q) => t + q[1], 0) / p.length, y = Math.max(...frente.map(i => suelo(...p[i]))) + .42;
+    o.lugar(cx, y, cz, 90);
+    let P = aLocal(o, p), k = frente[0];
+    if (signo(P) > 0) { P = P.reverse(); k = P.length - 1 - frente[1]; }
+    P = P.slice(k).concat(P.slice(0, k));
+    zocalo(o, P, Math.min(...p.map(q => suelo(...q))) - y - 1.5, .02);
+    return P;
+  }
+  // culatas y espaldas sin fachada, a ras del lote
+  function costados(o, P, y0, y1, con) {
+    porCaras(o, P, (L, i) => { if (!con.includes(i)) o.cara([[0, y0, 0], [L, y0, 0], [L, y1, 0], [0, y1, 0]], 0, [0, 0, 1]); });
+  }
+  // ventana con marco: el vidrio coincide con la retícula del acabado, para que cada hoja tenga su propio cuarto
+  function ventana(o, x0, x1, y0, y1, z, hojas, marco, semilla, luz = .34) {
+    const w = x1 - x0, h = y1 - y0, k = Math.round((x0 + semilla * 50) * 1.7), piso = Math.round(y0 / 3);
+    o.pintar(0x39464d, TIPO.ventana, .12, .5, luz, .4).cara([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[k * 1.2, piso * 3 + .35], [(k + hojas) * 1.2, piso * 3 + .35], [(k + hojas) * 1.2, piso * 3 + 2.7], [k * 1.2, piso * 3 + 2.7]], [0, 0, 1]);
+    o.t = marco;
+    for (let i = 0; i <= hojas; i++) o.caja(x0 + w * i / hojas, y0, z + .03, i % hojas ? .05 : .08, h, .07);
+    for (const y of [y0, y1 - .06]) o.caja((x0 + x1) / 2, y, z + .03, w, .07, .08, false);
+    if (h > 1.7) o.caja((x0 + x1) / 2, y0 + h * .68, z + .03, w, .05, .06, false);
+  }
+  // primer piso de comercio, sin avisos: vitrinas, cortinas metálicas, entradas hundidas y toldos lisos
+  function comercio(o, L, h, n, semilla, muro, col) {
+    const a = L / n, azar = k => { const v = Math.sin(semilla * 91.7 + k * 47.3) * 43758.5; return v - Math.floor(v); };
+    const marco = estilo(0x4b4e50, 0, .45, .5);
+    for (let i = 0; i < n; i++) {
+      const x0 = i * a + .22, x1 = (i + 1) * a - .22, xm = (x0 + x1) / 2, q = azar(i), z = -.55;
+      o.t = muro;
+      o.caja(xm, h - .75, -.35, a - .4, .75, .7, false);
+      if (q < .34) { // cortina metálica cerrada
+        o.pintar([0x8b9093, 0x74797c, 0x9aa09e][Math.floor(azar(i + 9) * 3)], TIPO.corrugado, .55, .35).cara([[x0, .02, z + .25], [x1, .02, z + .25], [x1, h - .75, z + .25], [x0, h - .75, z + .25]], [[0, 0], [0, 1], [h - .75, 1], [h - .75, 0]], [0, 0, 1]); // u a lo alto: las tablillas quedan horizontales
+        o.pintar(0x55595b, 0, .5, .4).caja(xm, .02, z + .28, x1 - x0, .12, .06).caja(xm, h - 1.02, z + .34, x1 - x0, .28, .26, false);
+      } else {
+        const puerta = q > .72; // vitrina con puerta, o entrada al edificio
+        ventana(o, x0, x1, puerta ? .02 : .48, h - .78, z, Math.max(2, Math.round((x1 - x0) / 1.2)), marco, semilla + i, .8);
+        o.t = muro;
+        if (!puerta) o.caja(xm, 0, z + .1, x1 - x0, .48, .3);
+        else o.pintar(0xc9ccce, 0, .3, .7).caja(xm + .12, .95, z + .10, .03, .45, .05, false);
+        o.pintar(0x8d8a83, TIPO.placa, .85).caja(xm, 0, z + .45, x1 - x0, .05, .9);
+      }
+      if (azar(i + 21) > .55) { // toldo liso
+        const c = col[Math.floor(azar(i + 33) * col.length)];
+        o.pintar(c, TIPO.liso, .9).cara([[x0, h - .35, .02], [x1, h - .35, .02], [x1, h - .95, 1.05], [x0, h - .95, 1.05]], 0, [0, 1, .5]);
+        o.cara([[x0, h - .95, 1.05], [x1, h - .95, 1.05], [x1, h - 1.17, 1.06], [x0, h - 1.17, 1.06]], 0, [0, 0, 1]);
+      }
+      if (azar(i + 5) > .5) o.pintar(0xfff0d8, TIPO.luz, .5, 0, .45).caja(xm, h - .80, -.2, .9, .05, .12, false);
+    }
+    o.t = muro;
+    for (let i = 0; i <= n; i++) o.caja(clamp(i * a, .22, L - .22), 0, -.33, .44, h, .72);
+  }
+  const TOLDOS = [0x6c3632, 0x3a5547, 0x424f60, 0x958a72];
+
+  function manzanasPlaza(o, suelo) {
+    const usa = t => { o.t = t; return o; };
+    // edificio blanco de ventanales anchos
+    {
+      const P = sitio(o, suelo, [[1753.4, 86.8], [1754.4, 76.4], [1776.4, 78.4], [1775.4, 89]], [0, 1]), H = 23.2, bl = estilo(0xc9ccca, TIPO.liso, .8, 0, 0, .3), marco = estilo(0x9da2a4, 0, .4, .6);
+      usa(estilo(0xb5b6b1, TIPO.concreto, .92)).muros(crecer(P, -.62), 0, H).tapa(P, H);
+      costados(o, P, 3.9, H, [0]);
+      porCaras(o, P, (L, i) => {
+        if (i) return;
+        comercio(o, L, 3.9, 3, 1.3, bl, TOLDOS);
+        for (let f = 0; f < 6; f++) {
+          const y = 3.9 + f * 3.2;
+          usa(bl).caja(L / 2, y, .08, L, 1.02, .5, false).caja(L / 2, y + 2.9, .08, L, .3, .5, false);
+          for (const x of [.3, L / 2, L - .3]) usa(bl).caja(x, y + 1, .08, x === L / 2 ? .42 : .6, 1.95, .5);
+          for (const [a, b] of [[.6, L / 2 - .21], [L / 2 + .21, L - .6]]) ventana(o, a, b, y + 1.02, y + 2.9, -.05, 4, marco, 3 + f + a, .3);
+          o.pintar(0x8f9492, 0, .8).caja(L / 2, y + .98, .345, L, .035, .03, false);
+        }
+        // remate en curva hacia el patio de atrás
+        usa(bl).trama([0, 1, 2, 3, 4, 5].map(k => { const c = k / 5 * Math.PI / 2, z = .3 - Math.sin(c) * 5.5, y = H + .2 + (1 - Math.cos(c)) * 1.9; return [[0, H - .2, z], [L, H - .2, z], [L, y, z], [0, y, z]]; }), true);
+      });
+      equipos(o, 4, 0, H, [[0, 0, 3, 2.2, 3.2], [4.5, 1.5, 1.2, 1.1, 1.2]]);
+    }
+    // edificio gris de antepechos corridos y ventanas en faja
+    {
+      const P = sitio(o, suelo, [[1752.4, 97.2], [1753.4, 87.2], [1775, 89.4], [1774, 99.2]], [0, 1]), H = 31.2, gr = estilo(0xa5a7a3, TIPO.concreto, .88, 0, 0, .4), marco = estilo(0x6d7072, 0, .5, .4);
+      usa(estilo(0x9b9c97, TIPO.concreto, .92)).muros(crecer(P, -.62), 0, H).tapa(P, H);
+      costados(o, P, 0, H + 1.4, [0]);
+      porCaras(o, P, (L, i) => {
+        if (i) return;
+        comercio(o, L, 3.9, 3, 4.1, gr, TOLDOS);
+        for (let f = 0; f < 9; f++) {
+          const y = 3.9 + f * 3.03;
+          usa(gr).caja(L / 2, y, .42, L, 1.28, .22, false).caja(L / 2, y - .02, .1, L, .16, .7, false);
+          ventana(o, .35, L - .35, y + 1.05, y + 2.86, -.18, 8, marco, 11 + f, .34);
+        }
+        for (const x of [.17, L - .17]) usa(gr).caja(x, 3.9, .12, .34, H - 3.9 + 1.4, .82);
+        usa(gr).caja(L / 2, H, .42, L, 1.5, .22, false).caja(L / 2, H + 1.4, .2, L, .12, .7, false);
+      });
+      usa(gr).caja(5, H, 0, 4.4, 3.2, 4);
+    }
+    // edificio crema de pilastras y ventanas de hojas menudas
+    {
+      const P = sitio(o, suelo, [[1779.6, 125], [1749.8, 122], [1752.4, 97.6], [1782, 100.4]], [1, 2]), H = 21.4, B = 5.2, cr = estilo(0xb0a380, TIPO.liso, .9, 0, 0, .6), pil = estilo(0xa09372, TIPO.concreto, .92, 0, 0, .2), marco = estilo(0x6f6a5c, 0, .6, .3);
+      usa(estilo(0xa39c88, TIPO.concreto, .92)).muros(crecer(P, -.62), 0, H).tapa(P, H);
+      costados(o, P, 0, H, [0, 3]);
+      porCaras(o, P, (L, i) => {
+        if (i !== 0 && i !== 3) return;
+        const n = Math.round(L / 3.05), a = L / n, h = (H - B) / 4;
+        comercio(o, L, 3.7, Math.round(L / 4.1), 7.7 + i, estilo(0x6b6557, TIPO.concreto, .9), TOLDOS);
+        usa(cr).caja(L / 2, 3.7, .1, L, .5, 1.1, false);
+        for (let k = 0; k < n; k++) ventana(o, k * a + .2, (k + 1) * a - .2, 4.2, B + .1, -.2, 3, marco, 40 + k, .3);
+        for (let f = 0; f < 4; f++) {
+          const y = B + f * h;
+          usa(cr).caja(L / 2, y, .10, L, 1.18, .34, false).caja(L / 2, y + 1.16, .16, L, .09, .52, false).caja(L / 2, y + h - .3, .08, L, .3, .3, false);
+          for (let k = 0; k < n; k++) {
+            const x0 = k * a + .18, x1 = (k + 1) * a - .18;
+            ventana(o, x0, x1, y + 1.24, y + h - .28, -.08, 4, marco, 50 + k * 3 + f * 17, .3);
+            if ((k * 5 + f * 7) % 6 === 0) { // una hoja abierta
+              const xa = x0 + (x1 - x0) * .25;
+              o.t = marco;
+              o.con(xa, y + 1.26, 0, -58, q => q.caja(.3, 0, 0, .58, h - 1.6, .04, false));
+            }
+            if ((k * 3 + f * 11) % 13 === 5) o.pintar(0xc4c7c5, 0, .6, .2).caja((x0 + x1) / 2, y + .35, .48, .78, .55, .34, false).pintar(0x3a3d3f, 0, .7).torno((x0 + x1) / 2 - .1, y + .62, .655, [[.2, 0], [.2, .01]], 8); // aire acondicionado
+          }
+        }
+        for (let k = 0; k <= n; k++) usa(pil).caja(clamp(k * a, .16, L - .16), 3.9, .2, .32, H - 3.9 + .75, .62);
+        usa(cr).caja(L / 2, H - .05, .1, L, .35, .5, false);
+      });
+      o.pintar(0x8d877a, TIPO.placa, .95).caja(3, H, 0, 5, 2.4, 6);
+    }
+    // hotel de piedra y ventanas en damero, con terraza cubierta
+    {
+      const P = sitio(o, suelo, [[1717, 21.2], [1721, -5], [1749.6, -.6], [1745.6, 25.6]], [3, 0]), B = 7.4, h = 3.15, H = B + 7 * h, bl = estilo(0xd0cfca, TIPO.liso, .85, 0, 0, .3), marco = estilo(0x2f3335, 0, .5, .4);
+      usa(estilo(0xb9b6ad, TIPO.liso, .9, 0, 0, .7)).muros(crecer(P, -.62), 0, H).tapa(P, H);
+      costados(o, P, 0, H + 1, [0, 1, 3]);
+      porCaras(o, P, (L, i) => {
+        if (i === 2) return;
+        comercio(o, L, 3.9, Math.round(L / 4.6), 12.9 + i, estilo(0x3b3431, TIPO.liso, .8), [0x7c2230]);
+        usa(estilo(0x2f2a28, TIPO.liso, .8)).caja(L / 2, 6.4, -.1, L, 1, .8, false);
+        const nv = Math.round(L / 3.4);
+        for (let k = 0; k < nv; k++) ventana(o, L * k / nv + .2, L * (k + 1) / nv - .2, 4.3, 6.4, -.25, 3, marco, 70 + k, .6);
+        o.pintar(0x84202f, TIPO.liso, .7).caja(L / 2, 3.95, .35, L + .3, .32, 1.1, false).caja(L / 2, 7.05, .25, L + .3, .30, .9, false); // fajas rojas lisas
+        const n = Math.round(L / 1.55), a = L / n;
+        for (let f = 0; f < 7; f++) for (let k = 0; k < n; k++) {
+          const y = B + f * h, x0 = k * a, vano = ((k + f * 2) >> 1) % 2 === 0;
+          if (vano) {
+            ventana(o, x0 + .08, x0 + a - .08, y + .55, y + 2.55, -.05, 1, marco, 90 + k + f * 31, .36);
+            usa(bl).caja(x0 + a / 2, y, .08, a, .55, .3, false).caja(x0 + a / 2, y + 2.55, .08, a, .6, .3, false);
+          } else o.pintar([0xb3a68a, 0xbfb59c, 0xa89b80][(k * 7 + f * 3) % 3], TIPO.placa, .8, 0, 0, .2 + (k % 5) * .1).caja(x0 + a / 2, y + .12, .12, a - .04, h - .16, .34, false);
+        }
+        usa(bl).caja(L / 2, H - .1, .16, L + .5, .55, .9, false).caja(.5, B, .25, 1, H - B + 4.1, .9).caja(.28, 0, .1, .56, B, .8);
+        // baranda de vidrio y cubierta de la terraza
+        o.pintar(0xa9bcc0, 0, .08, .35).caja(L / 2 + .4, H + .45, .35, L - 1.2, 1.05, .04);
+        o.pintar(0x4a332c, 0, .8).caja(L / 2 + .2, H + 3.7, -1.2, L - .4, .3, 4.6, false).caja(L / 2 + .2, H + 3.45, 1, L - .4, .3, .25, false);
+        for (let k = 1; k < 7; k++) o.caja(L * k / 6 - .3, H, -.2, .16, 3.7, .16);
+        ventana(o, 1.2, L - .4, H + .1, H + 3.6, -3.2, Math.round(L / 1.6), marco, 130 + i, .7);
+      });
+      usa(bl).caja(0, H, 0, 16, 3.6, 12);
+    }
+    // torre de vidrio con borde blanco y ventanas proyectantes, sobre un basamento de arcos
+    {
+      const P = sitio(o, suelo, [[1717, 21.2], [1702, 19.2], [1705.2, -3], [1720.4, -.8]], [0, 1]), B = 8.6, H = 58, bl = estilo(0xd6d6d2, TIPO.liso, .82, 0, 0, .3), vid = estilo(0x3d5254, TIPO.cortina, .06, .7, .20, .75), oscuro = estilo(0x23292c, TIPO.cortina, .1, .5, .6, .4);
+      usa(vid).muros(crecer(P, -.2), B, H, 3 / 3.3).tapa(P, H);
+      porCaras(o, P, (L, i) => {
+        const n = Math.max(2, Math.round(L / 4.6)), a = L / n;
+        usa(bl).muro(L, B, Array.from({ length: n }, (_, k) => ({ x: a * (k + .5), y: .02, w: a - 1.3, h: 6.6, arco: 1, d: .9, fondo: oscuro, aro: estilo(0xb9b8b2, TIPO.liso, .85), anchoAro: .22 })));
+        o.caja(L / 2, B - .3, .15, L + .3, .5, .9, false).caja(L / 2, .02, .06, L, .6, .14);
+        usa(bl).caja(i === 1 || i === 3 ? .5 : L - .9, B, .05, i === 1 || i === 3 ? 1 : 1.8, H - B + 1.6, .8).caja(L / 2, H - .2, .05, L, 1.8, .7, false);
+        // hojas abiertas que reflejan el cielo
+        for (let f = 0; f < 14; f++) for (let k = 0; k < 5; k++) if ((f * 5 + k * 7 + i * 3) % 6 === 0) {
+          const x = 1.2 + (L - 3.6) * (k + .5) / 5, y = B + (f + .30) * 3.5;
+          o.pintar(0xb9c7cc, 0, .08, .6).cara([[x - .55, y + 1.1, -.14], [x + .55, y + 1.1, -.14], [x + .55, y, .28], [x - .55, y, .28]], 0, [0, .3, 1]);
+          o.pintar(0x14181a, 0, .9).cara([[x - .55, y + 1.1, -.16], [x - .55, y, .28], [x - .55, y, -.16]], 0, [-1, 0, 0]);
+        }
+      });
+      usa(bl).caja(0, H, 0, 8, 3.4, 8);
+      o.pintar(0xc4c7c8, 0, .5, .5).tubo([2, H + 3.4, 1], [2, H + 11, 1], .1, .05, 6);
+    }
   }
 
   // ---------------------------------------------------------------- terminal, iglesias y centros comerciales
-  function terminal(o, suelo) {
-    const p = [[1890.2, 1392.8], [1897.8, 1414.6], [1914.4, 1425.6], [1913.6, 1429.8], [1869.6, 1444.2], [1859, 1459.4], [1864, 1521], [1847.4, 1522.2], [1832, 1513.2], [1810, 1514.8], [1800.8, 1423.8]], y0 = suelo(1850, 1440);
-    const min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
-    o.lugar(1845, y0, 1460, 84.3);
-    const P = aLocal(o, p);
-    zocalo(o, P, min, .15);
-    bloque(o, P, .15, 8.4, 2, { banda: 0xd3cdbf, tipoBanda: TIPO.panel, vuelo: .5, ante: .3, luz: .55, cubierta: 0x9a9b98 });
-    // lucernarios corridos y andenes cubiertos hacia el patio de buses
-    for (let i = 0; i < 4; i++) o.pintar(0xb4b7b6, TIPO.corrugado, .6, .25).con(-30 + i * 14, 8.6, 14, 90, () => o.dosAguas(-24, 24, -4.5, 4.5, 0, 1.7, .3, .2));
-    o.pintar(0xc2c5c4, TIPO.corrugado, .6, .25).caja(26, 5.2, 36, 12, .4, 60, false);
-    o.pintar(0x8b8f91, 0, .6, .3);
-    for (let i = 0; i < 9; i++) o.caja(30, suelo(...o.mundo(30, 8 + i * 7)) - y0 - 1, 8 + i * 7, .4, 6.4 - (suelo(...o.mundo(30, 8 + i * 7)) - y0), .4);
-  }
-  function naveIglesia(o, L, W, h, cumbre, muro, trazo) { // nave con contrafuertes y ventanas ojivales; x: 0 (fachada) a -L
-    for (const s of [-1, 1]) {
-      const a = s < 0 ? [0, -W / 2] : [-L, W / 2], b = s < 0 ? [-L, -W / 2] : [0, W / 2];
-      const n = Math.floor(L / 5.6);
-      o.t = muro;
-      o.muroEntre(a, b, 0, h, l => Array.from({ length: n }, (_, i) => ({ x: l / n * (i + .5), y: 2.6, w: 1.4, h: h * .52, arco: 1, d: .35, fondo: estilo(0x33424a, TIPO.vitral, .2, .35, .3), aro: trazo, anchoAro: .2 })));
-      o.t = trazo;
-      for (let i = 0; i <= n; i++) o.caja(-L * i / n, -4, s * (W / 2 + .35), .7, h + 3.2, .9);
-      o.caja(-L / 2, h - .35, s * W / 2, L, .5, .7, false);
-    }
-    o.t = muro;
-    o.cara([[-L, -4, -W / 2], [-L, -4, W / 2], [-L, h, W / 2], [-L, h, -W / 2]], 0, [-1, 0, 0]);
-    o.cara([[-L, h, -W / 2], [-L, h, W / 2], [-L, h + cumbre, 0]], 0, [-1, 0, 0]);
-    o.muros(rect(-L, 0, -W / 2 - .02, W / 2 + .02), -5, .1);
-    o.pintar(0x8f5b46, TIPO.teja, .9).dosAguas(-L, -.4, -W / 2, W / 2, h, cumbre, .6);
-  }
-  function aguja(o, x, y, z, r, h, color, ganchos) {
-    o.pintar(color, TIPO.lamina, .7, .1).torno(x, y, z, [[r, 0], [r * .62, h * .36], [.12, h]], 8, false, 22.5);
-    if (ganchos) for (let i = 0; i < 8; i++) for (let j = 1; j < 9; j++) { const a = (22.5 + i * 45) * GRADO, t = j / 10, q = t < .36 ? r * (1 - t / .36 * .38) : r * .62 * (1 - (t - .36) / .64) + .1; o.caja(x + Math.cos(a) * (q + .08), y + h * t, z + Math.sin(a) * (q + .08), .22, .3, .22); }
-    o.cruz(x, y + h - .1, z, r * .9, 90);
-  }
-  function claret(o, suelo) { // neogótica: fachada al parque (sur), torre a un costado
-    const y0 = suelo(1231, -30);
-    o.lugar(1231.6, y0, -31.2, 185.7);
-    const muro = estilo(0xe8d9a8, 0, .85, 0, .18), piedra = estilo(0xa9a596, 0, .85, 0, .1), vit = estilo(0x33424a, TIPO.vitral, .2, .35, .35), W = 20.2;
-    naveIglesia(o, 53, W, 10.5, 6.2, muro, piedra);
-    // fachada: piñón con portal, rosetón y cruz
-    o.con(0, 0, W / 2, -90, () => {
-      const N = 14, X = 0;
-      o.t = muro;
-      o.muro(W, 10.5, [
-        { x: X + N / 2, y: .3, w: 3, h: 5.4, arco: 1, d: .9, fondo: estilo(0x4a3022, 0, .7), aro: piedra, anchoAro: .5 },
-        { x: X + N / 2, y: 8, w: 2.6, oculo: 1, d: .4, fondo: vit, aro: piedra, anchoAro: .35 },
-        { x: 2.4, y: 1.4, w: 1.3, h: 4.6, arco: 1, d: .4, fondo: vit, aro: piedra, anchoAro: .25 }, { x: N - 2.4, y: 1.4, w: 1.3, h: 4.6, arco: 1, d: .4, fondo: vit, aro: piedra, anchoAro: .25 }]);
-      o.cara([[0, 10.5, 0], [N, 10.5, 0], [N / 2, 18.6, 0]], 0, [0, 0, 1]);
-      o.cara([[0, 10.5, -.6], [N, 10.5, -.6], [N / 2, 18.6, -.6]], 0, [0, 0, -1]);
-      o.t = piedra;
-      o.viga([-.3, 10.4, 0], [N / 2, 18.9, 0], .9, .5).viga([N + .3, 10.4, 0], [N / 2, 18.9, 0], .9, .5).cruz(N / 2, 18.9, 0, 2.6);
-      // torre: base cuadrada con lancetas pareadas, cuerpo octogonal con reloj y aguja con frondas
-      const tx = 17, a = 3.1, est = [[-4, 9], [9, 16.5]];
-      for (const [b, t] of est) for (let k = 0; k < 4; k++) o.con(tx, b, -a + .6, k * 90, () => o.con(-a, 0, a, 0, () => {
-        o.t = muro;
-        o.muro(a * 2, t - b, b < 0 ? [] : [-1, 1].map(e => ({ x: a + e * .95, y: 1.4, w: 1.05, h: 4.6, arco: 1, d: .45, fondo: estilo(0x1d1f20, 0, .9), aro: piedra, anchoAro: .18 })));
-      }));
-      o.t = piedra;
-      const R = rect(tx - a, tx + a, -2 * a + .6, .6), cz = -a + .6;
-      for (const y of [.2, 8.7, 16.2]) o.losa(R, y, y + .6, .35);
-      o.tapa(R, 16.8);
-      octogono((o.t = muro, o), tx, 16.8, cz, 2.6, 7.2, i => i % 2 ? [{ x: 1.08, y: 1.2, w: .8, h: 4, arco: 1, d: .4, fondo: estilo(0x1d1f20, 0, .9) }] : []);
-      for (let i = 0; i < 8; i += 2) { const g = i * 45 * GRADO; o.pintar(0xf0eee2, 0, .5, 0, .9).tubo([tx + Math.cos(g) * 2.6, 21, cz + Math.sin(g) * 2.6], [tx + Math.cos(g) * 2.72, 21, cz + Math.sin(g) * 2.72], .85, .85, 20, true); }
-      o.t = piedra;
-      o.losa(octo(tx, cz, 2.6), 24, 24.7, .45).tapa(octo(tx, cz, 3), 24.7);
-      for (let i = 0; i < 8; i++) { const g = (22.5 + i * 45) * GRADO; o.torno(tx + Math.cos(g) * 2.95, 24.4, cz + Math.sin(g) * 2.95, [[.25, 0], [.22, 1.2], [0, 2.3]], 6, false); }
-      aguja(o, tx, 24.7, cz, 2.35, 12.5, 0x9b9788, true);
-    });
-    // domo gris del crucero
-    o.t = muro;
-    octogono(o, -41, 14, 0, 4.4, 4.6, (i, w) => [{ x: w / 2, y: .9, w: 1.2, h: 2.8, arco: 1, d: .3, fondo: vit }]);
-    o.t = piedra;
-    o.losa(octo(-41, 0, 4.4), 18.4, 18.9, .35);
-    domoNervado(o, -41, 18.9, 0, 4.6, 3.8, 8, 0x8f9596, (r, y) => o.pintar(0x8f9596, 0, .6, .3).torno(-41, y - .2, 0, [[.7, 0], [.7, 1.4], [.1, 2.3]], 8).cruz(-41, y + 2, 0, 1.4, 90));
-  }
-  function sanJose(o, suelo, conAguja) { // solo se conocen la huella y que tenía una aguja central; el resto es una aproximación
-    const y0 = suelo(2006, 612);
-    o.lugar(2004.6, y0, 609.6, 286.3);
-    const muro = estilo(0xddd5c4, 0, .85, 0, .1), piedra = estilo(0xb7b0a2, 0, .85, 0, .06), W = 22;
-    naveIglesia(o, 50, W, 9.5, 6, muro, piedra);
-    o.con(0, 0, W / 2, -90, () => {
-      o.t = muro;
-      o.muro(W, 11.5, [
-        { x: W / 2, y: .3, w: 3.2, h: 5.6, arco: 1, d: .9, fondo: estilo(0x4a3022, 0, .7), aro: piedra, anchoAro: .5 },
-        { x: 4, y: .3, w: 2, h: 4, arco: 1, d: .7, fondo: estilo(0x4a3022, 0, .7), aro: piedra, anchoAro: .35 }, { x: W - 4, y: .3, w: 2, h: 4, arco: 1, d: .7, fondo: estilo(0x4a3022, 0, .7), aro: piedra, anchoAro: .35 }]);
-      o.t = piedra;
-      o.caja(W / 2, 11.2, -.2, W + .4, .7, 1, false);
-      const a = 3, cx = W / 2, cz = -a + .5;
-      for (let k = 0; k < 4; k++) o.con(cx, 8, cz, k * 90, () => o.con(-a, 0, a, 0, () => { o.t = muro; o.muro(a * 2, 10, [{ x: a, y: 5, w: 1.5, h: 3.8, arco: 1, d: .5, fondo: estilo(0x1d1f20, 0, .9), aro: piedra, anchoAro: .22 }]); }));
-      o.t = piedra;
-      const R = rect(cx - a, cx + a, cz - a, cz + a);
-      o.losa(R, 17.6, 18.4, .4).tapa(R, 18.3);
-      if (conAguja) aguja(o, cx, 18.3, cz, 3, 14, 0x7d8184, false);
-      else { // muñón roto
-        const s = y => octo(cx, cz, 2.9 - y * .16).map((p, i) => [p[0], 18.3 + y * (.5 + rnd(i * 3.7) * .9), p[1]]);
-        o.pintar(0x7d8184, TIPO.lamina, .75, .1).trama([octo(cx, cz, 2.77).map(p => [p[0], 18.3, p[1]]), s(1.8)]);
-        o.pintar(0x5b4a3a, 0, .95);
-        for (let i = 0; i < 9; i++) { const g = i * 40 * GRADO, r = 1.2 + rnd(i) * 1.2; o.viga([cx + Math.cos(g) * r, 18.4, cz + Math.sin(g) * r], [cx + Math.cos(g + 1) * r * .7, 19 + rnd(i * 2) * 1.4, cz + Math.sin(g + 1) * r * .7], .16, .16); }
-      }
-    });
-  }
-  function centroVictoria(o, suelo) {
-    const A = [[2011.4, 340.4], [2013.8, 319], [2073, 325.8], [2070.6, 346.8]], B = [[2013.6, 318.8], [2016.6, 301], [2054.4, 305], [2055, 299.8], [2065.8, 301], [2065.2, 306.4], [2075.4, 307.4], [2073.4, 324]], y0 = suelo(2012, 325);
-    o.lugar(2042, y0, 323, 96.5);
-    const a = aLocal(o, A), b = aLocal(o, B), m = q => Math.min(...q.map(r => suelo(...r))) - y0 - 1.5;
-    zocalo(o, a, m(A), .1); zocalo(o, b, m(B), .1);
-    bloque(o, a, 0, 19, 5, { banda: 0xedefef, tipoBanda: TIPO.panel, vuelo: .5, ante: .34, luz: .6 });
-    bloque(o, b, 0, 17, 5, { banda: 0x8a8d8a, tipoBanda: TIPO.panel, vuelo: .2, ante: .42, luz: .5 });
-    o.pintar(0xa93430, TIPO.panel, .7).losa(b, 17, 18.4, .35);
-    o.pintar(0x2c4fa0, 0, .7).losa(a, 4.1, 4.5, 2.1);
-    // claraboya en bóveda y marco blanco
-    o.pintar(0x7fa3b5, TIPO.cortina, .1, .5, .7, .9).manto((u, v) => [-22 + u * 44, 19.3 + Math.sin(v * Math.PI) * 3.2, 9 + Math.cos(v * Math.PI) * 5.5], 22, 12, 44, 15);
-    const xs = a.map(p => p[0]), X0 = Math.min(...xs) + 1;
-    o.pintar(0xedefef, TIPO.panel, .7).caja(X0, 0, 10, 1.4, 22, 20).caja(X0 + 5, 20.6, 10, 11, 1.4, 20, false);
-  }
-  function parqueArboleda(o, suelo) { // volumen y pisos según OpenStreetMap; fachada aproximada
-    const p = [[2925.6, 761], [2926.2, 756.2], [2944, 758], [2943, 769], [2946.2, 797.2], [2946.4, 838], [2948.8, 872.4], [2945.6, 897.6], [2944.2, 909.8], [2938.6, 919.4], [2924.2, 917.6], [2925.8, 908], [2910.2, 906.2], [2909, 916], [2876.4, 912], [2882.4, 834.8], [2880.8, 803.8], [2870.2, 794.4], [2845.2, 792], [2848, 766], [2853.2, 753.4]], y0 = suelo(2880, 800);
-    o.lugar(2910, y0, 836, 90);
-    const P = aLocal(o, p), min = Math.min(...p.map(q => suelo(...q))) - y0 - 1.5;
-    zocalo(o, P, min, .1, 0x8f8c84);
-    o.pintar(0x3d5158, TIPO.cortina, .1, .55, .6, .85).muros(crecer(P, -.6), 0, 20.5, .75);
-    o.pintar(0xdcd7ca, TIPO.panel, .75, 0, .05).losa(P, 5, 7.6, .3).losa(P, 11.6, 19, .3).losa(P, 19, 21.6, .05);
-    o.pintar(0x8f7a5e, TIPO.panel, .8).losa(P, 8.4, 8.8, 1.1);
-    o.pintar(0x9b9a95, TIPO.concreto, .9).tapa(P, 20.6);
-    for (const [x, z, a, f] of [[4, -30, 12, 34], [2, 30, 14, 44]]) {
-      o.pintar(0x8fb0b8, TIPO.cortina, .1, .5, .75, .9).con(x, 20.6, z, 90, () => o.manto((u, v) => [(u - .5) * f, Math.sin(v * Math.PI) * 3, Math.cos(v * Math.PI) * a / 2], 20, 10, f, a * 1.3));
-      o.pintar(0xdcd7ca, 0, .8).losa(rect(x - a / 2, x + a / 2, z - f / 2, z + f / 2), 20.6, 21.4, .4);
-    }
-    equipos(o, 0, 0, 20.7, [[22, -50, 7, 2.4, 5], [-20, 50, 8, 2.4, 5], [24, 14, 5, 2, 9], [-14, 0, 4, 1.6, 4], [25, 52, 6, 2, 5]]);
-  }
-  function unicentro(o, suelo, poli) { // altura y cubierta aproximadas
-    const y0 = suelo(-3490, 690);
-    o.lugar(-3486.4, y0, 669.6, 69.3);
-    const P = aLocal(o, poli), min = Math.min(...poli.map(q => suelo(...q))) - y0 - 1.5;
-    zocalo(o, P, min, .1, 0xa09d94);
-    o.pintar(0x33454f, TIPO.cortina, .1, .5, .7, .7).muros(crecer(P, -.4), 0, 12.4, .75);
-    o.pintar(0xe2ddd1, TIPO.panel, .75, 0, .05).losa(P, 4.6, 12.8, .25);
-    o.pintar(0xb5603f, TIPO.panel, .8).losa(P, 12.8, 13.8, .4);
-    o.pintar(0xa3a29d, TIPO.corrugado, .75, .15).tapa(P, 12.6);
-    const dentro = (x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-    for (let x = -180; x < 180; x += 13) { // claraboya central por tramos
-      let s = 0, k = 0;
-      for (let z = -70; z <= 70; z += 4) if (dentro(x + 6, z)) { s += z; k++; }
-      if (k < 7) continue;
-      const z = s / k;
-      o.pintar(0x8fb0b8, TIPO.cortina, .1, .5, .8, .9).manto((u, v) => [x + u * 12.6, 13.2 + Math.sin(v * Math.PI) * 2.8, z + Math.cos(v * Math.PI) * 5], 6, 10, 12.6, 14);
-      if (rnd(x) > .3) equipos(o, x, z, 12.7, [[4, 14, 4, 1.8, 3], [2, -15, 5, 1.6, 3]].filter(e => dentro(x + e[0], z + e[1])));
-    }
-  }
+  const terminal = (...a) => Ciudad.grandes.terminal(...a);
+  const centroVictoria = (...a) => Ciudad.grandes.centroVictoria(...a);
+  const parqueArboleda = (...a) => Ciudad.grandes.parqueArboleda(...a);
+  const unicentro = (...a) => Ciudad.grandes.unicentro(...a);
 
   // ---------------------------------------------------------------- parque El Lago y monumentos menores
-  function parqueLago(o, suelo) {
-    const C = [1236, 23], R = 28;
-    let Y = -1e9;
-    for (let i = 0; i < 24; i++) for (const r of [8, 18, R + 1]) Y = Math.max(Y, suelo(C[0] + Math.cos(i * .2618) * r, C[1] + Math.sin(i * .2618) * r));
-    Y += .1;
-    o.lugar(C[0], Y, C[1], 96);
-    const min = i => { const w = o.mundo(Math.cos(i) * (R + 6), Math.sin(i) * (R + 6)); return suelo(...w) - Y - .6; };
-    const n = 72, P = (r, a, y) => [Math.cos(a) * r, y, Math.sin(a) * r], paso = Math.PI * 2 / n;
-    const aro = (r0, r1, y0, y1) => { for (let i = 0; i < n; i++) o.cara([P(r0, i * paso, y0), P(r0, (i + 1) * paso, y0), P(r1, (i + 1) * paso, y1), P(r1, i * paso, y1)], 0, r0 === r1 ? 0 : [0, 1, 0]); };
-    o.pintar(0xa89d8d, TIPO.adoquin, .85); aro(R, R + 6, .18, .18);
-    o.pintar(0x9a978f, TIPO.placa, .85);
-    for (let i = 0; i < n; i++) o.cara([P(R + 6, i * paso, min(i * paso)), P(R + 6, (i + 1) * paso, min((i + 1) * paso)), P(R + 6, (i + 1) * paso, .18), P(R + 6, i * paso, .18)], 0);
-    // fondo del estanque en sectores de color
-    for (let i = 0; i < n; i++) {
-      const a = (i + .5) * 360 / n, e = Math.min(Math.abs(a % 180 - 0), Math.abs(a % 180 - 180)), claro = e < 24;
-      for (const [r0, r1, k] of [[5.8, 13, claro ? 0x9c9458 : 0x86503c], [13, 20, claro ? 0x9c9458 : Math.abs(e - 58) < 24 ? 0x86503c : 0x46584f], [20, R - .5, claro ? 0x9c9458 : 0x46584f]]) {
-        o.pintar(k, TIPO.estanque, .06, .02);
-        o.cara([P(r0, i * paso, .02), P(r0, (i + 1) * paso, .02), P(r1, (i + 1) * paso, .02), P(r1, i * paso, .02)], 0, [0, 1, 0]);
-      }
-    }
-    o.pintar(0xc9c5b8, TIPO.placa, .8);
-    aro(R - .6, R - .6, 0, .5); aro(R - .6, R, .5, .5); aro(R, R, .5, .1);
-    // isla y pasarela de piedra
-    o.torno(0, -1, 0, [[6, 0], [6, 1.35]], 40).pintar(0xcfc8b8, TIPO.adoquin, .85).torno(0, .35, 0, [[6, 0], [0, 0.001]], 40);
-    o.pintar(0xc9c5b8, TIPO.placa, .8);
-    for (let i = 0; i < 40; i++) { const a = i * 9, b = a + 9, f = Math.min(Math.abs(a % 180), 180 - a % 180) > 14; if (f) o.viga(P(5.8, a * GRADO, .65), P(5.8, b * GRADO, .65), .35, .6); }
-    for (const s of [-1, 1]) { o.caja(s * 17, -.6, 0, 22.4, .92, 2.6); for (const z of [-1.4, 1.4]) o.viga([s * 5.8, .55, z], [s * 28.4, .5, z], .35, .5); }
-    o.pintar(0xd9d6cc, 0, .8);
-    for (let i = 0; i < 44; i++) { const a = i / 44 * Math.PI * 2, r = i % 2 ? 24 : 17; if (Math.abs(Math.sin(a)) > .12) o.torno(Math.cos(a) * r, 0, Math.sin(a) * r, [[.38, 0], [.38, .28], [.2, .38], [0, .38]], 10); }
-    // pérgolas blancas en arco
-    o.pintar(0xe6e4dd, 0, .75, 0, .05);
-    for (const c of [90, 270]) for (let i = 0; i <= 26; i++) {
-      const a = (c - 45 + i * 90 / 26) * GRADO, b = (c - 45 + (i + 1) * 90 / 26) * GRADO;
-      o.viga(P(R + 2.2, a, 3.05), P(R + 5.4, a, 3.05), .12, .18);
-      if (i % 4 === 0) for (const r of [R + 2.7, R + 4.9]) o.caja(...P(r, a, .1), .28, 2.8, .28);
-      if (i < 26) for (const r of [R + 2.7, R + 4.9]) o.viga(P(r, a, 2.9), P(r, b, 2.9), .16, .22);
-    }
-  }
-  // figura humana horizontal de bronce: x hacia la cabeza
-  const cuerpoHorizontal = brazoArriba => [
-    { k: .12, p: [
-      eli([-.35, 0, 0], [.34, .2, .24]), cap([-.2, .02, 0], [.55, .1, 0], .17, .2), eli([.62, .13, 0], [.32, .2, .3]),
-      cap([-.4, -.02, .13], [-1.15, .06, .17], .17, .115), cap([-1.15, .06, .17], [-1.1, -.42, .16], .11, .075), cap([-1.1, -.42, .16], [-.98, -.62, .16], .06, .045),
-      cap([-.4, -.04, -.13], [-1.05, -.2, -.17], .17, .115), cap([-1.05, -.2, -.17], [-1.75, -.36, -.16], .11, .06), cap([-1.75, -.36, -.16], [-1.95, -.42, -.16], .055, .035),
-      cap([.75, .18, -.27], [1.45, .12, -.34], .11, .085), cap([1.45, .12, -.34], [2.1, .16, -.36], .08, .055), eli([2.22, .17, -.36], [.13, .04, .07]),
-      ...(brazoArriba
-        ? [cap([.72, .2, .27], [.8, .85, .3], .11, .085), cap([.8, .85, .3], [.76, 1.45, .28], .08, .055), eli([.76, 1.58, .28], [.07, .13, .05])]
-        : [cap([.75, .18, .27], [1.45, .2, .36], .11, .085), cap([1.45, .2, .36], [2.1, .28, .38], .08, .055), eli([2.22, .3, .38], [.13, .04, .07])]),
-      cap([.88, .2, 0], [1.05, .28, 0], .1, .09), eli([1.16, .36, 0], [.19, .16, .14])] },
-    { k: .05, p: Array.from({ length: 9 }, (_, i) => { const a = i * .7; return cap([.55 + Math.cos(a) * .18, .3, Math.sin(a) * .2], [.45 + Math.cos(a) * .36, .5 + Math.sin(i * 2.1) * .06, Math.sin(a) * .34], .07, .03); }) }
-  ];
-  const escalar = (g, e) => g.map(x => ({ k: x.k * e, p: x.p.map(p => p.r ? eli(p.c.map(t => t * e), p.r.map(t => t * e)) : cap(p.a.map(t => t * e), p.b.map(t => t * e), p.ra * e, p.rb * e)) }));
-  function fundadores(o, suelo) {
-    const y0 = suelo(2249.4, 732);
-    o.lugar(2249.4, y0, 732, 100);
-    o.pintar(0xb0aca2, TIPO.adoquin, .9).caja(0, -1.6, 0, 9, 1.75, 8);
-    const c = [0xa29e94, TIPO.concreto, .92, 0, .22];
-    o.pintar(...c).caja(0, .1, 0, 1.7, 1.45, 1.5).trama([[1.5, 2.15], [2.45, 2.5]].map(([y, a]) => [[-a, y, -.8], [a, y, -.8], [a, y, .8], [-a, y, .8]]), true);
-    for (const s of [-1, 1]) o.trama([[1.5, 2.0, 2.7, .9], [2.6, 2.35, 3.0, .85], [4.75, 2.9, 3.2, .5]].map(([y, a, b, w]) => [[s * a, y, -w], [s * b, y, -w], [s * b, y, w], [s * a, y, w]]), true);
-    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) o.viga([s * (2.75 + i * .07), 1.9 + i * .5, -.6 + (i % 2) * .5], [s * (2.85 + i * .07), 2.3 + i * .5, .1 + (i % 2) * .5], .16, .12); // relieves
-    o.trama([[2.4, .34], [5.65, .24]].map(([y, r]) => anillo(0, 0, r, 6).map(p => [p[0], y, p[1]])), true);
-    o.pintar(0x3e3a35, 0, .42, .75, .2);
-    o.con(0, 5.85, 0, 0, () => ponerEscultura(o, esculpir(escalar(cuerpoHorizontal(true), 1.12), .055, [-2.5, -1, -.9], [2.8, 2.2, .9])));
-  }
-  function prometeo(o, suelo) {
-    const y0 = suelo(2431.2, 2197.8);
-    o.lugar(2431.2, y0, 2197.8, 60);
-    o.pintar(0xb0aca2, TIPO.placa, .9).torno(0, -1.5, 0, [[2.6, 0], [2.6, 1.7], [0, 1.7]], 24, false);
-    o.pintar(0xa29e94, TIPO.concreto, .92, 0, .22).caja(0, .1, 0, .8, 3.23, .8);
-    o.pintar(0x3e3a35, 0, .42, .75, .2).con(-.2, 3.55, 0, 0, () => ponerEscultura(o, esculpir(escalar(cuerpoHorizontal(false), 1), .05, [-2.2, -.9, -.8], [2.6, .9, .8])));
-    for (const s of [-1, 1]) o.con(2.15, 3.85, s * .37, 0, () => { for (let i = 0; i < 5; i++) o.pintar(0x8a7a44, 0, .35, .8).tubo([0, 0, 0], [Math.sin(i * 1.2566) * .3, Math.cos(i * 1.2566) * .3, 0], .08, .005, 5); });
-  }
-  function viajero(o, suelo) { // silueta de lámina: 12 m de alto y 10 m de ancho
-    const y0 = suelo(-2746, 200.5);
-    o.lugar(-2746, y0, 200.5, 72);
-    o.pintar(0xa7a49b, TIPO.concreto, .9).caja(0, -2, 0, 9, 2.5, 2.4);
-    const pieza = (color, q, g = .4) => {
-      for (let r = 0; r < 2; r++) q = q.flatMap((a, i) => { // redondea los vértices de la silueta
-        const b = q[(i + 1) % q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(.3, .32 / L);
-        return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], [b[0] + (a[0] - b[0]) * t, b[1] + (a[1] - b[1]) * t]];
-      });
-      const s = signo(q), V = q.map(p => new THREE.Vector2(...p));
-      o.pintar(color, 0, .55, .2, .16);
-      for (const z of [-g, g]) { const k = q.map(p => o.vert([p[0], p[1] + .5, z], [0, 0, Math.sign(z)], p[0], 0)); for (const t of THREE.ShapeUtils.triangulateShape(V, [])) o.tri(k[t[0]], k[t[1]], k[t[2]]); }
-      q.forEach((a, i) => { const b = q[(i + 1) % q.length]; o.cara([[a[0], a[1] + .5, -g], [b[0], b[1] + .5, -g], [b[0], b[1] + .5, g], [a[0], a[1] + .5, g]], 0, [(b[1] - a[1]) * s, -(b[0] - a[0]) * s, 0]); });
-    };
-    const N = 0x1c1c1c, B = 0xededed;
-    pieza(N, [[-1.3, 9.1], [1.0, 9.3], [1.7, 8.6], [1.5, 5.4], [-1.0, 5.1], [-1.8, 7.6]]);                // saco
-    pieza(N, [[-1.0, 5.2], [.7, 5.4], [-.6, 3.2], [-3.2, 1.5], [-3.8, 2.2], [-1.9, 3.7]]);              // pierna trasera
-    pieza(N, [[.1, 5.3], [1.5, 5.5], [2.9, 3.2], [3.2, .7], [2.3, .6], [1.8, 2.9]]);                    // pierna delantera
-    pieza(N, [[1.2, 9.1], [1.7, 8.5], [3.2, 7.4], [4.8, 8.2], [4.6, 8.9], [3.1, 8.4]]);                 // brazo adelante
-    pieza(N, [[-1.3, 9.0], [-1.7, 8.1], [-3.2, 6.7], [-3.3, 5.5], [-3.9, 5.6], [-3.9, 7.0]]);           // brazo atrás
-    pieza(0x6b4632, [[-4.9, 5.4], [-2.6, 5.5], [-2.5, 3.8], [-4.8, 3.7]], .5);                          // maletín
-    pieza(B, [[2.2, .75], [4.2, .5], [4.1, 0], [2.2, 0]]);
-    pieza(B, [[-3.3, 1.6], [-3.9, 2.3], [-5, 1.4], [-4.5, .8]]);
-    pieza(0xd9b492, [[-.4, 9.2], [-.6, 10.4], [.1, 10.9], [1.2, 10.7], [1.3, 9.9], [.8, 9.2]]);
-    pieza(B, [[-.35, 9.35], [.75, 9.35], [.4, 7.9]], .46);
-    pieza(0x2e8b57, [[.12, 9.25], [.5, 9.25], [.72, 7.4], [.42, 6.9], [.1, 7.5]], .5);
-    pieza(0xe0772a, [[-1.3, 10.5], [2.0, 10.75], [2.0, 11.05], [-1.3, 10.8]], .5);
-    pieza(B, [[-.6, 10.85], [1.3, 11], [1.1, 12], [-.4, 11.9]], .44);
-  }
-  function rebeca(o, suelo) {
-    const y0 = suelo(3222.2, 766.6);
-    o.lugar(3222.2, y0, 766.6, 0);
-    o.pintar(0xa8a59b, TIPO.placa, .9).torno(0, -1.5, 0, [[1.8, 0], [1.8, 1.65], [0, 1.65]], 24, false).caja(0, .1, 0, 1.0, .6, .8);
-    const p = [eli([0, .28, 0], [.24, .2, .2]), cap([0, .35, 0], [.06, .75, 0], .15, .15), eli([.07, .78, 0], [.14, .12, .2]), cap([.1, .9, 0], [.13, .98, 0], .055, .05), eli([.16, 1.08, 0], [.1, .12, .09]),
-      cap([.02, .24, .1], [.42, .16, .12], .12, .08), cap([.42, .14, .12], [.02, .06, .13], .08, .045), cap([.02, .24, -.1], [.38, .42, -.13], .12, .08), cap([.38, .42, -.13], [.36, .05, -.13], .075, .045),
-      cap([.08, .84, .17], [.26, .6, .24], .055, .045), cap([.26, .6, .24], [.42, .55, .06], .042, .035), cap([.08, .84, -.17], [.3, .66, -.2], .055, .045), cap([.3, .66, -.2], [.42, .62, -.04], .042, .035), eli([.48, .55, 0], [.13, .17, .13])];
-    o.pintar(0xcfcabd, 0, .85, 0, .2).con(-.12, .72, 0, 0, () => ponerEscultura(o, esculpir([{ k: .06, p }], .028, [-.4, -.1, -.4], [.8, 1.35, .45])));
-  }
-  function palindromo(o, suelo) {
-    o.lugar(2220.9, suelo(2220.9, 2854.4), 2854.4, 30);
-    o.pintar(0xa7a49b, TIPO.concreto, .9).caja(0, -1.5, 0, 4.2, 1.7, 2.6);
-    for (const [g, x] of [[0, -.9], [60, 0], [-55, .9]]) o.con(x, .2, 0, g, () => { for (let i = 0; i < 16; i++) o.pintar(i % 2 ? 0x1c1c1c : 0xededed, 0, .5, .2, .12).caja(0, i * .25, 0, 1.27, .25, .06, false); });
-  }
+  // sus modelos están en js/parques.js
+  const [parqueLago, fundadores, prometeo, viajero, rebeca, palindromo] = ['lago', 'fundadores', 'prometeo', 'viajero', 'rebeca', 'palindromo'].map(n => (o, suelo) => Ciudad.parques[n](o, suelo));
 
   // obras de restauración: andamio y cerramiento. Ubicación ilustrativa.
-  function obrasCatedral(o, suelo, y0) {
-    const andamio = (x0, x1, z, s, h, base) => {
-      o.pintar(0xb9b2a4, 0, .5, .5);
-      const n = Math.round((x1 - x0) / 2.5);
-      for (let i = 0; i <= n; i++) for (const d of [0, 1.1]) o.tubo([x0 + i * 2.5, base, z + s * d], [x0 + i * 2.5, h + 1, z + s * d], .05, .05, 5);
-      for (let y = 2; y <= h; y += 2) {
-        for (const d of [0, 1.1]) for (const e of [0, 1]) o.viga([x0, y + e, z + s * d], [x0 + n * 2.5, y + e, z + s * d], .05, .05);
-        o.pintar(0x9b7b52, 0, .9).caja(x0 + n * 1.25, y - .06, z + s * .55, n * 2.5, .06, 1.05, false).pintar(0xb9b2a4, 0, .5, .5);
+  // Andamio tubular de marcos: parales con placa de apoyo, largueros, barandas, rodapié, diagonales, tablones y malla de protección por tramos
+  function andamio(o, x0, x1, z, s, h, pie) {
+    const n = Math.round((x1 - x0) / 2.4), L = (x1 - x0) / n, AN = 1.05, tubo = () => o.pintar(0x8f9294, 0, .42, .65), Z = d => z + s * AN * d;
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + i * L;
+      for (const d of [0, 1]) {
+        const y = pie(x, Z(d));
+        tubo().tubo([x, y, Z(d)], [x, h + 1.15, Z(d)], .032, .032, 6);
+        o.pintar(0x8a6a45, 0, .95).caja(x, y - .1, Z(d), .34, .15, .30);
       }
-      for (let i = 0; i < n; i += 2) o.viga([x0 + i * 2.5, 0, z + s * 1.15], [x0 + i * 2.5 + 2.5, 4, z + s * 1.15], .05, .05);
-      o.pintar(0x5f8f78, 0, .95);
-      for (let i = 0; i < n; i += 3) o.cara([[x0 + i * 2.5, 2, z + s * 1.2], [x0 + i * 2.5 + 5, 2, z + s * 1.2], [x0 + i * 2.5 + 5, h, z + s * 1.2], [x0 + i * 2.5, h, z + s * 1.2]], 0, [0, 0, s]);
-    };
-    andamio(-52, -9, -16.4, -1, 12, -7);
-    andamio(-52, -9, 16.4, 1, 12, -7);
-    // cubierta provisional en un tramo del techo
-    o.pintar(0xc3c8c6, TIPO.corrugado, .6, .2);
-    for (const s of [-1, 1]) o.cara([[-46, 18.45, s * 7.1], [-22, 18.45, s * 7.1], [-22, 21.95, 0], [-46, 21.95, 0]], [[0, 0], [24, 0], [24, 8], [0, 8]], [0, 1, s * .4]);
-    for (let i = 0; i < 13; i++) {
-      const z = -15 + i * 2.5, y = suelo(...o.mundo(5.2, z)) - y0;
-      o.pintar(0x3f7a62, 0, .9).caja(5.2, y, z, .06, 2.1, 2.44).pintar(0x8a7a60, 0, .9).caja(5.2, y, z - 1.25, .1, 2.3, .1);
+      tubo();
+      for (let y = 2; y <= h; y += 2) o.tubo([x, y - .08, Z(-.05)], [x, y - .08, Z(1.1)], .028, .028, 5).tubo([x, y - 1.05, Z(0)], [x, y - .1, Z(.5)], .02, .02, 4);
+    }
+    for (let y = 2; y <= h; y += 2) {
+      const largo = n * L, xm = (x0 + x1) / 2;
+      tubo();
+      for (const d of [0, 1]) o.tubo([x0 - .15, y - .02, Z(d)], [x1 + .15, y - .02, Z(d)], .028, .028, 5);
+      for (const e of [.5, 1.0]) o.tubo([x0 - .1, y + e, Z(1)], [x1 + .1, y + e, Z(1)], .024, .024, 5);
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { // tablones, alguno corrido
+        const azar = ((i * 7 + k * 5 + y * 3) % 11) / 11;
+        o.pintar([0xa88758, 0x94764c, 0xb39364][(i + k + y) % 3], 0, .92).caja(x0 + (i + .5) * L + (azar - .5) * .3, y + .01, Z(.18 + k * .30), L + .18, .045, .27, false);
+      }
+      o.pintar(0xa07f4f, 0, .92).caja(xm, y + .05, Z(1.02), largo, .15, .03, false);
+      for (let i = (y >> 1) % 2; i < n; i += 2) tubo().tubo([x0 + i * L, y - 2 + (y > 2 ? 0 : .3), Z(1.04)], [x0 + (i + 1) * L, y - .1, Z(1.04)], .02, .02, 4);
+      const e = (y * 3) % n; // escalera de mano entre plataformas
+      o.pintar(0xc0a13a, 0, .6, .3);
+      for (const q of [0, .36]) o.viga([x0 + (e + .25) * L, y - 2 + .05, Z(.30) + q * s], [x0 + (e + .62) * L, y + .7, Z(.30) + q * s], .05, .05);
+      for (let k = 1; k < 9; k++) o.caja(x0 + (e + .25 + .37 * k / 9) * L, y - 1.95 + 2.65 * k / 9, Z(.30) + .18 * s, .03, .03, .36, false);
+    }
+    // malla verde, amarrada a los parales y con pliegues; faltan paños para dejar ver la obra
+    for (let i = 0; i < n; i += 2) for (let k = 0; k < 3; k++) {
+      const y0 = 2 + k * h / 3.1, y1 = Math.min(h + .9, y0 + h / 3.1);
+      if ((i * 5 + k * 7) % 9 < 3) continue;
+      o.pintar([0x3a6350, 0x426d58, 0x33594a][(i + k) % 3], TIPO.liso, .95).manto((u, v) => {
+        const x = x0 + (i + u * 2) * L, c = Math.abs(Math.sin(u * Math.PI * 2)), y = y1 + (y0 - y1) * v;
+        return [Math.min(x, x1), y - .10 * c * (1 - v), Z(1.06) + s * (.10 * c * Math.sin(v * 5 + i) + .035 * Math.sin(u * 23 + v * 6 + k))];
+      }, 12, 6);
+    }
+  }
+  function obrasCatedral(o, suelo, y0) {
+    const pie = (x, z) => suelo(...o.mundo(x, z)) - y0 + .32;
+    for (const s of [-1, 1]) andamio(o, -52, -9, s * 15.15, s, 12, pie);
+    // cubierta provisional en un tramo del techo, con listones que la sujetan
+    o.pintar(0xa9afae, TIPO.corrugado, .6, .2);
+    for (const s of [-1, 1]) {
+      o.pintar(0xa9afae, TIPO.corrugado, .6, .2).cara([[-46, 18.45, s * 7.1], [-22, 18.45, s * 7.1], [-22, 21.95, 0], [-46, 21.95, 0]], [[0, 0], [24, 0], [24, 8], [0, 8]], [0, 1, s * .4]);
+      o.pintar(0x8a6a45, 0, .95);
+      for (const t of [.15, .5, .85]) o.viga([-46, 18.5 + 3.5 * t, s * 7.1 * (1 - t)], [-22, 18.5 + 3.5 * t, s * 7.1 * (1 - t)], .09, .06);
+    }
+    // cerramiento de obra frente al atrio: lámina verde sobre parales, con la puerta abierta frente al portal
+    for (let i = 0; i <= 13; i++) {
+      const z = -15 + i * 2.5, y = suelo(...o.mundo(5.6, z)) - y0 + .3, puerta = i === 6;
+      o.pintar(0x7f6a4c, 0, .9).caja(5.56, y - .2, z - 1.25, .09, 2.45, .09);
+      if (i === 13) break;
+      o.pintar(puerta ? 0x4b7463 : 0x3a5f51, TIPO.corrugado, .8, .1);
+      if (puerta) o.caja(5.47, y + .06, z - 2.42, .05, 2.0, 2.30); // la hoja queda plegada contra la lámina: atravesada, atajaba a quien salía del atrio
+      else o.caja(5.6, y, z, .05, 2.1, 2.42).pintar(0x7f6a4c, 0, .9).caja(5.55, y + 1.85, z, .05, .08, 2.5, false);
     }
   }
 
   const F_OSM = { nombre: 'OpenStreetMap', url: 'https://www.openstreetmap.org/copyright' };
+  const F_FOTOS = { nombre: 'Wikimedia Commons, fotos de referencia', url: 'https://commons.wikimedia.org/wiki/Category:Pereira' };
   const F_ARTE = { nombre: 'Arte Público Pereira, inventario municipal, 2021', url: 'https://aeromate.gov.co/wp-content/uploads/2022/05/Arte-Publico-Pereira-PDF-2021.pdf' };
   // fuentes de las medidas y fechas del texto, cuando la fuente principal es la nota del sismo
   const FUENTE_TEXTO = {
     'Catedral de Nuestra Señora de la Pobreza': [{ nombre: 'Tesis sobre la catedral, Universidad Nacional de Colombia, 2025', url: 'https://bffrepositorio.unal.edu.co/server/api/core/bitstreams/cbb52ac8-66d6-4c94-b0fa-ce987e909ea9/content' }],
     'Bolívar Desnudo': [F_ARTE],
     'Viaducto César Gaviria Trujillo': [{ nombre: 'Wikipedia, César Gaviria Trujillo Viaduct', url: 'https://en.wikipedia.org/wiki/C%C3%A9sar_Gaviria_Trujillo_Viaduct' }],
+    ...Object.fromEntries(['Alcaldía de Pereira', 'Gobernación de Risaralda', 'Centro Cultural Lucy Tejada', 'Iglesia de Nuestra Señora de la Valvanera', 'Megabús'].map(n => [n, [F_FOTOS]])),
     'Megacable': [{ nombre: 'POMA', url: 'https://poma.net/en/work/megacable-pereira' }, { nombre: 'Wikipedia, Megacable (Pereira)', url: 'https://es.wikipedia.org/wiki/Megacable_(Pereira)' }],
     'Estadio Hernán Ramírez Villegas': [{ nombre: 'Wikipedia, Estadio Hernán Ramírez Villegas', url: 'https://en.wikipedia.org/wiki/Estadio_Hern%C3%A1n_Ram%C3%ADrez_Villegas' }],
     'Aeropuerto Internacional Matecaña': [{ nombre: 'El Tiempo, nueva terminal del aeropuerto', url: 'https://www.eltiempo.com/colombia/otras-ciudades/el-aeropuerto-matecana-de-pereira-estrena-obras-536124' }]
   };
+  // nombres largos que se abrevian en las etiquetas del mapa
+  const CORTOS = { 'Iglesia de Nuestra Señora de la Valvanera': 'Iglesia La Valvanera', 'Antigua Estación del Ferrocarril': 'Antigua Estación', 'Obelisco del Parque Olaya Herrera': 'Obelisco' };
   // nombre, x, z, altura de la etiqueta sobre el suelo, texto, estado tras el sismo, fuente, vista, aproximado
   const FICHAS = [
-    ['Catedral de Nuestra Señora de la Pobreza', 1614, 36, 50, 'Fachada de ladrillo y torre central con relojes, reconstruida entre 1906 y 1917. La linterna llega a 46 m.', 'Sigue en pie, con daños severos y obras de restauración. El andamio del modelo es ilustrativo.', { nombre: 'ACI Prensa / EWTN, 18 dic 2026', url: 'https://www.ewtnnews.com/es/mundo/america/restauracion-catedrales-basilicas-terremoto-colombia' }, [1650, 40, 105, 82, 15], false],
-    ['Plaza de Bolívar', 1703, 75, 10, 'Centro cívico de Pereira, con piso de adoquín rojo y bandas grises.', 'No se encontró la fecha exacta de reapertura.', { nombre: 'La Patria, 22 dic 2026', url: 'https://www.lapatria.com/eje-cafetero/hasta-aqui-pudimos-solos-damnificados-del-terremoto-en-pereira-instalaron-un-sos-en-la' }, [1705, 78, 100, 110, 38], false],
-    ['Bolívar Desnudo', 1719.6, 81.1, 14, 'Bronce de Rodrigo Arenas Betancourt: 9 m de alto sobre una base de 2 m. La orientación del modelo es estimada.', 'Sigue en su lugar. No se encontró una evaluación técnica de la obra.', { nombre: 'EFE en Infobae, 11 ago 2026', url: 'https://www.infobae.com/america/agencias/2026/08/11/pereira-vive-entre-la-busqueda-de-desaparecidos-y-la-zozobra-un-dia-despues-del-terremoto/' }, [1719.6, 81, 27, 330, 6], false],
-    ['Viaducto César Gaviria Trujillo', 2636, -257, 62, 'Puente atirantado de 1997 entre Pereira y Dosquebradas. Tramo central de 211 m y 72 tirantes. La posición de los pilonos es estimada.', 'No se encontró un reporte oficial sobre su estado después del sismo.', { nombre: 'Wikipedia, César Gaviria Trujillo Viaduct', url: 'https://en.wikipedia.org/wiki/C%C3%A9sar_Gaviria_Trujillo_Viaduct' }, [2640, -262, 330, 300, 9], false],
-    ['Megacable', 2628, 1664, 22, 'Cable aéreo de 3,4 km y cuatro estaciones, en servicio desde 2021. La altura de cada pilona es estimada.', 'Volvió a operar el 24 de agosto. Megabús descartó daño estructural.', { nombre: 'Alcaldía de Pereira, 13 oct 2026', url: 'https://www.pereira.gov.co/publicaciones/11392/megabus-presento-balance-de-gestion-y-avances-en-la-recuperacion-de-los-sistemas-de-transporte-tras-el-sismo-del-10-de-agosto/' }, [2628, 1664, 130, 320, 18], false],
-    ['Edificio Invico', 2181, 726, 54, 'Torre de 15 pisos en la avenida Circunvalar, inaugurada en 1973.', 'Las columnas del piso 12 fallaron. Fue implosionado el 29 de noviembre. El lote se muestra de forma ilustrativa.', { nombre: 'El Tiempo, 29 nov 2026', url: 'https://www.eltiempo.com/colombia/otras-ciudades/invico-el-edificio-que-marco-la-historia-de-pereira-y-que-tuvo-que-ser-demolido-tras-el-terremoto-por-que-no-pudo-salvarse-3605359' }, [2180, 727, 120, 300, 36], false],
-    ['Alcaldía de Pereira', 1786, 57, 40, 'Palacio Municipal, en la carrera 7 con calle 19. Alturas y pisos estimados.', 'Quedó en pie, pero fue evacuado. En noviembre seguía desocupado.', { nombre: 'Minuto60, 17 nov 2026', url: 'https://www.minuto60.com/colombia/pereira-denuncian-posibles-pliegos-amarrados-contrato-millonario/19071' }, [1776, 58, 105, 262, 20], true],
-    ['Gobernación de Risaralda', 1728, 672, 27, 'Palacio Departamental, de concreto a la vista. Altura estimada por número de pisos.', 'Desocupado por daños graves. Un primer estudio apunta a demoler el bloque de seis pisos.', { nombre: 'Alerta (RCN), 24 nov 2026', url: 'https://www.alerta.com.co/actualidad-nacional/edificio-gobernacion-risaralda-debera-ser-demolido-terremoto-255414' }, [1728, 662, 125, 330, 22], true],
-    ['Palacio de Justicia', -360, -168, 24, 'Bloque de ladrillo y bandas de concreto entre las carreras 7 y 8. Altura estimada.', 'Uso restringido. Cayó parte del enchape de ladrillo; en el modelo, los sitios exactos son ilustrativos.', { nombre: 'Rama Judicial, sismo del 10 ago 2026', url: 'https://www.ramajudicial.gov.co/web/direccion-seccional-de-administracion-judicial-de-pereira/sismo-10-08-2026' }, [-358, -170, 95, 170, 18], true],
-    ['Centro Cultural Lucy Tejada', 1963, 307, 28, 'Gran marco de paneles claros con ventanal, junto a Ciudad Victoria. Altura y ubicación de las fachadas estimadas.', 'Estaba en evaluación, según Bonart.', { nombre: 'Bonart, 2026', url: 'https://www.bonart.cat/en/n/47111/the-earthquake-shakes-colombia39s-cultural-heritage-and-leaves-emblematic-spaces-in-pereira-in-ruins' }, [1963, 300, 115, 24, 16], true],
-    ['Teatro Santiago Londoño', 1768, 541, 26, 'Teatro municipal, dentro del complejo Fiducentro. Huella real; volumen y fachada aproximados.', 'Sufrió daños graves. La Patria informó que será demolido; Telecafé, que su destino seguía pendiente.', { nombre: 'La Patria, 13 nov 2026', url: 'https://www.lapatria.com/eje-cafetero/entre-lagrimas-y-flores-pereira-despide-al-teatro-santiago-londono-y-al-mural-metafora' }, [1758, 546, 125, 150, 26], true],
-    ['Estadio Hernán Ramírez Villegas', -4675, 1143, 30, 'Estadio de la Villa Olímpica, inaugurado en 1971. Cubierta trazada con OpenStreetMap; graderías aproximadas.', 'Muros, vidrios y zonas internas con daños. Cerrado durante todo 2026.', { nombre: 'Infobae, 17 sep 2026', url: 'https://www.infobae.com/colombia/deportes/2026/09/17/deportivo-pereira-en-crisis-economica-y-sin-estadio-el-hernan-ramirez-villegas-seguira-cerrado-hasta-2027/' }, [-4675, 1140, 300, 330, 27], false],
-    ['Obelisco de la Villa Olímpica', -4713.8, 963.3, 39, 'Aguja estriada de 35 m con remate rojo.', '', F_OSM, [-4714, 964, 90, 330, 8], false],
-    ['Aeropuerto Internacional Matecaña', -3103, -39, 24, 'Terminal abierta en 2020, con cubierta curva y pista de unos 2 km. Altura estimada. Los aviones son simulados.', 'Tres personas murieron al caer el cielo raso. En diciembre operaba el 100 % de los vuelos, con obras pendientes.', { nombre: 'Ciudad Región, 25 dic 2026', url: 'https://ciudadregion.com/regiones/risaralda/pereira/aeropuerto-matecana-pereira-185000-viajeros-diciembre' }, [-3095, -10, 210, 18, 16], false],
-    ['Terminal de Transportes', 1855, 1458, 15, 'Terminal de buses, de dos niveles. Huella real; fachada y cubierta aproximadas.', 'Un informe de agosto la reportó cerrada. No se encontró su estado posterior.', { nombre: 'Asocapitales, informe del sismo', url: 'https://www.asocapitales.co/sites/default/files/2026-08/informe-sismo-11-30.pdf' }, [1850, 1455, 190, 60, 28], true],
-    ['Edificio Diario del Otún', 1692, 286, 92, 'Torre octogonal de 23 pisos y 85 m, con pilastras rosadas y vidrio azul.', '', F_OSM, [1692, 286, 300, 35, 16], false],
-    ['OKO Tower', 2708, 1117, 74, 'Torre de 22 pisos. Fachada aproximada.', '', F_OSM, [2708, 1117, 260, 115, 15], true],
-    ['Mónaco', 2850, 1465, 88, 'Conjunto residencial de 27 pisos. La distribución de las torres y la fachada son aproximadas.', '', F_OSM, [2850, 1465, 210, 50, 14], true],
-    ['Iglesia San José', 2026, 616, 34, 'Iglesia de la carrera 13. Huella real; el resto del volumen es aproximado.', 'Afectación severa: la aguja central se desprendió durante el sismo.', { nombre: 'El Universo, daños en Pereira', url: 'https://www.eluniverso.com/noticias/internacional/estos-son-los-danos-en-pereira-por-terremoto-nota/' }, [2020, 614, 95, 292, 16], true],
-    ['Iglesia del Claret', 1234, -56, 40, 'Templo neogótico con torre lateral, reloj y aguja, frente al parque El Lago. Alturas estimadas.', '', F_OSM, [1234, -44, 85, 0, 16], false],
-    ['Parque El Lago Uribe Uribe', 1236, 23, 8, 'Estanque circular de colores con isla central y pérgolas. Medidas estimadas en fotos.', '', { nombre: 'Wikimedia Commons, fotos de referencia', url: 'https://commons.wikimedia.org/wiki/Category:Pereira' }, [1236, 23, 95, 10, 36], true],
-    ['Monumento a los Fundadores', 2249.4, 732, 11, 'Obra de 1969 en la avenida Circunvalar: 7 m de alto, alas de concreto y una figura de bronce.', '', F_ARTE, [2249.4, 732, 25, 325, 14], false],
-    ['Prometeo', 2431.2, 2197.8, 8, 'Figura horizontal de 4,2 m sobre una columna tallada, en la Universidad Tecnológica de Pereira.', '', F_ARTE, [2431.2, 2197.8, 17, 285, 8], false],
-    ['El Viajero', -2746, 200.5, 16, 'Silueta de lámina de un viajero con maletín, de unos 12 m de alto.', '', F_ARTE, [-2746, 200.5, 32, 340, 7], false],
-    ['La Rebeca', 3222.2, 766.6, 5, 'Aguadora arrodillada, en cemento, de 1,85 m con su base.', '', F_ARTE, [3222.2, 766.6, 11, 85, 10], false],
-    ['Palíndromo', 2220.9, 2854.4, 7, 'Tres planos de acero pintado con franjas blancas y negras, de 4 m de alto.', '', F_ARTE, [2220.9, 2854.4, 25, 0, 10], false],
-    ['Ciudad Victoria', 2042, 323, 26, 'Centro comercial de cinco pisos junto a la plaza cívica. Fachada aproximada.', '', F_OSM, [2042, 323, 115, 312, 22], true],
-    ['Parque Arboleda', 2910, 836, 28, 'Centro comercial de cinco pisos en la avenida Circunvalar. Fachada aproximada.', '', F_OSM, [2905, 836, 210, 300, 26], true],
-    ['Unicentro', -3486, 670, 20, 'Centro comercial de la avenida 30 de Agosto. Altura y fachada aproximadas.', '', F_OSM, [-3486, 670, 330, 340, 30], true]
+    ['Catedral de Nuestra Señora de la Pobreza', 1614, 36, 50, 'Fachada de ladrillo y torre central con relojes, reconstruida entre 1906 y 1917. La linterna llega a 46 m.', 'Sigue en pie, con daños severos y obras de restauración. El andamio del modelo es ilustrativo.', { nombre: 'ACI Prensa / EWTN, 18 dic 2026', url: 'https://www.ewtnnews.com/es/mundo/america/restauracion-catedrales-basilicas-terremoto-colombia' }, [1640, 40, 112, 88, 12], false],
+    ['Plaza de Bolívar', 1703, 75, 10, 'Centro cívico de Pereira, con piso de ladrillo, bandas grises, mangos y palmas. Las gradas, los faroles, las bancas y el sitio de cada árbol son aproximados, según fotos.', 'No se encontró la fecha exacta de reapertura.', { nombre: 'La Patria, 22 dic 2026', url: 'https://www.lapatria.com/eje-cafetero/hasta-aqui-pudimos-solos-damnificados-del-terremoto-en-pereira-instalaron-un-sos-en-la' }, [1705, 78, 100, 110, 38], false],
+    ['Bolívar Desnudo', 1719.6, 81.1, 14, 'Bronce de Rodrigo Arenas Betancourt, de unos 9 m de alto. Se modeló a partir de fotos: las formas, la base y la orientación son aproximadas.', 'Sigue en su lugar. No se encontró una evaluación técnica de la obra.', { nombre: 'EFE en Infobae, 11 ago 2026', url: 'https://www.infobae.com/america/agencias/2026/08/11/pereira-vive-entre-la-busqueda-de-desaparecidos-y-la-zozobra-un-dia-despues-del-terremoto/' }, [1719.6, 81, 27, 300, 7], false],
+    ['Viaducto César Gaviria Trujillo', 2636, -257, 62, 'Puente atirantado de 1997 entre Pereira y Dosquebradas. Tramo central de 211 m y 72 tirantes. La posición de los pilonos y los detalles de barandas, amortiguadores y juntas son aproximados.', 'No se encontró un reporte oficial sobre su estado después del sismo.', { nombre: 'Wikipedia, César Gaviria Trujillo Viaduct', url: 'https://en.wikipedia.org/wiki/C%C3%A9sar_Gaviria_Trujillo_Viaduct' }, [2636, -257, 260, 250, 4], false],
+    ['Megacable', 2628, 1664, 22, 'Cable aéreo de 3,4 km y cuatro estaciones, en servicio desde 2021. La altura de cada pilona, el interior de las estaciones y sus plazoletas son aproximados.', 'Volvió a operar el 24 de agosto. Megabús descartó daño estructural.', { nombre: 'Alcaldía de Pereira, 13 oct 2026', url: 'https://www.pereira.gov.co/publicaciones/11392/megabus-presento-balance-de-gestion-y-avances-en-la-recuperacion-de-los-sistemas-de-transporte-tras-el-sismo-del-10-de-agosto/' }, [2628, 1664, 130, 320, 18], false],
+    ['Edificio Invico', 2181, 726, 54, 'Torre de 15 pisos en la avenida Circunvalar, inaugurada en 1973.', 'Las columnas del piso 12 fallaron. Fue implosionado el 29 de noviembre. El lote se muestra de forma ilustrativa.', { nombre: 'El Tiempo, 29 nov 2026', url: 'https://www.eltiempo.com/colombia/otras-ciudades/invico-el-edificio-que-marco-la-historia-de-pereira-y-que-tuvo-que-ser-demolido-tras-el-terremoto-por-que-no-pudo-salvarse-3605359' }, [2181, 727, 105, 250, 42], false],
+    ['Alcaldía de Pereira', 1786, 57, 38, 'Palacio Municipal, en la carrera 7 con calle 19. Los balcones corridos y las columnas de la entrada siguen fotografías; alturas y pisos son estimados.', 'Quedó en pie, pero fue evacuado. En noviembre seguía desocupado.', { nombre: 'Minuto60, 17 nov 2026', url: 'https://www.minuto60.com/colombia/pereira-denuncian-posibles-pliegos-amarrados-contrato-millonario/19071' }, [1778, 57, 98, 282, 18], true],
+    ['Gobernación de Risaralda', 1728, 672, 25, 'Palacio Departamental, de concreto a la vista, con una gran cornisa de aletas y una explanada en gradas. Alturas estimadas en fotografías.', 'Desocupado por daños graves. Un primer estudio apunta a demoler el bloque de seis pisos.', { nombre: 'Alerta (RCN), 24 nov 2026', url: 'https://www.alerta.com.co/actualidad-nacional/edificio-gobernacion-risaralda-debera-ser-demolido-terremoto-255414' }, [1722, 652, 92, 250, 18], true],
+    ['Palacio de Justicia', -318, -162, 25, 'Bloque de ladrillo y bandas de concreto entre las carreras 7 y 8. La portada se ubicó sobre la calle 41 por su dirección; alturas y costados son estimados.', 'Uso restringido. Cayó parte del enchape de ladrillo. En la portada, el modelo sigue las fotografías; en lo demás es ilustrativo.', { nombre: 'Rama Judicial, sismo del 10 ago 2026', url: 'https://www.ramajudicial.gov.co/web/direccion-seccional-de-administracion-judicial-de-pereira/sismo-10-08-2026' }, [-312, -163, 95, 72, 16], true],
+    ['Centro Cultural Lucy Tejada', 1963, 307, 26, 'Gran marco inclinado de paneles claros con ventanal, junto a Ciudad Victoria. Las alturas, la plazoleta y el cuerpo bajo del museo son estimados.', 'Estaba en evaluación, según Bonart.', { nombre: 'Bonart, 2026', url: 'https://www.bonart.cat/en/n/47111/the-earthquake-shakes-colombia39s-cultural-heritage-and-leaves-emblematic-spaces-in-pereira-in-ruins' }, [1963, 300, 115, 24, 16], true],
+    ['Teatro Santiago Londoño', 1768, 541, 24, 'Teatro municipal, dentro del complejo Fiducentro. Huella real. No se encontraron fotografías de la fachada: el volumen curvo y las aletas son supuestos.', 'Sufrió daños graves. La Patria informó que será demolido; Telecafé, que su destino seguía pendiente.', { nombre: 'La Patria, 13 nov 2026', url: 'https://www.lapatria.com/eje-cafetero/entre-lagrimas-y-flores-pereira-despide-al-teatro-santiago-londono-y-al-mural-metafora' }, [1764, 540, 100, 128, 19], true],
+    ['Estadio Hernán Ramírez Villegas', -4675, 1143, 30, 'Estadio de la Villa Olímpica, inaugurado en 1971. Cubierta trazada con OpenStreetMap; graderías, rampas, taquillas y altura de las torres de luces aproximadas.', 'Muros, vidrios y zonas internas con daños. Cerrado durante todo 2026.', { nombre: 'Infobae, 17 sep 2026', url: 'https://www.infobae.com/colombia/deportes/2026/09/17/deportivo-pereira-en-crisis-economica-y-sin-estadio-el-hernan-ramirez-villegas-seguira-cerrado-hasta-2027/' }, [-4675, 1140, 300, 330, 27], false],
+    ['Obelisco de la Villa Olímpica', -4713.8, 963.3, 39, 'Aguja estriada de 35 m con remate rojo, en el centro de una glorieta. El jardín se aproxima a las fotos.', '', F_OSM, [-4714, 964, 90, 330, 8], false],
+    ['Aeropuerto Internacional Matecaña', -3103, -39, 24, 'Terminal abierta en 2020, con cubierta curva y pista de unos 2 km. Alturas, puentes de abordaje, cerca y torre de control (sitio y altura) aproximados. Los aviones son simulados.', 'Tres personas murieron al caer el cielo raso. En diciembre operaba el 100 % de los vuelos, con obras pendientes.', { nombre: 'Ciudad Región, 25 dic 2026', url: 'https://ciudadregion.com/regiones/risaralda/pereira/aeropuerto-matecana-pereira-185000-viajeros-diciembre' }, [-3095, -10, 210, 18, 16], false],
+    ['Terminal de Transportes', 1855, 1458, 15, 'Terminal de buses, de dos niveles. Huella y vías de OpenStreetMap; fachada, cubierta, andenes y bahías aproximados. Los buses estacionados son simulados.', 'Un informe de agosto la reportó cerrada. No se encontró su estado posterior.', { nombre: 'Asocapitales, informe del sismo', url: 'https://www.asocapitales.co/sites/default/files/2026-08/informe-sismo-11-30.pdf' }, [1850, 1455, 190, 60, 28], true],
+    ['Edificio Diario del Otún', 1692, 286, 92, 'Torre octogonal de 23 pisos y 85 m, con pilastras rosadas y vidrio azul. El primer piso y la corona son aproximados.', '', F_OSM, [1692, 286, 240, 35, 12], false],
+    ['OKO Tower', 2708, 1117, 74, 'Torre de 22 pisos. Fachada, balcones, vestíbulo y jardines aproximados.', '', F_OSM, [2708, 1117, 200, 128, 11], true],
+    ['Mónaco', 2850, 1465, 88, 'Conjunto residencial de 27 pisos. La distribución de las torres, los balcones y la plataforma son aproximados.', '', F_OSM, [2850, 1465, 250, 215, 8], true],
+    ['Iglesia San José', 2026, 616, 34, 'Iglesia de la carrera 13 con calle 15. Huella real; la fachada, la torre y las naves son aproximadas.', 'Afectación severa: la aguja central se desprendió durante el sismo.', { nombre: 'El Universo, daños en Pereira', url: 'https://www.eluniverso.com/noticias/internacional/estos-son-los-danos-en-pereira-por-terremoto-nota/' }, [2034, 616, 96, 67, 14], true],
+    ['Iglesia del Claret', 1234, -56, 40, 'Templo neogótico con torre lateral, reloj, aguja y cúpula, frente al parque El Lago. Alturas estimadas en fotografías.', 'No se encontró un reporte sobre su estado después del sismo.', F_FOTOS, [1232, -44, 95, 12, 16], false],
+    ['Iglesia de Nuestra Señora de la Valvanera', 2240, 62, 40, 'Iglesia blanca y ocre con torre octagonal de relojes, en la carrera 7 con calle 14. Huella real; alturas estimadas en fotografías.', 'OpenStreetMap la marca con daños. No se encontró un reporte técnico de su estado.', F_OSM, [2234, 72, 94, 340, 12], true],
+    ['Antigua Estación del Ferrocarril', 1631, 695, 22, 'Estación amarilla y azul con torre del reloj, en el parque Olaya Herrera. Se identificó en el mapa al comparar su huella con fotografías; las alturas y los vagones son aproximados.', 'No se encontró un reporte sobre su estado después del sismo.', F_FOTOS, [1631, 693, 58, 203, 11], true],
+    ['Obelisco del Parque Olaya Herrera', 1636.8, 637, 9, 'Obelisco negro sobre una plataforma redonda con gradas. Medidas estimadas en fotografías. El prado y la arboleda del parque se parecen a las fotos, pero el sitio y la especie de cada árbol, los faroles y las bancas son supuestos.', 'No se encontró un reporte sobre su estado después del sismo.', F_FOTOS, [1636.8, 637, 30, 205, 11], true],
+    ['Megabús', 1589.9, 597.7, 9, 'Las estaciones del mapa siguen el sitio y el largo registrados en OpenStreetMap; todas usan el mismo modelo, aproximado a partir de fotografías, y no indican cuáles están abiertas.', '', F_OSM, [1589.9, 597.7, 38, 97, 12], true],
+    ['Parque El Lago Uribe Uribe', 1236, 23, 8, 'Estanque circular con el fondo de colores, pasarelas a una isla central, pérgolas curvas y busto de Rafael Uribe Uribe. Medidas estimadas en fotos; las especies de los árboles son supuestas.', '', F_FOTOS, [1236, 23, 95, 10, 36], true],
+    ['Monumento a los Fundadores', 2249.4, 732, 11, 'Obra de 1969 en la avenida Circunvalar: 7 m de alto, alas de concreto y una figura de bronce. La escultura es una interpretación hecha a partir de fotos; las jardineras son aproximadas.', '', F_ARTE, [2249.4, 732, 18, 325, 8], false],
+    ['Prometeo', 2431.2, 2197.8, 8, 'Figura horizontal de 4,2 m sobre una columna tallada, en la Universidad Tecnológica de Pereira. La escultura es una interpretación hecha a partir de fotos y el jardín es supuesto.', '', F_ARTE, [2431.2, 2197.8, 14, 285, 7], false],
+    ['El Viajero', -2746, 200.5, 16, 'Silueta de lámina de un viajero con maletín, de unos 12 m de alto. El prado que la rodea es aproximado.', '', F_ARTE, [-2746, 200.5, 32, 340, 7], false],
+    ['La Rebeca', 3222.2, 766.6, 5, 'Aguadora arrodillada, en cemento, de 1,85 m con su base. Los rasgos de la figura y el jardín son aproximados.', '', F_ARTE, [3222.2, 766.6, 11, 85, 10], false],
+    ['Palíndromo', 2220.9, 2854.4, 7, 'Tres planos de acero pintado con franjas blancas y negras, de 4 m de alto. El prado que lo rodea es aproximado.', '', F_ARTE, [2220.9, 2854.4, 16, 20, 8], false],
+    ['Ciudad Victoria', 2042, 323, 26, 'Centro comercial de cinco pisos. Fachadas y plaza cívica según fotografías; niveles, escaleras y lámina de agua aproximados.', '', F_OSM, [2042, 323, 115, 312, 22], true],
+    ['Parque Arboleda', 2910, 836, 28, 'Centro comercial en la avenida Circunvalar. Fachada, terrazas, acceso y sótanos a la vista aproximados.', '', F_OSM, [2905, 836, 210, 300, 26], true],
+    ['Unicentro', -3486, 670, 20, 'Centro comercial de la avenida 30 de Agosto. Altura, fachada, accesos y parqueaderos aproximados.', '', F_OSM, [-3486, 670, 230, 160, 12], true]
   ];
   const UNICENTRO = [[-3661.4,731.8], [-3662.8,728.2], [-3665,725], [-3668,722.6], [-3671.4,721], [-3675.4,720.2], [-3679.4,720.6], [-3681.6,705.4], [-3673.2,704.2], [-3673.4,702], [-3658.4,699.6], [-3662.6,671], [-3671.4,672.2], [-3669.6,666], [-3663.4,665.2], [-3663.8,662], [-3630.6,655.4], [-3629.6,660.6], [-3560.2,652.4], [-3560.4,648], [-3549.2,646.2], [-3548.6,652.2], [-3543.6,652.2], [-3543.6,650], [-3523,644.8], [-3506.2,638.2], [-3508,634.2], [-3499.4,630], [-3497.8,633.4], [-3459.6,609], [-3458.2,611], [-3449.6,606.2], [-3452.4,600.2], [-3395.4,571], [-3394,575], [-3386.6,571], [-3387.8,568], [-3331.4,536.6], [-3308.6,578.8], [-3308.6,586.6], [-3317.2,591], [-3319.2,588], [-3344.2,601.4], [-3361,611.2], [-3358.4,618.4], [-3365.8,622.2], [-3361.6,632.8], [-3357.8,634.2], [-3358.8,639.8], [-3354.8,640.8], [-3359,658.8], [-3363,658], [-3368,685.4], [-3370.2,694.2], [-3372,697.6], [-3374.6,700.4], [-3377.6,702.8], [-3381.2,704.4], [-3385,705], [-3388.8,705], [-3392.8,704], [-3396.4,702.2], [-3399.6,699.4], [-3402,696.2], [-3414.8,671.2], [-3417.6,672.8], [-3431.4,649.6], [-3469.2,670.4], [-3471.4,666.4], [-3497.6,681], [-3495.6,685], [-3505.4,691.2], [-3513.2,694.4], [-3521.6,695.6], [-3559,699.2], [-3558.4,704.4], [-3583.4,707.8], [-3581.2,722.8], [-3637.4,730.6], [-3636,737], [-3645.2,738.2], [-3645.8,732.8], [-3661,735.6]];
+
+  // Piezas que comparten los archivos de lugares que se cargan después de este (civicos.js)
+  Ciudad.kitHitos = Object.assign(Ciudad.kitHitos || {}, {
+    Obra, TIPO, GRADO, estilo, crecer, rect, octo, octogono, anillo, signo, aLocal, bloque, equipos, zocalo, domoNervado, cap, eli, esculpir, ponerEscultura, material
+  });
 
   mezcla(class {
     alturaTablero() { // altura del tablero del viaducto a s metros del extremo de Pereira
@@ -2246,6 +2197,8 @@ const DESPEJE_HITOS = [
     }
 
     hitos() {
+      const { gobernacion, lucyTejada, alcaldia, palacioJusticia, claret, sanJose, teatro, estacionTren, obeliscoOlaya, valvanera, paradasBus } = Ciudad.civicos;
+      this.abiertos = new Set(Ciudad.abiertosHitos.map(p => this.edificioEn(...p)).filter(b => b >= 0)); // se puede entrar en su huella
       const t0 = performance.now(), suelo = (x, z) => this.suelo(x, z), mat = material(this.U, false), matD = material(this.U, true);
       // el piso de la plaza queda siempre por encima del adoquín general de vias.js
       const matP = material(this.U, false);
@@ -2256,7 +2209,7 @@ const DESPEJE_HITOS = [
       this.salas = [{ lista: material(this.U, false, null, true), mats: [mat, matP] }, { lista: material(this.U, true, null, true), mats: [matD] }];
       if (conSalas) this.porCompilar?.push(...this.salas.map(s => [s.lista]));
       const poner = (o, padre, m = mat, capa = 'hitos', g = o.geometria()) => {
-        const malla = new THREE.Mesh(g, m);
+        const malla = new THREE.Mesh(g, reparte(this.U, g, m));
         malla.castShadow = malla.receiveShadow = true;
         return this.capa(capa, malla, padre);
       };
@@ -2266,9 +2219,12 @@ const DESPEJE_HITOS = [
       const yc = suelo(1652.5, 39.6);
       const enCatedral = f => o => { o.lugar(1650.4, yc, 39.5, 95.9); f(o); };
       poner(lote(enCatedral(catedral), o => { o.lugar(1610, yc, 50, 90); anexoCatedral(o, yc, Math.min(suelo(1573, 61), suelo(1577, 46))); }));
-      const ye = suelo(1719.6, 81.1);
-      poner(lote(o => plaza(o, suelo), o => { o.lugar(1719.6, ye, 81.1, 276); baseBolivar(o); o.con(-.6, 2, 0, 0, bolivarDesnudo); }), this.raiz, matP);
-      poner(lote(o => alcaldia(o, suelo), o => torrePlaza(o, suelo), o => diarioOtun(o, suelo), o => lucyTejada(o, suelo), o => centroVictoria(o, suelo)));
+      poner(lote(plaza, o => {
+        o.lugar(ESTATUA[0], this.pisoPlaza(...ESTATUA) + PlazaBolivar.BASE, ESTATUA[1], PlazaBolivar.RUMBO);
+        baseBolivar(o, PlazaBolivar.BASE);
+        bolivarDesnudo(o);
+      }), this.raiz, matP);
+      poner(lote(o => alcaldia(o, suelo), o => torrePlaza(o, suelo), o => manzanasPlaza(o, suelo), o => diarioOtun(o, suelo), o => lucyTejada(o, suelo), o => centroVictoria(o, suelo), o => estacionTren(o, suelo), o => obeliscoOlaya(o, suelo), o => Ciudad.parques.olaya(o, suelo)));
       poner(lote(o => parqueLago(o, suelo), o => claret(o, suelo)));
 
       // --- viaducto
@@ -2292,29 +2248,32 @@ const DESPEJE_HITOS = [
       const oHoy = lote(enCatedral(o => obrasCatedral(o, suelo, yc)), o => palacioJusticia(o, suelo, true)), mHoy = poner(oHoy, this.despues);
       const mJose = poner(lote(o => sanJose(o, suelo, false)), this.despues, matD);
       // edificios marcados como dañados: misma forma, con tinte y sin luces interiores en «Después»
-      const oDan = lote(o => gobernacion(o, suelo), o => teatro(o, suelo)), danados = oDan.geometria();
+      const oDan = lote(o => gobernacion(o, suelo), o => teatro(o, suelo), o => valvanera(o, suelo)), danados = oDan.geometria();
       poner(null, this.antes, mat, 'hitos', danados);
       const mDan = poner(null, this.despues, matD, 'hitos', danados);
       // Para la reconstrucción imaginada (obra.js): qué parte de cada malla es cada lugar.
       // p: punto dentro del edificio; hoy: lo que se retira; sano: lo que queda; alto: hasta dónde llega el andamio; desde: fracción que nunca se cae
-      const [invA, joseA] = oAntes.tramos, [catD, palD] = oHoy.tramos, [gob, tea] = oDan.tramos, joseD = [0, mJose.geometry.index.count];
+      const [invA, joseA] = oAntes.tramos, [catD, palD] = oHoy.tramos, [gob, tea, val] = oDan.tramos, joseD = [0, mJose.geometry.index.count];
       this.obraHitos = {
         mat, crea: u => material(this.U, true, u, conSalas),
         lista: [
           { nombre: 'Edificio Invico', p: [[2181, 726]], alza: 1, hoy: [mInv, invD], sano: [mAntes, invA], alto: 46, total: 57, desde: 0 },
-          { nombre: 'Iglesia San José', p: [[2028, 616]], alza: 0, hoy: [mJose, joseD], sano: [mAntes, joseA], alto: 18, total: 34, desde: .54 },
-          { nombre: 'Gobernación de Risaralda', p: [[1728, 679], [1724, 628], [1748, 640]], alza: 0, hoy: [mDan, gob], sano: [mDan, gob], alto: [22, 7.6, 7.6], total: 26, desde: 2 },
-          { nombre: 'Teatro Santiago Londoño', p: [[1752, 550]], alza: 0, hoy: [mDan, tea], sano: [mDan, tea], alto: 11, total: 22, desde: 2 },
+          { nombre: 'Iglesia San José', p: [[2028, 616]], alza: 0, hoy: [mJose, joseD], sano: [mAntes, joseA], alto: 17, total: 36, desde: .62 },
+          { nombre: 'Gobernación de Risaralda', p: [[1728, 679], [1724, 628], [1748, 640]], alza: 0, hoy: [mDan, gob], sano: [mDan, gob], alto: [21, 14.6, 9], total: 24, desde: 2 },
+          { nombre: 'Teatro Santiago Londoño', p: [[1752, 550]], alza: 0, hoy: [mDan, tea], sano: [mDan, tea], alto: 14, total: 22, desde: 2 },
+          { nombre: 'Iglesia de Nuestra Señora de la Valvanera', p: [[2240, 60], [2229.5, 80], [2230, 73], [2231.5, 69], [2232.5, 63]], alza: 0, hoy: [mDan, val], sano: [mDan, val], alto: [19, 36, 12, 12, 12], total: 39, desde: 2 },
           { nombre: 'Catedral de Nuestra Señora de la Pobreza', p: [[1608, 34]], alza: 0, extra: [mHoy, catD] },
-          { nombre: 'Palacio de Justicia', p: [[-360, -166]], alza: 0, extra: [mHoy, palD], alto: 19 }
+          { nombre: 'Palacio de Justicia', p: [[-306, -172], [-310, -173]], alza: 0, extra: [mHoy, palD], alto: 21 }
         ]
       };
 
       this.megacable(mat, suelo);
+      this.hitosGrandes(mat, suelo);
+      paradasBus(this, this.cabinas.material, this.raiz); // el mismo material de las cabinas: ninguna compilación de más
       this.tiempoHitos = performance.now() - t0;
 
       this.fichasHitos = FICHAS.map(([nombre, x, z, h, texto, estado, fuente, v, aprox]) => ({
-        nombre, x, z, y: (nombre.startsWith('Viaducto') ? this.viaducto.y : suelo(x, z)) + h, texto, estado, fuente, fuenteTexto: FUENTE_TEXTO[nombre],
+        nombre, corto: CORTOS[nombre], x, z, y: (nombre.startsWith('Viaducto') ? this.viaducto.y : suelo(x, z)) + h, texto, estado, fuente, fuenteTexto: FUENTE_TEXTO[nombre],
         vista: { x: v[0], z: v[1], d: v[2], g: v[3], i: v[4] }, aprox
       }));
     }
@@ -2330,45 +2289,5 @@ const DESPEJE_HITOS = [
       return true;
     }
 
-    megacable(mat, suelo) {
-      const grupo = new THREE.Group(), { apoyos, ruta } = trazarCable(suelo), o = new Obra();
-      const rumbo = (a, b) => Math.atan2(b.x - a.x, -(b.z - a.z)) / GRADO;
-      apoyos.forEach((a, i) => {
-        const p = apoyos[Math.max(0, i - 1)], q = apoyos[Math.min(apoyos.length - 1, i + 1)];
-        if (a.est) {
-          const dirs = [];
-          if (p !== a) dirs.push(rumbo(a, p) - 90);
-          if (q !== a) dirs.push(rumbo(a, q) - 90);
-          o.lugar(a.x, a.g, a.z, 90);
-          estacion(o, ESTACIONES[a.est - 1], a, dirs, suelo);
-        } else {
-          o.lugar(a.x, a.g, a.z, rumbo(p, q));
-          pilonaCable(o, a.y - a.g);
-        }
-      });
-      this.rutaCable = ruta;
-      this.acCable = [0];
-      for (let i = 1; i < ruta.length; i++) this.acCable.push(this.acCable[i - 1] + Math.hypot(ruta[i][0] - ruta[i - 1][0], ruta[i][2] - ruta[i - 1][2]));
-      // cables portadores: tubo fino de cerca y línea de lejos
-      const L = [];
-      o.lugar(0, 0, 0, 90).pintar(0x2f3335, 0, .55, .5);
-      for (const l of [-2.6, 2.6]) for (let i = 1; i < ruta.length; i++) {
-        const p = ruta[i - 1], c = ruta[i], d = Math.hypot(c[0] - p[0], c[2] - p[2]) || 1, nx = -(c[2] - p[2]) / d * l, nz = (c[0] - p[0]) / d * l;
-        const A = [p[0] + nx, p[1], p[2] + nz], B = [c[0] + nx, c[1], c[2] + nz];
-        o.tubo(A, B, .045, .045, 4);
-        L.push(...A, ...B);
-      }
-      const malla = new THREE.Mesh(o.geometria(), mat);
-      malla.castShadow = malla.receiveShadow = true;
-      grupo.add(malla);
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(L, 3));
-      grupo.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2f3335, transparent: true, opacity: .55 })));
-      this.cabinas = new THREE.InstancedMesh(cabina(), material(this.U, false), 50); // material aparte: no tienen cuartos que mostrar y así no se compilan de más
-      this.cabinas.frustumCulled = false;
-      this.cabinas.castShadow = true;
-      grupo.add(this.cabinas);
-      this.capa('cable', grupo);
-    }
   });
 }

@@ -795,3 +795,9 @@ body.tactil.calle.con-ficha #miniC { display: none; }
   body.tactil.calle #mapaLista { left: max(12px, var(--sl)); }
   body.tactil.calle #mapaLista:not([hidden]) + #mapaCred { left: calc(max(12px, var(--sl)) + 272px); }
 }
+
+/* ratón preso y control de juego */
+#puntoMira { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ffffffd9; box-shadow: 0 0 0 1px #0007; pointer-events: none; z-index: 3; }
+body:not(.preso) #puntoMira { display: none; }
+body.con-control #mando { display: none; }
+body.con-control :is(#dialogo, #tarjeta, #pausa, #mapa, #inicio, #cuadro) :focus { outline: 3px solid #46c69a; outline-offset: 2px; }

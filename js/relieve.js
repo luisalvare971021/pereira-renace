@@ -2,6 +2,94 @@
 // La malla de alturas (this.H) se ajusta al cargar: las calles quedan niveladas de lado a lado,
 // la pista del aeropuerto queda plana y los ríos corren por un cauce que siempre baja.
 'use strict';
+
+// La Plaza de Bolívar: contorno, monumento y altura del piso. Lo usan el relieve, los hitos, las vías, los árboles y la gente que vive allí.
+// El piso es plano; al sur y al oriente la calle queda más alta y se sube por cuatro gradas que rodean la estatua (según fotos; las medidas son aproximadas).
+const PlazaBolivar = {
+  ESQUINAS: [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]], // nororiente, noroccidente, suroccidente, suroriente
+  ESTATUA: [1719.6, 81.1],
+  RUMBO: 276,
+  BASE: 1.35,     // alto de la base de la estatua sobre el piso
+  SOBRE: .44,     // del relieve al piso visible
+  NIVEL: 0,       // altura del relieve bajo la plaza; la fija allanaPlaza
+  SUBE: .56, GRADAS: 4, HUELLA: .38,
+  RADIO: 16.6,    // de la estatua al pie de las gradas
+  SUR: 11.6,      // del borde sur al pie de las gradas
+
+  // u: metros hacia el frente de la estatua (occidente); v: hacia el norte
+  local(x, z) {
+    const g = (PlazaBolivar.RUMBO - 90) * Math.PI / 180, c = Math.cos(g), s = Math.sin(g), dx = x - PlazaBolivar.ESTATUA[0], dz = z - PlazaBolivar.ESTATUA[1];
+    return [dx * c + dz * s, -dx * s + dz * c];
+  },
+  mundo(u, v) {
+    const g = (PlazaBolivar.RUMBO - 90) * Math.PI / 180, c = Math.cos(g), s = Math.sin(g);
+    return [PlazaBolivar.ESTATUA[0] + u * c - v * s, PlazaBolivar.ESTATUA[1] + u * s + v * c];
+  },
+  // metros hacia adentro del costado i (0 norte, 1 occidente, 2 sur, 3 oriente); negativo afuera
+  adentro(i, x, z) {
+    const a = PlazaBolivar.ESQUINAS[i], b = PlazaBolivar.ESQUINAS[(i + 1) % 4];
+    return ((x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+  },
+  margen(x, z) {
+    return Math.min(...[0, 1, 2, 3].map(i => PlazaBolivar.adentro(i, x, z)));
+  },
+  // cuánto sube la calle en ese punto: todo al suroriente, nada hacia el norte ni en la esquina suroccidental
+  subida(x, z) {
+    const [u, v] = PlazaBolivar.local(x, z), t = clamp((v + 2) / 17, 0, 1), q = clamp((u - 34) / 17, 0, 1);
+    return PlazaBolivar.SUBE * (1 - t * t * (3 - 2 * t)) * (1 - q * q * (3 - 2 * q));
+  },
+  // pie de las gradas, de occidente a oriente y luego al norte alrededor de la estatua: [u, v]
+  pie() {
+    if (PlazaBolivar.linea) return PlazaBolivar.linea;
+    const R = PlazaBolivar.RADIO, fi = Math.PI / 6, l = [], [, , C, D] = PlazaBolivar.ESQUINAS;
+    const sur = x => { // punto de la línea sur a esa u
+      const c = PlazaBolivar.local(...C), d = PlazaBolivar.local(...D), t = (x - c[0]) / (d[0] - c[0]), L = Math.hypot(d[0] - c[0], d[1] - c[1]);
+      return [x, c[1] + (d[1] - c[1]) * t + PlazaBolivar.SUR * L / Math.abs(d[0] - c[0])];
+    };
+    const T = [-R * Math.cos(fi), -R * Math.sin(fi)], cruce = sur(-4.2), fin = [cruce[0], cruce[1]];
+    // la diagonal es tangente al arco: se busca dónde corta la línea sur
+    for (let i = 0; i < 6; i++) fin[1] = sur(fin[0] = T[0] + Math.sin(fi) * (T[1] - fin[1]) / Math.cos(fi))[1];
+    for (let u = 51; u > fin[0] + 2; u -= 3.3) l.push(sur(u));
+    for (let k = 0; k < 4; k++) l.push([fin[0] + (T[0] - fin[0]) * k / 4, fin[1] + (T[1] - fin[1]) * k / 4]);
+    for (let g = 30; g >= -66; g -= 6) l.push([-R * Math.cos(g * Math.PI / 180), -R * Math.sin(g * Math.PI / 180)]);
+    return PlazaBolivar.linea = l;
+  },
+  // luminarias dobles: [x, z, hacia dónde mira el primer brazo x, z]; costado, parte del largo y metros hacia adentro. Quedan por dentro de los mangos, para que la copa no les tape la luz
+  faroles() {
+    const E = PlazaBolivar.ESQUINAS, l = [];
+    for (const [i, t, d] of [[0, .173, 11.6], [0, .46, 11.6], [0, .748, 11.6], [1, .295, 11.6], [1, .655, 11.6], [2, .213, 13.2], [2, .464, 13.2], [2, .714, 13.2], [3, .06, 4.4], [3, .42, 1.6], [3, .74, 5.6]]) {
+      const a = E[i], b = E[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, x = a[0] + ux * t * L + uz * d, z = a[1] + uz * t * L - ux * d;
+      l.push([x, z, x + ux, z + uz]);
+    }
+    return l;
+  },
+  // palmas reales al pie de las gradas del sur y por dentro de los mangos del occidente y del norte: [x, z]
+  palmas() {
+    const l = [];
+    for (let i = 0; i < 8; i++) l.push(PlazaBolivar.mundo(47 - i * 6.3, -22.4));
+    const E = PlazaBolivar.ESQUINAS;
+    for (const [i, n, a, b] of [[0, 6, 8, 65], [1, 6, 18, 64]]) for (let k = 0; k < n; k++) {
+      const p = E[i], q = E[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, t = a + (b - a) * k / (n - 1);
+      l.push([p[0] + ux * t + uz * 9.4, p[1] + uz * t - ux * 9.4]);
+    }
+    return l;
+  },
+  // altura del piso visible en cualquier punto de la plaza
+  altura(x, z) {
+    const y = PlazaBolivar.NIVEL + PlazaBolivar.SOBRE, [u, v] = PlazaBolivar.local(x, z);
+    if (v > 15.2 || u > 51 || u > -6 && PlazaBolivar.adentro(2, x, z) > PlazaBolivar.SUR || Math.hypot(u, v) < PlazaBolivar.RADIO) return y;
+    // distancia a la línea del pie y de qué lado queda
+    const l = PlazaBolivar.pie();
+    let m = 1e9, lado = 1;
+    for (let i = 1; i < l.length; i++) {
+      const a = l[i - 1], ex = l[i][0] - a[0], ez = l[i][1] - a[1], L2 = ex * ex + ez * ez, t = clamp(((u - a[0]) * ex + (v - a[1]) * ez) / L2, 0, 1), dx = u - a[0] - ex * t, dz = v - a[1] - ez * t, d = Math.hypot(dx, dz);
+      if (d < m) { m = d; lado = ex * dz - ez * dx; }
+    }
+    if (lado <= 0) return y;
+    return y + PlazaBolivar.subida(x, z) * Math.min(PlazaBolivar.GRADAS, Math.ceil(m / PlazaBolivar.HUELLA + 1e-6)) / PlazaBolivar.GRADAS;
+  }
+};
+
 {
   const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -67,7 +155,11 @@
       h=mix(vec3(dot(h,vec3(.3,.6,.1))),h,.86);
       vec3 d=mix(vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.07,1.,.90),c,.45)*.62; d/=1.+1.1*max(0.,dot(d,vec3(.3,.6,.1))-.12);
       return mix(d,h,v);
-    }`;
+    }
+    // En este clima ningún lote queda pelado: la maleza cubre a parches el suelo que la foto de satélite trae gris o café.
+    // g: grano de cerca, m: manchas medianas, n: manchas grandes. Lo muy claro es concreto y se deja. pasto.js usa la misma cuenta
+    float maleza(vec3 c,float g,float m,float n){ return smoothstep(.43,.57,m*.42+n*.34+g*.24)*(1.-smoothstep(.17,.30,dot(c,vec3(.3,.6,.1)))); }
+    vec3 yerba(vec3 c){ return (dot(c,vec3(.3,.6,.1))*.55+.028)*vec3(.83,1.02,.40); }`;
 
   mezcla(class {
     leeVias() {
@@ -214,17 +306,30 @@
       return tope;
     }
 
-    // Plaza de Bolívar: el modelo de elevación le pone lomas que no tiene. Por dentro queda tendida entre las alturas de su borde.
+    // Plaza de Bolívar: el modelo de elevación le pone lomas de hasta seis metros que no tiene. La manzana y las cuatro calles que la
+    // rodean quedan a nivel, con la calle más alta donde hay gradas, y el desnivel se reparte en las cuadras vecinas.
     allanaPlaza() {
-      const P = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]], { nx, hx, hz, nz } = this.m, H = this.H, dentro = [];
-      this.cercaDe(1703, 75, 60, k => {
-        const x = -hx + k % nx * 2 * hx / (nx - 1), z = -hz + Math.floor(k / nx) * 2 * hz / (nz - 1);
-        let margen = 1e9;
-        P.forEach((a, i) => { const b = P[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]); margen = Math.min(margen, ((x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0])) / l); });
-        if (margen > 6) dentro.push(k);
+      const { nx, hx, hz, nz } = this.m, H = this.H, P = PlazaBolivar, nodos = [];
+      let suma = 0, n = 0;
+      this.cercaDe(1703, 75, 165, k => {
+        const x = -hx + k % nx * 2 * hx / (nx - 1), z = -hz + Math.floor(k / nx) * 2 * hz / (nz - 1), m = P.margen(x, z);
+        if (m < -112) return;
+        nodos.push([k, x, z, m]);
+        if (m > -45) { suma += H[k]; n++; }
       });
-      for (let v = 0; v < 200; v++) for (const k of dentro) H[k] = (H[k - 1] + H[k + 1] + H[k - nx] + H[k + nx]) / 4;
+      P.NIVEL = suma / n;
+      for (const [k, x, z, m] of nodos) {
+        const meta = P.NIVEL + (m > 18 || m > 13 && P.local(x, z)[1] < 0 ? -.43 : P.subida(x, z)); // bajo el centro el relieve se esconde: el piso lo pone hitos.js
+        H[k] += (meta - H[k]) * suave(-110, -26, m);
+      }
+      if (typeof LLANOS_HITOS !== 'undefined') for (const [x0, x1, z0, z1, y] of LLANOS_HITOS) {
+        for (let j = Math.ceil((z0 + hz) / (2 * hz) * (nz - 1)); -hz + j * 2 * hz / (nz - 1) <= z1; j++)
+          for (let i = Math.ceil((x0 + hx) / (2 * hx) * (nx - 1)); -hx + i * 2 * hx / (nx - 1) <= x1; i++) H[j * nx + i] = y;
+      }
     }
+
+    // Altura del piso que se ve en la Plaza de Bolívar
+    pisoPlaza(x, z) { return PlazaBolivar.altura(x, z); }
 
     asientaPista() {
       const [x0, z0, x1, z1] = [-2305.2, -59.7, -4304.6, 586.2], L = Math.hypot(x1 - x0, z1 - z0), n = 70, h = [];
@@ -322,16 +427,20 @@
       this.asientaVias();
       this.enderezaVias();
       this.allanaPlaza();
+      this.allanaParques();
       this.asientaPista();
+      this.asientaObras?.(); // terrenos llanos de las grandes obras (grandes.js)
       this.asientaRios();
 
       const [tex, lejos] = await fotos;
+      this.texturaSuelo = tex; // pasto.js toma de aquí el color de las matas
       const nada = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
       nada.needsUpdate = true;
       // uniformes compartidos con vías; uMapa: R = luz de luminarias, G = lecho de río
       Object.assign(this.U, { uRuido: { value: texturaRuido() }, uMapa: { value: nada }, uCaja: { value: new THREE.Vector2(hx, hz) }, uLejos: { value: lejos }, uRadio: { value: fr } });
 
       const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: .95 });
+      const { OLAYA } = Ciudad.parques, PR = OLAYA.PRADO, EX = OLAYA.EXPLANADA, n = v => v.toFixed(5);
       mat.onBeforeCompile = s => {
         for (const k of ['uMojado', 'uNoche', 'uRuido', 'uMapa', 'uCaja', 'uLejos', 'uRadio']) s.uniforms[k] = this.U[k];
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vD;')
@@ -357,6 +466,7 @@
           c=mix(cl,c,smoothstep(0.,900.,borde+(nC.r-.5)*260.));
           float v=verdor(c);
           c=natural(c,v);
+          float mz=maleza(c,nA.r,nB.r,nC.g)*(1.-v); c=mix(c,yerba(c),mz); v=max(v,mz*.72);
           float lum=dot(c,vec3(.3,.6,.1));
           // vegetación: manchas de pasto, rastrojo y tierra
           vec3 pasto=c*mix(vec3(.80,.82,.78),vec3(1.20,1.18,1.12),nB.r);
@@ -373,6 +483,16 @@
           duro*=mix(1.,.80+.40*nA.r,cerca)*mix(1.,.84+.32*nA.g,muyCerca);
           duro*=1.-.30*smoothstep(.56,.74,nA.a*.5+nB.b*.5)*cerca;
           float mv=smoothstep(.25,.65,v+(nA.r-.5)*.5*cerca);
+          // parque Olaya Herrera: prado podado y explanada de la estación (contorno en parques.js)
+          vec2 oq=p-vec2(${n(OLAYA.C[0])},${n(OLAYA.C[1])});
+          if(abs(oq.x)<115.&&abs(oq.y)<75.){
+            oq=vec2(dot(oq,vec2(${n(OLAYA.c)},${n(OLAYA.s)})),dot(oq,vec2(${n(-OLAYA.s)},${n(OLAYA.c)})));
+            vec2 e1=abs(oq-vec2(${n(PR[0])},${n(PR[1])}))-vec2(${n(PR[2])},${n(PR[3])}), e2=abs(oq-vec2(${n(EX[0])},${n(EX[1])}))-vec2(${n(EX[2])},${n(EX[3])});
+            float explanada=1.-smoothstep(-.12,.12,max(e2.x,e2.y)), prado=(1.-smoothstep(-.7,.2,max(e1.x,e1.y)+(nA.r-.5)*.8))*(1.-explanada);
+            vec3 podado=vec3(.0685,.0844,.0252)*mix(vec3(.84,.88,.80),vec3(1.16,1.12,1.05),nB.r)*mix(1.,.72+.56*nA.r,cerca)*mix(1.,.62+.76*nA.g,muyCerca);
+            pasto=mix(pasto,podado,prado); mv=mix(mv,1.-.55*smoothstep(.66,.84,nB.b*.5+nA.a*.5)*muyCerca,prado);
+            duro=mix(duro,vec3(.185,.178,.162)*(.86+.28*nB.r)*(1.-.20*junta*muyCerca)*mix(1.,.84+.32*nA.g,muyCerca),explanada); mv*=1.-explanada; zona=mix(zona,1.,explanada);
+          }
           c=mix(duro,pasto,mv);
           // a pocos metros: briznas en el prado; losas con juntas o recebo con piedra en el piso duro
           float pie=1.-smoothstep(10.,42.,vD); vec2 gPie=vec2(0.);
@@ -396,9 +516,10 @@
           gBache=(vec2(texture2D(uRuido,r8+vec2(.036,-.048)).r,texture2D(uRuido,r8+vec2(.048,.036)).r)-n8)*mix(.7,1.9,mv)*cerca;
           vec2 q9=vec2(texture2D(uRuido,mat2(.8,.6,-.6,.8)*(p+vec2(3.,0.))/29.).r,texture2D(uRuido,mat2(.8,.6,-.6,.8)*(p+vec2(0.,3.))/29.).r)-nB.r;
           gBache+=q9*1.1*mv*(1.-smoothstep(500.,1500.,vD))+gPie;
-          float charco=uMojado*(1.-mv)*smoothstep(.42,.62,nB.r);
+          float llanoS=(vec4(normalize(vNormal),0.)*viewMatrix).y, lejosS=smoothstep(140.,620.,vD);  // el agua se empoza en lo plano y de cerca; en una ladera lejana el brillo parecía nieve
+          float charco=uMojado*(1.-mv)*smoothstep(.42,.62,nB.r)*smoothstep(.965,.992,llanoS)*(1.-lejosS);
           c*=1.-uMojado*mix(.34,.20,mv);
-          gRug=mix(mix(.93,.99,mv),mix(.42,.72,mv),uMojado); gRug=mix(gRug,.08,charco*.85); gBache*=1.-charco;
+          gRug=mix(mix(.93,.99,mv),mix(mix(.62,.42,smoothstep(.93,.99,llanoS)),.72,mv)+.3*lejosS*(1.-mv),uMojado); gRug=mix(gRug,.08,charco*.85); gBache*=1.-charco;
           diffuseColor.rgb=c;`)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRug;')
           .replace('#include <normal_fragment_maps>', 'normal=normalize(normal-(viewMatrix*vec4(gBache.x,0.,gBache.y,0.)).xyz);')

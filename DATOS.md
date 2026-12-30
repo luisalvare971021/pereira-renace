@@ -22,6 +22,12 @@ Palomas de la Plaza de Bolívar: no provienen de datos ni de modelos de terceros
 
 Emboladores de la Plaza de Bolívar: la prensa local informa que trabajan allí (El Diario, agosto de 2026). Los puestos se modelaron en `js/emboladores.js`, sin copiar marcas ni personas reales; su lugar exacto, la cantidad, quienes aparecen, sus gestos y sus frases son simulados.
 
+Lugares emblemáticos: no usan modelos de terceros. Los edificios, las estaciones del Megabús y los parques se arman en `js/hitos.js`, `js/grandes.js`, `js/civicos.js` y `js/parques.js`, con las huellas de OpenStreetMap y proporciones estimadas en fotografías, que no se incluyen en el proyecto. El Bolívar Desnudo (`js/bolivar.js`) y las figuras de los Fundadores, Prometeo, La Rebeca y Rafael Uribe Uribe (`js/esculturas.js`) son interpretaciones hechas a partir de fotos con los programas de `herramientas/`; no son copias medidas ni escaneos. Las obras originales pertenecen a sus autores.
+
+Viento, pasto, flores, hojas secas, huellas de llanta, humo y polvo: se generan en `js/viento.js`, `js/pasto.js` y `js/llantas.js`. Son simulados y no representan mediciones.
+
+Sonido: los motores, las llantas, los pitos y los golpes se sintetizan en `js/sonido.js`. No hay grabaciones.
+
 ## Biblioteca
 
 `lib/three.min.js`: [three.js](https://threejs.org) r150, MIT, con una modificación menor señalada al inicio del archivo. El texto está en `lib/LICENSE-three.txt`.

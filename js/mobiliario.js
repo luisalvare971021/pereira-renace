@@ -824,10 +824,12 @@
       g.setIndex(I);
       const a = ['iA', 'iB', 'iS'].map((n, i) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(tope * (i < 2 ? 3 : 2)), i < 2 ? 3 : 2); g.setAttribute(n, b); return b; });
       const m = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uNoche: this.U.uNoche, uAlto: { value: 860 } },
-        vertexShader: `attribute vec3 iA, iB; attribute vec2 iS; uniform float uAlto; varying float vO, vZ;
-          vec3 en(float t){ vec3 p=mix(iA,iB,t); p.y-=iS.x*4.*t*(1.-t); return p; }
-          void main(){ float t=position.x; vec4 a=viewMatrix*vec4(en(t),1.), b=viewMatrix*vec4(en(t+.02),1.);
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uNoche: this.U.uNoche, uAlto: { value: 860 }, uT: this.U.uT, uViento: this.viento() },
+        vertexShader: `attribute vec3 iA, iB; attribute vec2 iS; uniform float uAlto, uT; varying float vO, vZ; ${GLSL_VIENTO}
+          vec2 mece; // cuánto lo ladea el viento a mitad del vano y cuánto lo alza
+          vec3 en(float t){ float c=4.*t*(1.-t); vec3 p=mix(iA,iB,t); p.y-=(iS.x-mece.y)*c; p.xz+=uViento.xy*mece.x*c; return p; }
+          void main(){ float t=position.x, fa=iA.x*.7+iA.z*.4+iS.x*17., f=uViento.z*(.25+1.1*racha(iA.xz)), l=(iS.x+.05)*f;
+            mece=vec2(l*(.42+.30*sin(uT*1.55+fa)+.12*sin(uT*2.6+fa*1.7)),l*.10*sin(uT*3.1+fa)); vec4 a=viewMatrix*vec4(en(t),1.), b=viewMatrix*vec4(en(t+.02),1.);
             vec2 d=normalize(b.xy/max(-b.z,.1)-a.xy/max(-a.z,.1)+1e-7); float lejos=max(-a.z,.1), pixel=lejos/(projectionMatrix[1][1]*uAlto*.5), an=max(iS.y,pixel*.55);
             vO=min(1.,iS.y/(pixel*.55))*(1.-smoothstep(120.,175.,lejos)); vZ=-a.z; a.xy+=vec2(-d.y,d.x)*position.y*an; gl_Position=projectionMatrix*a; }`,
         // un cable pegado a la cámara (la de la volqueta va a esa altura) se vería como una banda negra: se desvanece

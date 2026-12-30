@@ -5,7 +5,7 @@
 // Se arma después de la portada, por partes, y no frena la carga.
 'use strict';
 ciudad.palomas = (() => {
-  const PLAZA = [[1746.4, 41.4], [1667.6, 32.3], [1662.6, 108.7], [1737, 118.4]], ESTATUA = [1719.6, 81.1], CENTRO = [1703.4, 75.2];
+  const PLAZA = PlazaBolivar.ESQUINAS, ESTATUA = PlazaBolivar.ESTATUA, CENTRO = [1703.4, 75.2];
   const pocas = tacto.deMano;                         // teléfono o tableta
   const CUANTAS = { alta: 84, media: 84, baja: pocas ? 30 : 40 }, TOPE = 84, GRANO = 9;
   const azar = (a = 0, b = 1) => a + Math.random() * (b - a), uno = l => l[Math.random() * l.length | 0];
@@ -440,7 +440,7 @@ ciudad.palomas = (() => {
     for (let j = 0; j < NZ; j += 4) {
       if (cansa()) await respira();
       const f = j * NX, u = Math.min(4, NZ - 1 - j);
-      for (let i = 0; i < NX; i += 4) ALTO[f + i] = S(X0 + i * PASO, Z0 + j * PASO) + .44;
+      for (let i = 0; i < NX; i += 4) ALTO[f + i] = ciudad.pisoPlaza(X0 + i * PASO, Z0 + j * PASO);
       for (let i = 0; i < NX; i++) if (i % 4) { const a = i & ~3, b = Math.min(a + 4, NX - 4); ALTO[f + i] = lerp(ALTO[f + a], ALTO[f + b], Math.min(1, (i - a) / 4)); }
       if (j) for (let q = 1; q < 4; q++) for (let i = 0; i < NX; i++) ALTO[f - (4 - q) * NX + i] = lerp(ALTO[f - 4 * NX + i], ALTO[f + i], q / 4);
       if (j + 4 >= NZ) for (let q = 1; q <= u; q++) ALTO.copyWithin(f + q * NX, f, f + NX);
@@ -475,7 +475,7 @@ ciudad.palomas = (() => {
     await respira();
     await enArboles();
     // astas detrás de la estatua (hitos.js) y luminarias: quien vuela las rodea
-    const g = (276 - 90) * rad, y0 = S(...ESTATUA);
+    const g = (276 - 90) * rad, y0 = ciudad.pisoPlaza(...ESTATUA) - .44;
     for (let i = 0; i < 9; i++) { const a = (128 + i * 13) * rad, x = Math.cos(a) * 12.4, z = Math.sin(a) * 12.4; postes.push([ESTATUA[0] + x * Math.cos(g) - z * Math.sin(g), ESTATUA[1] + x * Math.sin(g) + z * Math.cos(g), y0 + 12]); }
     for (const f of ciudad.faroles || []) if (margen(f[0], f[2]) > 1) {
       postes.push([f[0], f[2], f[1] + 8.4 * f[4]]);
@@ -486,15 +486,15 @@ ciudad.palomas = (() => {
   }
   // Puntos de la escultura donde cabe una paloma: parche casi plano, con sitio para el pecho y la cola
   async function enEstatua(H, n, ce, L) {
-    const lista = [], y0 = ciudad.suelo(...ESTATUA), en = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? -1e9 : H[j * n + i]), libreEn = (i, j, d, g) => en(Math.round(i + Math.sin(g) * d / ce), Math.round(j + Math.cos(g) * d / ce));
+    const lista = [], y0 = ciudad.pisoPlaza(...ESTATUA) + PlazaBolivar.BASE, en = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? -1e9 : H[j * n + i]), libreEn = (i, j, d, g) => en(Math.round(i + Math.sin(g) * d / ce), Math.round(j + Math.cos(g) * d / ce));
     for (let j = 4; j < n - 4; j += 2) for (let i = 4; i < n - 4; i += 2) {
       if (i === 4 && cansa()) await respira();
       const y = H[j * n + i];
-      if (y < y0 + 1.9) continue;
+      if (y < y0 - .1) continue;
       let a = 1e9, b = -1e9;
       for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const h = en(i + p, j + q); a = Math.min(a, h); b = Math.max(b, h); }
       if (b - a > .05) continue;
-      const x = ESTATUA[0] - L + i * ce, z = ESTATUA[1] - L + j * ce, base = y < y0 + 2.2, fuera = Math.atan2(x - ESTATUA[0], z - ESTATUA[1]);
+      const x = ESTATUA[0] - L + i * ce, z = ESTATUA[1] - L + j * ce, base = y < y0 + .25, fuera = Math.atan2(x - ESTATUA[0], z - ESTATUA[1]);
       if (base && norma(x - ESTATUA[0], z - ESTATUA[1]) < 1.6) continue;
       // rumbo: prueba 12 y se queda con el más despejado y que mire hacia afuera
       let g = null, mejor = -1e9;
@@ -504,11 +504,11 @@ ciudad.palomas = (() => {
         const v = Math.cos(r - fuera) + Math.random() * .9;
         if (v > mejor) { mejor = v; g = r; }
       }
-      if (g !== null) lista.push({ x, y: (a + b) / 2, z, g, clase: 'estatua', base, vale: (y - y0) * .22 + Math.random() * 1.3 - (b - a) * 12 - (base ? .6 : 0) });
+      if (g !== null) lista.push({ x, y: (a + b) / 2, z, g, clase: 'estatua', base, vale: (y - y0 + 1.8) * .22 + Math.random() * 1.3 - (b - a) * 12 - (base ? .6 : 0) });
     }
     // primero lo más alto (cabeza, brazo, antorcha); separadas entre sí
     const alto = [...lista].filter(q => !q.base).sort((a, b) => b.y - a.y), usa = [], cabe = q => usa.every(o => norma(o.x - q.x, (o.y - q.y) * .7, o.z - q.z) > .34);
-    const cabeza = alto.filter(q => { const c = Math.cos(186 * rad), s = Math.sin(186 * rad), dx = q.x - ESTATUA[0], dz = q.z - ESTATUA[1], u = dx * c + dz * s, v = -dx * s + dz * c; return u > 2.55 && u < 3.05 && Math.abs(v) < .2 && q.y > y0 + 9.9; });
+    const cabeza = alto.filter(q => { const c = Math.cos(186 * rad), s = Math.sin(186 * rad), dx = q.x - ESTATUA[0], dz = q.z - ESTATUA[1], u = dx * c + dz * s, v = -dx * s + dz * c; return u > 2.85 && u < 3.4 && Math.abs(v) < .25 && q.y > y0 + 7.25; });
     if (cabeza[0]) usa.push(cabeza[0]);
     let deBase = 0;
     for (const q of lista.sort((a, b) => b.vale - a.vale)) { if (usa.length >= 40) break; if (cabe(q) && !(q.base && ++deBase > 9)) usa.push(q); }

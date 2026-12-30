@@ -100,20 +100,33 @@
     // Mientras tanto los edificios conservan su aspecto. Las muestras son triángulos sin área.
     preparaSombreadores(t) {
       const O = this.O;
+      if (O.compila === 1) return; // ya está pedido y todavía no empieza
       if (O.compila === 0) {
         if (!window.pereira.listo) return;
         O.t0 = O.t0 || t;
-        if (t - O.t0 < 300) return;
+        if (t - O.t0 < 300 || (!this.colaCerca || this.enCerca) && t - O.t0 < 90000) return; // después de los de la calle: todos a la vez detienen la página
         O.compila = 1;
         setTimeout(() => { // fuera del dibujo: compile() no admite llamarse a mitad de un cuadro
           O.muestras = this.muestrasObra();
-          const antes = new Set(ren.info.programs);
-          ren.compile(esc3, cam);
-          O.programas = ren.info.programs.filter(p => !antes.has(p));
-          O.t0 = performance.now();
-          O.compila = 2;
+          O.programas = [];
+          const cola = O.muestras.slice(), gl = ren.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile');
+          const paso = () => {
+            const p = O.programas[O.programas.length - 1];
+            if (p && ext && !gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) return setTimeout(paso, 120);
+            while (cola.length) {
+              const antes = new Set(ren.info.programs);
+              this.compilaSolo(cola.shift());
+              const nuevos = ren.info.programs.filter(q => !antes.has(q));
+              O.programas.push(...nuevos);
+              if (nuevos.length) return setTimeout(paso, 120);
+            }
+            O.t0 = performance.now();
+            O.compila = 2;
+          };
+          paso();
         });
-      } else if (O.compila === 2) {
+      } else if (O.compila === 1) return; // aún no corre el temporizador de arriba
+      else if (O.compila === 2) {
         const gl = ren.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile');
         if (ext ? !O.programas.every(p => gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) && t - O.t0 < 120000 : t - O.t0 < 1500) return; // usarlos antes de que terminen detiene la imagen varios segundos
         O.muestras.pop().removeFromParent();
@@ -128,24 +141,51 @@
       }
     }
     // Materiales de los detalles cercanos, que si no se compilan de golpe al acercarse
-    muestrasCerca(g) {
+    muestrasCerca(g, lista = this.porCompilar) {
       const gs = g.clone().setAttribute('color', new THREE.Float32BufferAttribute(9, 3)).setAttribute('tela', new THREE.Float32BufferAttribute(6, 2));
-      return this.porCompilar.map(([mat, repetido]) => {
+      return lista.map(([mat, repetido]) => {
         const m = repetido ? new THREE.InstancedMesh(gs, mat, 1) : new THREE.Mesh(gs, mat);
         if (repetido) { m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); }
         m.receiveShadow = true;
         return m;
       });
     }
-    // Esos mismos se necesitan al bajar a la calle: se lanzan durante la carga, que no los espera
-    precompilaCerca() {
-      const g = new THREE.BufferGeometry(), escena = new THREE.Group();
+    // Lanza la compilación de esas muestras. La escena se reduce por un momento a sus luces: de ellas depende el programa,
+    // y recorrerla toda cada vez costaría un tirón
+    compilaSolo(...muestras) {
+      const hijos = esc3.children;
+      esc3.children = [...hijos.filter(o => o.isLight), ...muestras];
+      try { ren.compile(esc3, cam); } finally { esc3.children = hijos; }
+    }
+    lanzaCerca(lista) {
+      const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(9, 3));
-      escena.add(...this.muestrasCerca(g));
-      esc3.add(escena);
-      ren.compile(esc3, cam);
-      escena.removeFromParent();
-      this.progCerca = new Set(this.porCompilar.flatMap(([m]) => [...(ren.properties.get(m).programs?.values() || [])]));
+      this.compilaSolo(...this.muestrasCerca(g, lista));
+      this.progCerca ||= new Set();
+      for (const [m] of lista) for (const p of ren.properties.get(m).programs?.values() || []) this.progCerca.add(p);
+    }
+    // Las fachadas al nivel de la calle: se lanzan mientras se construye el resto, para que quien entra apenas carga no las espere
+    precompilaCalle() {
+      const c = this.matCalle;
+      if (!c || this.progCerca) return;
+      this.lanzaCerca([[c.sano], [c.dano]]);
+    }
+    // Los demás se necesitan al bajar a la calle. Se lanzan con la portada a la vista y de a uno: los trece juntos la dejaban
+    // ocho segundos sin responder
+    precompilaCerca() {
+      const cola = this.colaCerca ||= [], F = this.fachadas?.plena || [], turno = m => F.includes(m) ? 1 : this.salas?.some(q => q.lista === m) ? 2 : 0;
+      cola.push(...this.porCompilar);
+      cola.sort((a, b) => turno(a[0]) - turno(b[0])); // primero lo liviano, que está al lado de quien baja; las fachadas completas tardan unos doce segundos cada una
+      if (this.enCerca) return;
+      const paso = () => {
+        if (this.enCerca && !this.compilado(this.enCerca)) return setTimeout(paso, 90);
+        const uno = cola.shift();
+        this.enCerca = uno?.[0];
+        if (!uno) return;
+        this.lanzaCerca([uno]);
+        setTimeout(paso, 90);
+      };
+      paso();
     }
     muestrasObra() {
       const O = this.O, M = new Ciudad.Malla(8);

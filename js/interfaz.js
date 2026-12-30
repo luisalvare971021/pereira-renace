@@ -28,7 +28,7 @@ function armaLugares() {
       if (igual.nombre !== 'Megacable') igual.p = [f.x, f.z];
       continue;
     }
-    LUG.push({ nombre: f.nombre, corto: f.nombre, p: [f.x, f.z], v: vista, modelo: f, orden: 100 + LUG.length });
+    LUG.push({ nombre: f.nombre, corto: f.corto || f.nombre, p: [f.x, f.z], v: vista, modelo: f, orden: 100 + LUG.length });
   }
 }
 const lugar = nombre => LUG.find(l => l.nombre === nombre);

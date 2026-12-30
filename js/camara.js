@@ -2,7 +2,7 @@
 // V = { x, z: punto que se mira; y: su altura; d: distancia; g: giro en grados; i: inclinación en grados }
 'use strict';
 const H = (x, z) => ciudad.suelo(x, z);
-const LIM = { dMin: 25, dMax: 14000, iMin: 4, iMax: 89.5 };
+const LIM = { dMin: 11, dMax: 14000, iMin: 4, iMax: 89.5 };
 const lz = $('lienzo');
 const mira = new THREE.Raycaster();
 const puntoNdc = new THREE.Vector2();
@@ -53,6 +53,7 @@ let anim = null;
 let destino = null;                          // adonde va la animación en curso
 let deriva = 0;                              // giro lento durante el recorrido, grados/s
 let pisoCam = 0;
+const alturaMira = () => Math.min(6, V.d * .24); // de cerca mira más abajo: una escultura queda centrada
 let acorta = 1;                              // acerca la cámara al objetivo si quedaría dentro de un edificio alto
 let tCam = 0;
 
@@ -137,7 +138,7 @@ function ponCam() {
     V.g -= vueltas;
     meta.g -= vueltas;
   }
-  V.y += (H(V.x, V.z) + 6 - V.y) * (1 - Math.exp(-dt * 7));
+  V.y += (H(V.x, V.z) + alturaMira() - V.y) * (1 - Math.exp(-dt * 7));
   // si un edificio alto se interpone, busca un lugar libre más cerca del objetivo
   let libre = 1;
   if (V.i < 45) {
@@ -193,7 +194,7 @@ function ir(d, ms) {
   const dg = ((f.g - a.g) % 360 + 540) % 360 - 180;
   if (reducido || ms <= 1) {
     Object.assign(V, f, { g: a.g + dg });
-    V.y = H(V.x, V.z) + 6;
+    V.y = H(V.x, V.z) + alturaMira();
     pisoCam = 0;
     anim = null;
     return;
@@ -255,6 +256,7 @@ function mueve(dx, dy) { // desplazamiento aproximado cuando el cursor apunta al
 }
 lz.addEventListener('contextmenu', e => e.preventDefault());
 lz.addEventListener('pointerdown', e => {
+  if (Marcha.preso) return; // el ratón preso lo atiende control.js
   lz.setPointerCapture(e.pointerId);
   pt.set(e.pointerId, [e.clientX, e.clientY]);
   mvd = pt.size > 1 ? 99 : 0;
@@ -374,7 +376,7 @@ lz.addEventListener('wheel', e => {
 const tec = new Set();
 addEventListener('blur', () => tec.clear());
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') return escapa();
+  if (e.key === 'Escape') return control.escapa() || escapa();
   const o = e.target;
   if (o.matches?.('input,select,textarea') && o.type !== 'checkbox') return;
   if (!$('cuadro').hidden || e.ctrlKey || e.metaKey || e.altKey) return;

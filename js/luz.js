@@ -162,6 +162,7 @@ function corte(x) { est.corte = clamp(x, .03, .97); $('cortina').style.setProper
 // ---- compilación de sombreadores: se lanza mientras se construye la ciudad y termina en paralelo
 function precompila() {
   ren.compile(esc3, cam);
+  ciudad.precompilaCalle();
 }
 function precompilaPost() {
   const anterior = post.tri.material;

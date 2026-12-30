@@ -624,24 +624,25 @@
       #else
       {
       #endif
+        float tn = uTinte * smoothstep(90., 300., vD); // el color del mapa se apaga al llegar: en la calle se ven los materiales y las grietas
         float grave = step(.5, vC.a); vec3 marca = mix(vec3(.93, .86, .16), vec3(.86, .33, .035), grave);
         if (F < 7.5) {
           vec2 p = vec2(vA.x + S, vA.z); vec2 px = fwidth(p) + 1e-4; float ver = 1. - smoothstep(180., 600., vD);
           float s1 = ruido(p * .42) + .42 * ruido(p * 1.7) + .16 * ruido(p * 6.), libre = 1. - sHueco;
           float falta = smoothstep(1.03, 1.06, s1 + .10 * grave) * libre, borde = smoothstep(.98, 1.03, s1 + .10 * grave) * libre - falta;
-          falta *= 1. - .72 * uTinte; borde *= 1. - .6 * uTinte;
+          falta *= 1. - .72 * tn; borde *= 1. - .6 * tn;
           sCol = mix(sCol, ladrillo(vec3(.30, .18, .115), p, px), falta); sCol *= 1. - .35 * borde;
           float g = grieta(p, S, px.x) * ver; sCol *= 1. - .80 * g * libre;
           sCol = mix(sCol, vec3(.38, .34, .28), (1. - smoothstep(.2, 3.4, vA.w + 1.4 * ruido(p * .8))) * .62);
-          float lum = dot(sCol, vec3(.2126, .7152, .0722)); sCol = mix(sCol, marca * (.10 + 1.25 * lum), .46 * uTinte * (1. - .8 * sHueco)); sEmi *= .08;
+          float lum = dot(sCol, vec3(.2126, .7152, .0722)); sCol = mix(sCol, marca * (.10 + 1.25 * lum), .46 * tn * (1. - .8 * sHueco)); sEmi *= .08;
         } else if (F > 9.5 && F < 16.5) { // la marca es del edificio: no tiñe el piso, las matas ni los avisos
           float lum = dot(sCol, vec3(.2126, .7152, .0722)), polvo = ruido(vW.xz * .4) * .5 + ruido(vW.xz * 1.6) * .5;
           sCol = mix(sCol, vec3(.31, .285, .245), smoothstep(.45, .85, polvo) * .32);
           // piezas corridas o faltantes: el borde sigue la retícula de la cubierta
           vec2 pz = F < 10.5 ? floor(vA.xz / vec2(.25, .38)) * vec2(.25, .38) : F < 12.5 ? floor(vA.xz / vec2(.92, 1.83)) * vec2(.92, 1.83) : vA.xz;
-          float hoyo = step(.785, ruido(pz * .42 + S) * .72 + ruido(pz * 1.9 + S) * .28) * grave * (1. - .75 * uTinte) * step(F, 12.5) * (1. - smoothstep(350., 900., vD));
+          float hoyo = step(.785, ruido(pz * .42 + S) * .72 + ruido(pz * 1.9 + S) * .28) * grave * (1. - .75 * tn) * step(F, 12.5) * (1. - smoothstep(350., 900., vD));
           sCol = mix(sCol, mix(vec3(.045, .036, .028), vec3(.17, .105, .06), franja(vA.z / .38, 0., .16, fwidth(vA.z) / .38)), hoyo * .92); sMet *= 1. - hoyo;
-          sCol = mix(sCol, marca * (.30 + 1.7 * lum), .86 * uTinte); sMet *= 1. - uTinte; sRug = mix(sRug, .85, uTinte); sEmi = marca * .045 * uNoche * uTinte;
+          sCol = mix(sCol, marca * (.30 + 1.7 * lum), .86 * tn); sMet *= 1. - tn; sRug = mix(sRug, .85, tn); sEmi = marca * .045 * uNoche * tn;
         }
       }
       #endif
@@ -1857,7 +1858,7 @@
     // Cuando el lugar tiene varios cuerpos, el de menor índice hace el piso de todos.
     atrio(M, b, Q) {
       const LADO = 2, RADIO = 13;
-      const juntos = this.plantasPropias ||= [...this.propios].map(k => { const e = this.leeEdificio(k); return { ...e, q: e.q.slice() }; }), yo = juntos.find(e => e.b === b);
+      const juntos = this.plantasPropias ||= [...this.propios].filter(k => !this.sinAtrio.has(k)).map(k => { const e = this.leeEdificio(k); return { ...e, q: e.q.slice() }; }), yo = juntos.find(e => e.b === b);
       const cuerpos = juntos.filter(e => Math.hypot(e.cx - yo.cx, e.cz - yo.cz) < 60);
       if (Math.min(...cuerpos.map(e => e.b)) !== b) return;
       const xs = cuerpos.flatMap(e => e.q.map(p => p[0])), zs = cuerpos.flatMap(e => e.q.map(p => p[1]));
@@ -1926,7 +1927,7 @@
 
     // Todo lo que sobresale de las fachadas del edificio b y el piso que las une con el andén
     frenteCalle(M, b, Q, conFachada = true) {
-      if (this.propios.has(b)) return this.atrio(M, b, Q);
+      if (this.propios.has(b)) return this.sinAtrio.has(b) ? null : this.atrio(M, b, Q);
       const e = this.leeEdificio(b), S = e.semilla, casa = e.fam === CASA;
       for (let i = 0; i < e.m; i++) {
         if (e.toca[i]) continue;
@@ -2084,8 +2085,10 @@
       }
       this.marcaPuentes();
       this.propios = new Set((typeof HUELLAS_HITOS === 'undefined' ? [] : HUELLAS_HITOS).map(p => this.edificioEn(...p))); this.propios.delete(-1);
+      this.sinAtrio = new Set((typeof HUELLAS_HITOS === 'undefined' ? [] : HUELLAS_HITOS).filter(p => p[2] === 0).map(p => this.edificioEn(p[0], p[1]))); // están en un parque o en la vía: no llevan explanada
       av(.06); await pausa(); this.clasifica(); av(.22); await pausa();
       for (const b of this.propios) this.alt[b] = this.leeEdificio(b).y1;
+      this.quitaInexistentes();
       const junta = (mapa, c, b) => { const l = mapa.get(c); if (l) l.push(b); else mapa.set(c, [b]); }, celda = (b, lado) => ((X[b] + hx) / lado | 0) * 100 + ((Z[b] + hz) / lado | 0);
       const zonas = new Map(), cerca = [new Map(), new Map(), new Map()], d3 = [], d2 = [];
       for (let b = 0; b < nb; b++) {
